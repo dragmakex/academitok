@@ -62,6 +62,7 @@
     "vite-tsconfig-paths": "^5.1.4"
   },
   "overrides": {
+    "solid-js": "1.9.20",
     "@datadog/pprof": "github:SamuelLHuber/pprof-nodejs#pyroscope-ts-bun-compat-2026-02-10"
   },
   "devDependencies": {
@@ -83,7 +84,7 @@
     "@types/node": "^22.10.2",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
-    "@typescript-eslint/utils": "8.49.0",
+    "@typescript-eslint/utils": "8.74.0",
     "@typescript/native-preview": "^7.0.0-dev.20260325.1",
     "@vitejs/plugin-react": "^5.2.0",
     "@vitest/browser": "^5.1.1",
