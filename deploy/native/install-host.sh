@@ -104,6 +104,9 @@ install -m 644 "$repo_dir/deploy/native/academitok.https.conf" /etc/nginx/sites-
 nginx -t
 systemctl reload nginx
 
-curl -fsS --max-time 15 https://academitok.com/api/health
-echo
+public_health=$(curl -fsS --max-time 15 https://academitok.com/api/health)
+if [[ $public_health != OK ]]; then
+  echo "Public health returned a different service: $public_health" >&2
+  exit 1
+fi
 echo "AcademiTok is deployed at https://academitok.com"
