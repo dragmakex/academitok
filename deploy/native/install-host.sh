@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run on this VPS as: sudo bash deploy/native/install-host.sh contact@example.com
+# Run on this VPS as: sudo bash deploy/native/install-host.sh
 set -euo pipefail
 export PATH="/usr/sbin:/usr/bin:/bin:${PATH}"
 
@@ -9,8 +9,11 @@ if [[ $(id -u) -ne 0 ]]; then
 fi
 
 contact_email=${1:-}
+if [[ -z $contact_email ]]; then
+  read -r -p "Contact email for OpenAlex and Let's Encrypt: " contact_email
+fi
 if [[ ! $contact_email =~ ^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$ ]]; then
-  echo "Pass the contact email for OpenAlex and Let's Encrypt as the first argument." >&2
+  echo "Enter a valid contact email for OpenAlex and Let's Encrypt." >&2
   exit 1
 fi
 

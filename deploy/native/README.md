@@ -33,7 +33,7 @@ contact email are ready, run from the repository root in an interactive SSH
 session:
 
 ```sh
-sudo bash deploy/native/install-host.sh your-contact@example.com
+sudo bash deploy/native/install-host.sh
 ```
 
 The installer creates a dedicated PostgreSQL role and database, stores the
