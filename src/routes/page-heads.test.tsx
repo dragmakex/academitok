@@ -77,7 +77,7 @@ describe("route heads", () => {
     const head = deckHead()
     const title = head.meta.find((entry) => "title" in entry)
 
-    expect(title).toEqual({ title: "AcademiTok — the reading deck" })
+    expect(title).toEqual({ title: "AcademiTok" })
     expect(head.meta).toContainEqual({
       name: "description",
       content:
@@ -89,10 +89,10 @@ describe("route heads", () => {
     const { savedHead } = await import("./saved")
     const head = savedHead()
 
-    expect(head.meta).toContainEqual({ title: "Saved · AcademiTok" })
+    expect(head.meta).toContainEqual({ title: "AcademiTok" })
     expect(head.meta).toContainEqual({
       property: "og:title",
-      content: "Saved · AcademiTok",
+      content: "AcademiTok",
     })
     expect(
       head.meta.some((entry) =>
@@ -104,7 +104,7 @@ describe("route heads", () => {
       .toBe(true)
   })
 
-  it("names a permalink after its paper and previews the abstract", async () => {
+  it("keeps AcademiTok as the tab title on a permalink and previews the abstract", async () => {
     const { permalinkHead } = await import("./paper/$id")
     const paper = curatedPapers[0]
     if (paper === undefined) {
@@ -117,7 +117,11 @@ describe("route heads", () => {
     )
 
     expect(head.meta).toContainEqual({
-      title: `${paper.title} · AcademiTok`,
+      title: "AcademiTok",
+    })
+    expect(head.meta).toContainEqual({
+      property: "og:title",
+      content: paper.title,
     })
     expect(description).toBeDefined()
     const content = description !== undefined && "content" in description
@@ -127,11 +131,11 @@ describe("route heads", () => {
     expect(paper.abstract.startsWith(content)).toBe(true)
   })
 
-  it("keeps the not-found notice on an unknown permalink", async () => {
+  it("keeps AcademiTok on an unknown permalink", async () => {
     const { permalinkHead } = await import("./paper/$id")
 
     expect(permalinkHead(undefined).meta).toContainEqual({
-      title: "Clipping not found · AcademiTok",
+      title: "AcademiTok",
     })
   })
 
@@ -143,7 +147,7 @@ describe("route heads", () => {
     )
   })
 
-  it("gives no surface the bare gazette title", async () => {
+  it("gives every surface the AcademiTok tab title", async () => {
     const [{ deckHead }, { savedHead }, { permalinkHead }, { rootHead }] =
       await Promise.all([
         import("./index"),
@@ -159,9 +163,9 @@ describe("route heads", () => {
     ]
       .flatMap((head) => head.meta.filter((entry) => "title" in entry))
 
-    expect(rootTitle).toEqual({ title: "AcademiTok Gazette" })
+    expect(rootTitle).toEqual({ title: "AcademiTok" })
     for (const title of titles) {
-      expect(title).not.toEqual(rootTitle)
+      expect(title).toEqual({ title: "AcademiTok" })
     }
   })
 })

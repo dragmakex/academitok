@@ -23,7 +23,7 @@ import { pageHead } from "../__root"
  */
 export const verifyHead = () =>
   pageHead({
-    title: "Sign-in · AcademiTok",
+    title: "AcademiTok",
     description:
       "Spending an AcademiTok sign-in link so your topics follow you across devices.",
   })
