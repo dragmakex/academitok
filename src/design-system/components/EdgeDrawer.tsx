@@ -1,6 +1,5 @@
 import { Button } from "@/design-system/components/Button"
 import { Heading } from "@/design-system/components/Heading"
-import { Text } from "@/design-system/components/Text"
 import { useFocusTrap } from "@/design-system/foundation/useFocusTrap"
 import { Stack } from "@/design-system/primitives/Stack"
 import { X } from "lucide-react"
@@ -171,12 +170,6 @@ export function EdgeDrawer(
 
             <div className="flex-1 overflow-y-auto px-m py-m">
               {children}
-            </div>
-
-            <div className="border-t border-rule-soft px-m py-m">
-              <Text tone="caption">
-                Swipe in from the left edge to open this desk.
-              </Text>
             </div>
           </aside>
         </div>
