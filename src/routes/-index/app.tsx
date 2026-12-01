@@ -13,15 +13,14 @@ import { ErrorState } from "@/design-system/components/ErrorState"
 import { FeedDeck } from "@/design-system/components/FeedDeck"
 import { FeedStateSlide } from "@/design-system/components/FeedStateSlide"
 import { Notice, type NoticeAction } from "@/design-system/components/Notice"
+import { OnboardingSheet } from "@/design-system/components/OnboardingSheet"
 import { Page } from "@/design-system/components/Page"
 import { PaperPick } from "@/design-system/components/PaperPick"
 import { PaperSlide } from "@/design-system/components/PaperSlide"
 import { ShortcutSheet } from "@/design-system/components/ShortcutSheet"
-import { SwipePager } from "@/design-system/components/SwipePager"
 import { Tabs } from "@/design-system/components/Tabs"
 import { Text } from "@/design-system/components/Text"
 import { TextField } from "@/design-system/components/TextField"
-import { Expand } from "@/design-system/primitives/Expand"
 import { Inline } from "@/design-system/primitives/Inline"
 import { Stack } from "@/design-system/primitives/Stack"
 import { reactionFailureNotice, trackFeedPageEvent } from "@/lib/feed-analytics"
@@ -273,7 +272,7 @@ type OnboardingPicksProps = {
 }
 
 /**
- * Collects cold-start paper picks in three groups of five.
+ * Collects cold-start paper picks in one vertically scrollable broadsheet list.
  * @param root0 - Onboarding props.
  * @param root0.candidates - Candidate papers.
  * @param root0.onSubmit - Completed selection callback.
@@ -285,191 +284,90 @@ export function OnboardingPicks(
   const [decisions, setDecisions] = useState<
     Readonly<Record<string, "keep" | "discard">>
   >({})
-  const requestSignIn = useAtomSet(requestSignInAtom)
-  const signInStatus = useAtomValue(signInStatusAtom)
-  const [signInEmail, setSignInEmail] = useState("")
-  const pagerRef = useRef<HTMLDivElement | null>(null)
+  const [submitting, setSubmitting] = useState(false)
 
-  const pages: Array<ReadonlyArray<FeedItem>> = []
-  for (let start = 0; start < candidates.length; start += 3) {
-    pages.push(candidates.slice(start, start + 3))
-  }
-  const signView = pages.length
-  const keptPaperIds = candidates
+  const pool = candidates.slice(0, 15)
+  const keptPaperIds = pool
     .filter((item) => decisions[item.paper.id] === "keep")
     .map((item) => item.paper.id)
-  // The onboarding contract takes all 15 decisions. A swipe-through reader
-  // keeps what they like; every paper left undecided is a rejection, so the
-  // submit always carries 15 distinct decisions.
-  const rejectedPaperIds = candidates
+  // The onboarding contract takes all 15 decisions. Keep what you like;
+  // every paper left undecided is submitted as a rejection so the ranker
+  // receives a complete 15-paper seed.
+  const rejectedPaperIds = pool
     .filter((item) => decisions[item.paper.id] !== "keep")
     .map((item) => item.paper.id)
   const keptCount = keptPaperIds.length
-  const print = () =>
-    onSubmit({ keptPaperIds, rejectedPaperIds, skipped: false })
+  const ready = keptCount >= 5
 
-  const goTo = (target: number) => {
-    const pager = pagerRef.current
-    if (pager !== null) {
-      pager.scrollTo({ left: target * pager.clientWidth, behavior: "smooth" })
-    }
+  const print = () => {
+    setSubmitting(true)
+    onSubmit({ keptPaperIds, rejectedPaperIds, skipped: false })
+  }
+
+  const skipAll = () => {
+    setSubmitting(true)
+    onSubmit({ keptPaperIds: [], rejectedPaperIds: [], skipped: true })
   }
 
   return (
     <FeedDeck snap={false}>
-      <FeedStateSlide>
-        <SwipePager scrollRef={pagerRef}>
-          {pages.map((group, groupIndex) => (
-            <Stack
-              key={`picks-${groupIndex}`}
-              gap="m"
-            >
-              <Stack gap="m">
-                <Stack gap="2xs">
-                  <Inline gap="s" align="between" wrap>
-                    <Text tone="label" as="span">
-                      Set your front page · {groupIndex + 1} of {pages.length}
-                    </Text>
-                    <Text tone="label" as="span">
-                      {keptCount} of 5 kept
-                    </Text>
-                  </Inline>
-                  <Text tone="muted">
-                    Keep at least five papers to tune your first edition. Swipe
-                    or use the stamps.
-                  </Text>
-                </Stack>
-                <Stack gap="s">
-                  {group.map((item) => (
-                    <PaperPick
-                      key={item.paper.id}
-                      topic={item.paper.topics[0] ?? "Research"}
-                      title={item.paper.title}
-                      decision={decisions[item.paper.id]}
-                      onKeep={() =>
-                        setDecisions((current) => ({
-                          ...current,
-                          [item.paper.id]: "keep",
-                        }))}
-                      onSkip={() =>
-                        setDecisions((current) => ({
-                          ...current,
-                          [item.paper.id]: "discard",
-                        }))}
-                    />
-                  ))}
-                </Stack>
-              </Stack>
-              <Expand>
-                {null}
-              </Expand>
-              <Card tone="subtle">
-                <Inline gap="s" align="between">
-                  {groupIndex === 0
-                    ? (
-                      <Button
-                        variant="secondary"
-                        onClick={() =>
-                          onSubmit({
-                            keptPaperIds: [],
-                            rejectedPaperIds: [],
-                            skipped: true,
-                          })}
-                      >
-                        Skip this
-                      </Button>
-                    )
-                    : (
-                      <Button
-                        variant="secondary"
-                        onClick={() => goTo(groupIndex - 1)}
-                      >
-                        Back
-                      </Button>
-                    )}
-                  <Button
-                    disabled={keptCount < 3}
-                    onClick={() => goTo(groupIndex + 1)}
-                  >
-                    {groupIndex + 1 === pages.length
-                      ? "Sign the front page"
-                      : "Next"}
-                  </Button>
-                </Inline>
-              </Card>
-            </Stack>
-          ))}
-
-          <Stack gap="m">
-            <Stack gap="m">
-              <Stack gap="2xs">
-                <Inline gap="s" align="between" wrap>
-                  <Text tone="label" as="span">
-                    Sign the front page · {signView + 1} of {signView + 1}
-                  </Text>
-                  <Text tone="label" as="span">
-                    {keptCount} of 5 kept
-                  </Text>
-                </Inline>
-                <Text tone="muted">
-                  One magic link, no password: the front page you just tuned
-                  follows you to every device you read on.
-                </Text>
-              </Stack>
-              <Card tone="accent">
-                <Stack gap="m">
-                  <TextField
-                    label="Email"
-                    type="email"
-                    placeholder="you@university.edu"
-                    value={signInEmail}
-                    onChange={(event) =>
-                      setSignInEmail(event.currentTarget.value)}
-                  />
-                  <Inline align="start">
-                    <Button
-                      loading={signInStatus === "sending"}
-                      disabled={!signInEmail.includes("@")}
-                      onClick={() => requestSignIn({ email: signInEmail })}
-                    >
-                      Send me the link
-                    </Button>
-                  </Inline>
-                  {signInStatus === "sent"
-                    ? (
-                      <Text tone="muted">
-                        The link is on its way. Spend it on this device and this
-                        desk is yours everywhere.
-                      </Text>
-                    )
-                    : null}
-                  {signInStatus === "failed"
-                    ? (
-                      <Text tone="muted">
-                        That request did not go through. Check the address and
-                        try again.
-                      </Text>
-                    )
-                    : null}
-                </Stack>
-              </Card>
-            </Stack>
-            <Expand>
-              {null}
-            </Expand>
-            <Card tone="subtle">
-              <Inline gap="s" align="between">
-                <Button variant="secondary" onClick={() => goTo(signView - 1)}>
-                  Back
-                </Button>
-                <Button disabled={keptCount < 5} onClick={print}>
-                  Print edition
-                </Button>
-              </Inline>
-            </Card>
+      <OnboardingSheet
+        header={
+          <Stack gap="2xs">
+            <Inline gap="s" align="between" wrap>
+              <Text tone="label" as="span">
+                Set your front page
+              </Text>
+              <Text tone="label" as="span">
+                {ready ? `${keptCount} kept · Ready` : `${keptCount} of 5 kept`}
+              </Text>
+            </Inline>
+            <Text tone="muted">
+              Keep at least five papers to tune your first edition. Scroll the
+              list and stamp Keep or Skip.
+            </Text>
           </Stack>
-        </SwipePager>
-      </FeedStateSlide>
+        }
+        footer={
+          <Inline gap="s" align="between">
+            <Button
+              variant="secondary"
+              disabled={submitting}
+              onClick={skipAll}
+            >
+              Skip this
+            </Button>
+            <Button
+              disabled={!ready}
+              loading={submitting}
+              onClick={print}
+            >
+              Print edition
+            </Button>
+          </Inline>
+        }
+      >
+        <Stack gap="s">
+          {pool.map((item) => (
+            <PaperPick
+              key={item.paper.id}
+              topic={item.paper.topics[0] ?? "Research"}
+              title={item.paper.title}
+              decision={decisions[item.paper.id]}
+              onKeep={() =>
+                setDecisions((current) => ({
+                  ...current,
+                  [item.paper.id]: "keep",
+                }))}
+              onSkip={() =>
+                setDecisions((current) => ({
+                  ...current,
+                  [item.paper.id]: "discard",
+                }))}
+            />
+          ))}
+        </Stack>
+      </OnboardingSheet>
     </FeedDeck>
   )
 }

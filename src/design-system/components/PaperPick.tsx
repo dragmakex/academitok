@@ -9,7 +9,7 @@ type PaperPickProps = {
 }
 
 const stampBase =
-  "inline-flex min-h-11 min-w-[5.25rem] touch-manipulation items-center justify-center border px-m font-label text-[0.72rem] font-bold uppercase tracking-[0.14em] whitespace-nowrap cursor-pointer transition-colors duration-100 focus-visible:outline-2 focus-visible:outline-ink focus-visible:outline-offset-2"
+  "inline-flex min-h-11 min-w-0 sm:min-w-[5.5rem] touch-manipulation items-center justify-center border px-s sm:px-m font-label text-[clamp(0.68rem,0.9vw,0.78rem)] font-bold uppercase tracking-[0.14em] whitespace-nowrap cursor-pointer transition-colors duration-100 focus-visible:outline-2 focus-visible:outline-ink focus-visible:outline-offset-2"
 
 /**
  * Renders one paper candidate as a framed newspaper clipping with aligned
@@ -36,7 +36,7 @@ export function PaperPick({
   return (
     <article
       className={cx(
-        "border border-l-[3px] bg-paper px-m py-m transition-colors duration-100 sm:px-l sm:py-m",
+        "border border-l-[3px] bg-paper px-s py-s transition-colors duration-100 sm:px-l sm:py-m",
         kept
           ? "border-ink border-l-ink"
           : discarded
@@ -46,10 +46,10 @@ export function PaperPick({
     >
       <div className="flex flex-col gap-s sm:flex-row sm:items-center sm:justify-between sm:gap-l">
         <div className="min-w-0 flex-1">
-          <p className="m-0 font-label text-[0.65rem] font-bold uppercase tracking-[0.18em] text-ink-muted">
+          <p className="m-0 font-label text-[clamp(0.62rem,0.8vw,0.72rem)] font-bold uppercase tracking-[0.18em] text-ink-muted">
             {topic}
           </p>
-          <h3 className="m-0 mt-2xs font-display text-[clamp(1.02rem,1.6vw,1.18rem)] font-bold leading-[1.22] tracking-[-0.01em] text-ink">
+          <h3 className="m-0 mt-2xs font-display text-[clamp(0.95rem,1.4vw,1.25rem)] font-bold leading-[1.24] tracking-[-0.01em] text-ink">
             {title}
           </h3>
         </div>

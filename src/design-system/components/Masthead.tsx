@@ -33,9 +33,9 @@ export function Masthead(
 ) {
   if (variant === "banner") {
     return (
-      <header className="w-full shrink-0 border-b-2 border-ink pb-xs pt-[max(0.5rem,env(safe-area-inset-top))] text-center max-md:bg-[url('/newsprint.webp')] max-md:bg-cover max-md:bg-center">
+      <header className="w-full shrink-0 border-b-2 border-ink px-14 pb-xs pt-[max(0.5rem,env(safe-area-inset-top))] text-center max-md:bg-[url('/newsprint.webp')] max-md:bg-cover max-md:bg-center md:px-l">
         <a
-          className="font-masthead text-[clamp(3rem,min(9vw,9vh),9rem)] leading-none tracking-tight text-ink no-underline"
+          className="font-masthead text-[clamp(1.85rem,min(8vw,7vh),5.5rem)] leading-none tracking-tight text-ink no-underline"
           href="/"
         >
           AcademiTok
