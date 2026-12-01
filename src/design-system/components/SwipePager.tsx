@@ -1,7 +1,7 @@
 import { Children, forwardRef, type ReactNode, type RefObject } from "react"
 
 type SwipePagerProps = {
-  /** One entry per page; the pager wraps each in a full-width snap page. */
+  /** One entry per page; the pager wraps each in a full-size snap page. */
   readonly children: ReadonlyArray<ReactNode>
   /** Ref to the scroll container, for pages that reposition the pager. */
   readonly scrollRef?: RefObject<HTMLDivElement | null> | undefined
@@ -24,12 +24,12 @@ export const SwipePager = forwardRef<HTMLDivElement, SwipePagerProps>(
     return (
       <div
         ref={scrollRef ?? ref}
-        className="flex h-full w-full snap-x snap-mandatory overflow-x-auto overscroll-x-contain"
+        className="flex h-full min-h-0 w-full min-w-0 snap-x snap-mandatory overflow-x-auto overflow-y-hidden overscroll-x-contain"
       >
         {Children.toArray(children).map((page, index) => (
           <div
             key={`pager-page-${index}`}
-            className="flex h-full w-full shrink-0 snap-center flex-col overflow-y-auto"
+            className="flex h-full w-full shrink-0 snap-center flex-col overflow-y-auto [&>*]:h-full"
           >
             {page}
           </div>
