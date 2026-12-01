@@ -18,7 +18,7 @@ export const rootHead = () => ({
       content: "width=device-width, initial-scale=1, viewport-fit=cover",
     },
     {
-      title: "AcademiTok Gazette",
+      title: "AcademiTok",
     },
     {
       name: "description",

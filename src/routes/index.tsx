@@ -69,7 +69,7 @@ const getPaperFeed = createServerFn({ method: "GET" })
  */
 export const deckHead = () =>
   pageHead({
-    title: "AcademiTok — the reading deck",
+    title: "AcademiTok",
     description:
       "A full-screen reading deck of open-access papers, set like a broadsheet and tuned by what you read.",
   })

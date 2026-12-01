@@ -67,7 +67,7 @@ export const paperBibtexHref = (id: string) =>
 export const permalinkHead = (paper: Paper | undefined) => {
   if (paper === undefined) {
     return pageHead({
-      title: "Clipping not found · AcademiTok",
+      title: "AcademiTok",
       description:
         "This permalink points at a paper the edition has not printed.",
       noindex: true,
@@ -77,11 +77,10 @@ export const permalinkHead = (paper: Paper | undefined) => {
   const permalink = `https://academitok.com/paper/${
     encodeURIComponent(paper.id)
   }`
-  const headline = `${paper.title} · AcademiTok`
 
   return {
     meta: [
-      { title: headline },
+      { title: "AcademiTok" },
       { name: "description", content: paper.abstract },
       { property: "og:type", content: "article" },
       { property: "og:title", content: paper.title },
