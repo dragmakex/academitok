@@ -17,7 +17,11 @@ type CardProps = {
 export function Card({ children, tone = "default" }: CardProps) {
   return (
     <Surface tone={tone}>
-      <div className="px-0 py-m">
+      <div
+        className={tone === "accent"
+          ? "px-m py-m sm:px-l sm:py-l"
+          : "px-0 py-m"}
+      >
         {children}
       </div>
     </Surface>

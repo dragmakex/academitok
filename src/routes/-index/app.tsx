@@ -14,6 +14,7 @@ import { FeedDeck } from "@/design-system/components/FeedDeck"
 import { FeedStateSlide } from "@/design-system/components/FeedStateSlide"
 import { Notice, type NoticeAction } from "@/design-system/components/Notice"
 import { Page } from "@/design-system/components/Page"
+import { PaperPick } from "@/design-system/components/PaperPick"
 import { PaperSlide } from "@/design-system/components/PaperSlide"
 import { ShortcutSheet } from "@/design-system/components/ShortcutSheet"
 import { SwipePager } from "@/design-system/components/SwipePager"
@@ -321,154 +322,151 @@ export function OnboardingPicks(
           {pages.map((group, groupIndex) => (
             <Stack
               key={`picks-${groupIndex}`}
-              gap="l"
+              gap="m"
             >
               <Stack gap="m">
-                <Stack gap="xs">
-                  <Text tone="label" as="span">
-                    Set your front page · {groupIndex + 1} of {pages.length}
-                  </Text>
-                  <Text>
-                    Keep at least five. Your choices tune topics and writing
-                    similarity before the first edition. Swipe or use the
-                    stamps.
+                <Stack gap="2xs">
+                  <Inline gap="s" align="between" wrap>
+                    <Text tone="label" as="span">
+                      Set your front page · {groupIndex + 1} of {pages.length}
+                    </Text>
+                    <Text tone="label" as="span">
+                      {keptCount} of 5 kept
+                    </Text>
+                  </Inline>
+                  <Text tone="muted">
+                    Keep at least five papers to tune your first edition. Swipe
+                    or use the stamps.
                   </Text>
                 </Stack>
-                <Stack gap="l">
-                  {group.map((item) => {
-                    const kept = decisions[item.paper.id] === "keep"
-                    const discarded = decisions[item.paper.id] === "discard"
-                    return (
-                      <Card key={item.paper.id} tone="accent">
-                        <Stack gap="s">
-                          <Text tone="label" as="span">
-                            {item.paper.topics[0] ?? "Research"}
-                          </Text>
-                          <Text>
-                            {item.paper.title}
-                          </Text>
-                          <Inline gap="s">
-                            <Button
-                              variant={kept ? "primary" : "secondary"}
-                              aria-label={`Keep ${item.paper.title}`}
-                              aria-pressed={kept}
-                              onClick={() =>
-                                setDecisions((current) => ({
-                                  ...current,
-                                  [item.paper.id]: "keep",
-                                }))}
-                            >
-                              Keep
-                            </Button>
-                            <Button
-                              variant={discarded ? "danger" : "secondary"}
-                              aria-label={`Skip ${item.paper.title}`}
-                              aria-pressed={discarded}
-                              onClick={() =>
-                                setDecisions((current) => ({
-                                  ...current,
-                                  [item.paper.id]: "discard",
-                                }))}
-                            >
-                              Skip
-                            </Button>
-                          </Inline>
-                        </Stack>
-                      </Card>
-                    )
-                  })}
+                <Stack gap="s">
+                  {group.map((item) => (
+                    <PaperPick
+                      key={item.paper.id}
+                      topic={item.paper.topics[0] ?? "Research"}
+                      title={item.paper.title}
+                      decision={decisions[item.paper.id]}
+                      onKeep={() =>
+                        setDecisions((current) => ({
+                          ...current,
+                          [item.paper.id]: "keep",
+                        }))}
+                      onSkip={() =>
+                        setDecisions((current) => ({
+                          ...current,
+                          [item.paper.id]: "discard",
+                        }))}
+                    />
+                  ))}
                 </Stack>
               </Stack>
               <Expand>
                 {null}
               </Expand>
-              <Inline gap="s" align="between">
-                {groupIndex === 0
-                  ? (
-                    <Button
-                      variant="secondary"
-                      onClick={() =>
-                        onSubmit({
-                          keptPaperIds: [],
-                          rejectedPaperIds: [],
-                          skipped: true,
-                        })}
-                    >
-                      Skip this
-                    </Button>
-                  )
-                  : (
-                    <Button
-                      variant="secondary"
-                      onClick={() => goTo(groupIndex - 1)}
-                    >
-                      Back
-                    </Button>
-                  )}
-                <Button
-                  disabled={keptCount < 3}
-                  onClick={() => goTo(groupIndex + 1)}
-                >
-                  {groupIndex + 1 === pages.length
-                    ? "Sign the front page"
-                    : "Next"}
-                </Button>
-              </Inline>
+              <Card tone="subtle">
+                <Inline gap="s" align="between">
+                  {groupIndex === 0
+                    ? (
+                      <Button
+                        variant="secondary"
+                        onClick={() =>
+                          onSubmit({
+                            keptPaperIds: [],
+                            rejectedPaperIds: [],
+                            skipped: true,
+                          })}
+                      >
+                        Skip this
+                      </Button>
+                    )
+                    : (
+                      <Button
+                        variant="secondary"
+                        onClick={() => goTo(groupIndex - 1)}
+                      >
+                        Back
+                      </Button>
+                    )}
+                  <Button
+                    disabled={keptCount < 3}
+                    onClick={() => goTo(groupIndex + 1)}
+                  >
+                    {groupIndex + 1 === pages.length
+                      ? "Sign the front page"
+                      : "Next"}
+                  </Button>
+                </Inline>
+              </Card>
             </Stack>
           ))}
 
-          <Stack gap="l">
+          <Stack gap="m">
             <Stack gap="m">
-              <Stack gap="xs">
-                <Text tone="label" as="span">
-                  Sign the front page · {signView + 1} of {signView + 1}
-                </Text>
-                <Text>
+              <Stack gap="2xs">
+                <Inline gap="s" align="between" wrap>
+                  <Text tone="label" as="span">
+                    Sign the front page · {signView + 1} of {signView + 1}
+                  </Text>
+                  <Text tone="label" as="span">
+                    {keptCount} of 5 kept
+                  </Text>
+                </Inline>
+                <Text tone="muted">
                   One magic link, no password: the front page you just tuned
                   follows you to every device you read on.
                 </Text>
               </Stack>
-              <TextField
-                label="Email"
-                type="email"
-                value={signInEmail}
-                onChange={(event) => setSignInEmail(event.currentTarget.value)}
-              />
-              <Button
-                loading={signInStatus === "sending"}
-                disabled={!signInEmail.includes("@")}
-                onClick={() => requestSignIn({ email: signInEmail })}
-              >
-                Send me the link
-              </Button>
-              {signInStatus === "sent"
-                ? (
-                  <Text tone="muted">
-                    The link is on its way. Spend it on this device and this
-                    desk is yours everywhere.
-                  </Text>
-                )
-                : null}
-              {signInStatus === "failed"
-                ? (
-                  <Text tone="muted">
-                    That request did not go through. Check the address and try
-                    again.
-                  </Text>
-                )
-                : null}
+              <Card tone="accent">
+                <Stack gap="m">
+                  <TextField
+                    label="Email"
+                    type="email"
+                    placeholder="you@university.edu"
+                    value={signInEmail}
+                    onChange={(event) =>
+                      setSignInEmail(event.currentTarget.value)}
+                  />
+                  <Inline align="start">
+                    <Button
+                      loading={signInStatus === "sending"}
+                      disabled={!signInEmail.includes("@")}
+                      onClick={() => requestSignIn({ email: signInEmail })}
+                    >
+                      Send me the link
+                    </Button>
+                  </Inline>
+                  {signInStatus === "sent"
+                    ? (
+                      <Text tone="muted">
+                        The link is on its way. Spend it on this device and this
+                        desk is yours everywhere.
+                      </Text>
+                    )
+                    : null}
+                  {signInStatus === "failed"
+                    ? (
+                      <Text tone="muted">
+                        That request did not go through. Check the address and
+                        try again.
+                      </Text>
+                    )
+                    : null}
+                </Stack>
+              </Card>
             </Stack>
             <Expand>
               {null}
             </Expand>
-            <Inline gap="s" align="between">
-              <Button variant="secondary" onClick={() => goTo(signView - 1)}>
-                Back
-              </Button>
-              <Button disabled={keptCount < 5} onClick={print}>
-                Print edition
-              </Button>
-            </Inline>
+            <Card tone="subtle">
+              <Inline gap="s" align="between">
+                <Button variant="secondary" onClick={() => goTo(signView - 1)}>
+                  Back
+                </Button>
+                <Button disabled={keptCount < 5} onClick={print}>
+                  Print edition
+                </Button>
+              </Inline>
+            </Card>
           </Stack>
         </SwipePager>
       </FeedStateSlide>

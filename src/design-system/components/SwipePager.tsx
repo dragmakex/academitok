@@ -29,7 +29,7 @@ export const SwipePager = forwardRef<HTMLDivElement, SwipePagerProps>(
         {Children.toArray(children).map((page, index) => (
           <div
             key={`pager-page-${index}`}
-            className="flex h-full w-full shrink-0 snap-center flex-col overflow-y-auto [&>*]:h-full"
+            className="flex h-full w-full shrink-0 snap-center flex-col overflow-y-auto [&>*]:min-h-full"
           >
             {page}
           </div>

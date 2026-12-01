@@ -37,7 +37,7 @@ export const FeedDeck = forwardRef<HTMLElement, FeedDeckProps>(
         ref={ref}
         aria-label="Academic paper feed"
         tabIndex={0}
-        className="flex h-[100dvh] w-full flex-col overflow-hidden bg-paper text-ink focus:outline-none lg:bg-[url('/newsprint.webp')] lg:bg-cover lg:bg-center lg:bg-no-repeat"
+        className="flex h-[100dvh] w-full flex-col overflow-hidden bg-paper text-ink focus:outline-none md:bg-[url('/newsprint.webp')] md:bg-cover md:bg-center md:bg-no-repeat"
       >
         <div className="sr-only" aria-live="polite" aria-atomic="true">
           {announcement}
@@ -45,7 +45,7 @@ export const FeedDeck = forwardRef<HTMLElement, FeedDeckProps>(
         <Masthead variant="banner" />
         <div
           ref={scrollRef}
-          className={`mx-auto min-h-0 w-full flex-1 overflow-y-auto overscroll-y-contain bg-paper pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] lg:w-[min(94%,max(54vw,40rem))] lg:border-x lg:border-rule-soft ${
+          className={`mx-auto min-h-0 w-full flex-1 overflow-y-auto overscroll-y-contain bg-paper pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] md:w-[min(90%,max(56vw,42rem))] md:border-x md:border-rule-soft ${
             snap ? "snap-y snap-mandatory" : ""
           }`}
         >
