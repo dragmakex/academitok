@@ -240,14 +240,14 @@ export const PaperSlide = forwardRef<HTMLElement, PaperSlideProps>(
 
                   <h2
                     id={headlineId}
-                    className="mt-s line-clamp-8 shrink-0 m-0 max-w-[27ch] overflow-wrap-anywhere font-display text-[clamp(1.4rem,4.6vh,2.75rem)] font-bold leading-[1.05] tracking-[-0.02em] md:line-clamp-7"
+                    className="mt-s line-clamp-8 shrink-0 m-0 max-w-[27ch] overflow-wrap-anywhere font-display text-[clamp(1.2rem,min(4.2vh,5.5vw),2.85rem)] font-bold leading-[1.06] tracking-[-0.02em] md:line-clamp-7"
                   >
                     {title}
                   </h2>
 
                   <p
                     ref={abstractBoxRef}
-                    className="mt-s min-h-0 flex-1 m-0 max-w-[62ch] overflow-hidden text-left font-body text-[clamp(0.98rem,2.7vh,1.3rem)] leading-[1.45] md:text-justify md:[text-align-last:left]"
+                    className="mt-s min-h-0 flex-1 m-0 max-w-[62ch] overflow-hidden text-left font-body text-[clamp(0.92rem,min(2.4vh,3.8vw),1.35rem)] leading-[1.45] md:text-justify md:[text-align-last:left]"
                   >
                     <span
                       ref={abstractTextRef}

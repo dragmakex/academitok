@@ -74,6 +74,8 @@ export const registry = {
       "Complex feed surface — short-form paper card with action rail and metadata",
     "components/PaperPick.tsx":
       "Onboarding selection clipping — framed paper candidate with aligned Keep/Skip editorial stamps and three visual states",
+    "components/OnboardingSheet.tsx":
+      "Scrollable onboarding surface — pinned folio header, single vertically scrollable candidate list, and pinned action bar across all viewport sizes",
     "components/PaperPage.tsx":
       "Canonical permalink surface — full broadsheet clipping with citation copy",
     "components/CopyBlock.tsx":

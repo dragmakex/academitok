@@ -45,7 +45,7 @@ export const FeedDeck = forwardRef<HTMLElement, FeedDeckProps>(
         <Masthead variant="banner" />
         <div
           ref={scrollRef}
-          className={`mx-auto min-h-0 w-full flex-1 overflow-y-auto overscroll-y-contain bg-paper pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] md:w-[min(90%,max(56vw,42rem))] md:border-x md:border-rule-soft ${
+          className={`mx-auto min-h-0 w-full flex-1 overflow-y-auto overscroll-y-contain bg-paper pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] md:w-[min(92%,clamp(40rem,58vw,72rem))] md:border-x md:border-rule-soft ${
             snap ? "snap-y snap-mandatory" : ""
           }`}
         >
