@@ -219,7 +219,7 @@ export const PaperSlide = forwardRef<HTMLElement, PaperSlideProps>(
           )
           : (
             <>
-              <div className="flex min-h-0 flex-1 flex-col overflow-hidden px-[clamp(0.65rem,1.8vw,3rem)] pt-[clamp(1.1rem,3dvh,3rem)] pb-s text-ink focus-visible:outline-2 focus-visible:outline-offset-[-8px] focus-visible:outline-ink">
+              <div className="flex min-h-0 flex-1 flex-col overflow-hidden px-[clamp(1rem,2.5vw,3rem)] pt-[clamp(1.1rem,3dvh,3rem)] pb-s text-ink focus-visible:outline-2 focus-visible:outline-offset-[-8px] focus-visible:outline-ink">
                 <a
                   className="mx-auto flex min-h-0 w-full max-w-[68rem] flex-1 flex-col text-ink no-underline"
                   href={externalUrl}
@@ -263,7 +263,7 @@ export const PaperSlide = forwardRef<HTMLElement, PaperSlideProps>(
                 </a>
               </div>
 
-              <div className="flex shrink-0 items-center justify-between gap-2xs border-t border-rule-soft bg-paper px-[clamp(0.65rem,1.8vw,3rem)] py-xs pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+              <div className="flex shrink-0 items-center justify-between gap-2xs border-t border-rule-soft bg-paper px-[clamp(1rem,2.5vw,3rem)] py-xs pb-[max(0.5rem,env(safe-area-inset-bottom))]">
                 <div
                   role="group"
                   aria-label="Paper actions"

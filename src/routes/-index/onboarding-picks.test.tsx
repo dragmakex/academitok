@@ -113,3 +113,59 @@ test("onboarding keeps phone pages full-height and horizontally separated", asyn
     await page.viewport(1280, 720)
   }
 })
+
+test("onboarding pick boxes are padded and align 44px Keep/Skip stamps across screen sizes", async () => {
+  await page.viewport(1280, 800)
+  try {
+    await render(
+      <OnboardingPicks candidates={candidates} onSubmit={vi.fn()} />,
+    )
+
+    const firstKeep = page
+      .getByRole("button", { name: `Keep ${candidates[0]!.paper.title}` })
+      .element()
+    const secondKeep = page
+      .getByRole("button", { name: `Keep ${candidates[1]!.paper.title}` })
+      .element()
+    const firstSkip = page
+      .getByRole("button", { name: `Skip ${candidates[0]!.paper.title}` })
+      .element()
+    const firstCard = firstKeep.closest("article")
+    if (!(firstCard instanceof HTMLElement)) {
+      throw new Error("Pick card article was not rendered")
+    }
+
+    const cardBox = firstCard.getBoundingClientRect()
+    const keep1Box = firstKeep.getBoundingClientRect()
+    const keep2Box = secondKeep.getBoundingClientRect()
+    const skip1Box = firstSkip.getBoundingClientRect()
+
+    // Interior padding keeps content well inside the frame on all sides.
+    const heading = firstCard.querySelector("h3")
+    if (!(heading instanceof HTMLElement)) {
+      throw new Error("Pick heading was not rendered")
+    }
+    expect(heading.getBoundingClientRect().left - cardBox.left)
+      .toBeGreaterThanOrEqual(16)
+    expect(cardBox.right - skip1Box.right).toBeGreaterThanOrEqual(16)
+
+    // Apple HIG 44px touch targets and razor-sharp vertical column alignment.
+    expect(keep1Box.height).toBeGreaterThanOrEqual(44)
+    expect(skip1Box.height).toBeGreaterThanOrEqual(44)
+    expect(keep1Box.x).toBeCloseTo(keep2Box.x, 0)
+    expect(keep1Box.width).toBeCloseTo(skip1Box.width, 0)
+
+    // Mobile stacks 50/50 full-width buttons aligned across cards.
+    await page.viewport(390, 844)
+    const mKeep1 = firstKeep.getBoundingClientRect()
+    const mSkip1 = firstSkip.getBoundingClientRect()
+    const mCard = firstCard.getBoundingClientRect()
+    expect(mKeep1.height).toBeGreaterThanOrEqual(44)
+    expect(mKeep1.y).toBeCloseTo(mSkip1.y, 0)
+    expect(mKeep1.width).toBeCloseTo(mSkip1.width, 0)
+    expect(mKeep1.left - mCard.left).toBeGreaterThanOrEqual(14)
+    expect(mCard.right - mSkip1.right).toBeGreaterThanOrEqual(14)
+  } finally {
+    await page.viewport(1280, 720)
+  }
+})

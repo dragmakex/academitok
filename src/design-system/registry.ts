@@ -72,6 +72,8 @@ export const registry = {
       "Nameplate band — shared by the deck, the permalink, and the morgue file so the folio line and wordmark cannot drift",
     "components/PaperSlide.tsx":
       "Complex feed surface — short-form paper card with action rail and metadata",
+    "components/PaperPick.tsx":
+      "Onboarding selection clipping — framed paper candidate with aligned Keep/Skip editorial stamps and three visual states",
     "components/PaperPage.tsx":
       "Canonical permalink surface — full broadsheet clipping with citation copy",
     "components/CopyBlock.tsx":

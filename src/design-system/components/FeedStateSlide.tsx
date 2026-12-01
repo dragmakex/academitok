@@ -12,7 +12,7 @@ type FeedStateSlideProps = {
  */
 export function FeedStateSlide({ children }: FeedStateSlideProps) {
   return (
-    <section className="flex h-full min-h-full snap-start items-center justify-center-safe overflow-y-auto p-l">
+    <section className="flex h-full min-h-full snap-start items-center justify-center-safe overflow-y-auto px-m py-m pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-xl sm:py-l">
       {children}
     </section>
   )
