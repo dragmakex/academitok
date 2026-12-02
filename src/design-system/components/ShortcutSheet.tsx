@@ -61,7 +61,7 @@ export function ShortcutSheet(
               {title}
             </Heading>
             <Button variant="ghost" onClick={() => onOpenChange(false)}>
-              <X size={16} />
+              <X size="1rem" />
               Close
             </Button>
           </Inline>
