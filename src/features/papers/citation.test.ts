@@ -1,27 +1,51 @@
-import { curatedPapers } from "@/data/papers"
+import type { Paper } from "@/api/paper-schema"
 import { describe, expect, it } from "vitest"
 import { formatBibtex, formatCitation } from "./citation"
 
+const paperBy = (
+  authors: ReadonlyArray<string>,
+  year: number,
+  title: string,
+): Paper => ({
+  id: `${authors[0]}-${year}`,
+  title,
+  authors,
+  abstract: "An abstract.",
+  summary: "An abstract.",
+  year,
+  venue: "Journal of Fixtures",
+  establishedJournal: false,
+  topics: ["AI"],
+  tags: [],
+  access: "open",
+  citations: 0,
+  readMinutes: 1,
+  site: "OpenAlex",
+  source: "openalex",
+  externalUrl: "https://example.com/attention",
+})
+
+const fixture = [
+  paperBy(
+    ["Leah Ortiz", "Min Park", "Rohan Iyer"],
+    2025,
+    "Attention Maps for Transparent Scientific Discovery Agents",
+  ),
+  paperBy(["Nadia Chen"], 2024, "Fast Protein Folding Signals"),
+  paperBy(["Mira Salgado"], 2025, "Carbon-Aware Model Training"),
+] as const
+const [paper] = fixture
+
 describe("formatCitation", () => {
   it("prints authors, year, title, venue and source URL", () => {
-    const paper = curatedPapers[0]
-    if (paper === undefined) {
-      throw new Error("missing curated paper fixture")
-    }
-
     expect(formatCitation(paper)).toBe(
       "Leah Ortiz; Min Park; Rohan Iyer (2025). "
         + "Attention Maps for Transparent Scientific Discovery Agents. "
-        + "NeurIPS Workshop on AI for Science. https://arxiv.org/",
+        + "Journal of Fixtures. https://example.com/attention",
     )
   })
 
   it("falls back to the paper id when no source URL exists", () => {
-    const paper = curatedPapers[0]
-    if (paper === undefined) {
-      throw new Error("missing curated paper fixture")
-    }
-
     expect(formatCitation({ ...paper, externalUrl: undefined })).toContain(
       `. ${paper.id}`,
     )
@@ -29,8 +53,6 @@ describe("formatCitation", () => {
 })
 
 describe("formatBibtex", () => {
-  const fixture = curatedPapers.slice(0, 3)
-
   it("renders three parseable entries with stable keys", () => {
     const bib = formatBibtex(fixture)
     const entries = bib.split("\n\n")
@@ -51,11 +73,6 @@ describe("formatBibtex", () => {
   })
 
   it("maps doi.org sources to the doi field", () => {
-    const paper = curatedPapers[0]
-    if (paper === undefined) {
-      throw new Error("missing curated paper fixture")
-    }
-
     const bib = formatBibtex([{
       ...paper,
       externalUrl: "https://doi.org/10.1145/1234.5678",
@@ -66,11 +83,6 @@ describe("formatBibtex", () => {
   })
 
   it("disambiguates colliding keys and escapes braces", () => {
-    const paper = curatedPapers[0]
-    if (paper === undefined) {
-      throw new Error("missing curated paper fixture")
-    }
-
     const bib = formatBibtex([
       { ...paper, title: "Braces {and} \\ backslash" },
       { ...paper, id: "duplicate", title: "Braces {and} \\ backslash" },
@@ -82,11 +94,6 @@ describe("formatBibtex", () => {
   })
 
   it("falls back to the paper id when metadata yields no key", () => {
-    const paper = curatedPapers[0]
-    if (paper === undefined) {
-      throw new Error("missing curated paper fixture")
-    }
-
     const bib = formatBibtex([{
       ...paper,
       authors: [],

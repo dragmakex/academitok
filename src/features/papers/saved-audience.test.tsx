@@ -69,6 +69,7 @@ const renderCompact = (filedByOthers: number | undefined) =>
       title="Notes on the Analytical Engine"
       authors="Ada Lovelace"
       venue="Scientific Memoirs"
+      establishedJournal={false}
       year={1843}
       abstract="A kept abstract supplied by the metadata source."
       accessLabel="Open access"
@@ -76,6 +77,7 @@ const renderCompact = (filedByOthers: number | undefined) =>
       citations={9}
       readMinutes={3}
       topics={["AI"]}
+      tags={[]}
       externalUrl="https://example.com/notes"
       filedByOthers={filedByOthers}
       onUnsave={() => {}}

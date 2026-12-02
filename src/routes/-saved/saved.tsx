@@ -10,6 +10,7 @@ import { PaperSlide } from "@/design-system/components/PaperSlide"
 import { Tabs } from "@/design-system/components/Tabs"
 import { Text } from "@/design-system/components/Text"
 import { Stack } from "@/design-system/primitives/Stack"
+import { clippingTags } from "@/features/papers/labels"
 import { useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react"
 import { useState } from "react"
 import { removeSavedPaperAtom, savedPageAtom } from "../-index/atoms"
@@ -131,6 +132,7 @@ export function SavedPage(
                         title={item.paper.title}
                         authors={item.paper.authors.join(", ")}
                         venue={item.paper.venue}
+                        establishedJournal={item.paper.establishedJournal}
                         year={item.paper.year}
                         abstract={item.paper.summary}
                         accessLabel={item.paper.access === "open"
@@ -142,6 +144,7 @@ export function SavedPage(
                         citations={item.paper.citations}
                         readMinutes={item.paper.readMinutes}
                         topics={item.paper.topics}
+                        tags={clippingTags(item.paper)}
                         externalUrl={item.paper.externalUrl}
                         filedByOthers={audience[item.paper.id] ?? 0}
                         onUnsave={() => removeSaved(item.paper.id)}

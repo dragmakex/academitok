@@ -53,6 +53,7 @@ is what is wrong, and it is ~3 files.
 │  /                     full-screen feed deck │  P0
 │  /desk               profile, topics, share │  P0 (drawer, not route)
 │  /saved                saved clippings       │  P2 (route)
+│  /trending             trending clippings    │  P1 (route)
 │  /paper/$id            permalink + cite      │  P2 (route)
 └──────────────────────────────────────────────┘
 ```
@@ -102,9 +103,12 @@ Rail sits in the right margin, outside the text measure, as a vertical column of
 │  │                                           │  │
 │  │ Scaling Sparse Mixture-of-Experts         │  │ display serif, ≤26ch, one screen
 │  │ Routing Without Token Collapse            │  │
+│  │ A. Author, B. Author et al. · 2025        │  │ byline: first two authors, year
+│  │ ▮ESTABLISHED JOURNAL▮ NATURE              │  │ stamp + venue, core journals only
 │  │                                           │  │
 │  │ abstract, set in two newspaper columns    │  │ body, 1.5 leading
 │  │                                           │  │
+│  │ ▯HEALTH▯ ▯SPARSE ROUTING▯ ▯MOE▯           │  │ tags, one line, never wraps
 │  │ Read the paper →                          │  │ the whole sheet is one link
 │  │ ♥  ▢  ↑                                   │  │ 44px ink stamps: like, save, share
 │  └───────────────────────────────────────────┘  │ sheet: paper on the field
@@ -114,9 +118,24 @@ Rail sits in the right margin, outside the text measure, as a vertical column of
 ```
 
 Rules: one paper per screen, nothing scrolls out of the sheet; headline ≤ 3 lines at
-100dvh × 390px; no byline, venue, year, access badge, rationale or record rail; every fact comes
-from real metadata, never invented. Nothing is a readout: the order of the deck is the only
-explanation of why a paper is here.
+100dvh × 390px; no access badge, rationale or record rail; every fact comes from real metadata,
+never invented. Nothing is a readout: the order of the deck is the only explanation of why a paper
+is here.
+
+- **Byline** — the first two authors and the year; a longer list ends in "et al.", and a paper
+  whose source lists no authors prints the year alone.
+- **Established journal** — a paper earns the stamp, and with it the venue name, only when
+  OpenAlex lists its primary venue as a journal in the CWTS core set (`source.type = journal` and
+  `source.is_core`): international, peer-reviewed, cited by other core journals. Preprint servers,
+  conferences and unlisted journals print no venue line. The stamp is a fact about the venue, not a
+  verdict on the paper, and its absence is not one either.
+- **Tags** — the topics the paper is filed under beyond the kicker, then up to five keywords the
+  source assigned; six at most, clipped to one line so they never take height from the abstract.
+  They are labels inside the sheet's single link, not controls.
+- **Source link** — a clipping without a link that addresses the work prints no "Read the paper"
+  prompt and records no open.
+
+The saved shelf, the trending page and the permalink print the same stamp and tags.
 
 ### 5.3a The field the deck is printed on
 
@@ -169,13 +188,13 @@ erDiagram
 
 Drizzle (`src/db/schema.ts`):
 
-| Table             | Key columns                                                                                                                                                                                                                                | Note                                                        |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------- |
-| `papers`          | `id` (DOI or source id, PK), `title`, `abstract`, `summary`, `year`, `venue`, `authors jsonb`, `topics jsonb`, `citations`, `read_minutes`, `site`, `source`, `external_url`, `is_open_access`, `allowed_institutions jsonb`, `fetched_at` | Local pool; feed writes it, `/saved` and permalinks read it |
-| `impressions`     | `id`, `reader_id`, `paper_id`, `shown_at`, `dwell_ms`, `position`                                                                                                                                                                          | One row per slide that entered viewport ≥ 400ms             |
-| `reactions`       | `id`, `reader_id`, `paper_id`, `kind`, `active`, `created_at`                                                                                                                                                                              | Append-only; `active=false` = undo                          |
-| `reader_profiles` | `id`, `name`, `institution`, `beats jsonb`, `onboarded_at`                                                                                                                                                                                 | Replaces profile-inside-blob                                |
-| `feed_sessions`   | `id`, `reader_id`, `cursor`, `started_at`                                                                                                                                                                                                  | Cursor state for paging                                     |
+| Table             | Key columns                                                                                                                                                                                                                                                                     | Note                                                        |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| `papers`          | `id` (DOI or source id, PK), `title`, `abstract`, `summary`, `year`, `venue`, `established_journal`, `authors jsonb`, `topics jsonb`, `tags jsonb`, `citations`, `read_minutes`, `site`, `source`, `external_url`, `is_open_access`, `allowed_institutions jsonb`, `fetched_at` | Local pool; feed writes it, `/saved` and permalinks read it |
+| `impressions`     | `id`, `reader_id`, `paper_id`, `shown_at`, `dwell_ms`, `position`                                                                                                                                                                                                               | One row per slide that entered viewport ≥ 400ms             |
+| `reactions`       | `id`, `reader_id`, `paper_id`, `kind`, `active`, `created_at`                                                                                                                                                                                                                   | Append-only; `active=false` = undo                          |
+| `reader_profiles` | `id`, `name`, `institution`, `beats jsonb`, `onboarded_at`                                                                                                                                                                                                                      | Replaces profile-inside-blob                                |
+| `feed_sessions`   | `id`, `reader_id`, `cursor`, `started_at`                                                                                                                                                                                                                                       | Cursor state for paging                                     |
 
 Keep the existing JSON `reader_state` blob **only** as a migration source; P0 may continue writing
 it behind `ReaderStateRepository` until the tables land, but the feed API must speak in
@@ -193,7 +212,15 @@ pool drops below `limit × 3`.
 - Polite usage: `mailto` in the OpenAlex query, one concurrent request per host, exponential backoff
   (1s → 8s, 3 tries), hard 10s timeout, circuit-break a source for 15 min after 3 consecutive errors.
 - Cache is the DB. If the pool is empty **and** upstream fails, serve a frozen seed file
-  (`src/data/papers.ts`) with a visible "offline edition" notice. Never an empty screen.
+  (`src/data/papers.ts`) with a visible "offline edition" notice. Never an empty screen. The seed
+  is fifteen real open-access works frozen from OpenAlex, so even the offline edition links to the
+  works it prints; it is never mixed into a live page and never written to the pool.
+- Source link: the first of the open copy's landing page, the DOI, the publisher's landing page and
+  the OpenAlex record that addresses the work. A bare host (`https://arxiv.org/`) is not a source
+  and is skipped; the link is never invented.
+- Venue standing and tags are read from the same record (`primary_location.source`, `keywords`).
+  Boot adds their columns to an older pool once, deletes rows an earlier catalog seeded with
+  invented clippings and expires the rest, so the next request refetches real metadata.
 - Abstract reconstruction from `abstract_inverted_index` is `O(n log n)` per work; keep the existing
   helper, add a property test (reconstruct → no duplicated words, order preserved).
 
@@ -271,7 +298,7 @@ testing found better pages; the ratios, not the constants, are the contract. Rec
 `max(0, year−2021)·0.7`, citations `2.4·log10(citations+1)`, access bonus `0.8 / 0.3 / −0.6`,
 interest boost `2.6`. The like-weight split across a paper's topics is uniform `1/topics.length`
 until topic rarity is measured. Exploration reserves one slot per page taken from below the top
-40% of candidates. The pool caps at 58 papers per (topic, sort) and stores the full abstract. The
+40% of candidates. A fetch stores one OpenAlex page, 50 papers per (topic, sort), with the full abstract. The
 page cursor re-encodes the session's seen ids (bounded at 16 KB) instead of the planned
 `{offset, salt, sessionId}` tuple, because the session row already carries the seen set server-side.
 On a topic-filtered feed the requested topic is exempt from the ≤2-per-topic cap, and every
@@ -304,6 +331,30 @@ carries no readouts: the numbers below are for whoever maintains the ranker.
 | Topic entropy (Shannon, per 50 impressions) | ≥ 1.6 nats |
 | Duplicate rate per page                     | 0          |
 | Cold-feed failure rate                      | < 0.5%     |
+
+### 8.5 Trending
+
+`/trending` is a ranked list of 20 clippings, the same for every reader except for the papers
+that reader hid. It answers "what is being picked up right now" with two observed rates:
+
+```
+trend(p) = log10(1 + citations(p) / yearsInPrint(p))   // yearsInPrint = max(1, now.year − year + 1)
+         + log10(1 + readerHeat(p))                    // this week, across identified readers
+```
+
+- **Candidates** — the 50 most-cited works published in the last twelve months, any field (one
+  OpenAlex request per process per 24 hours, written to the pool so each has a permalink), plus
+  every pooled paper a reader reacted to in the last seven days.
+- **Reader heat** — like, save and source-open, priced on the engagement ladder (10 / 7 / 2.8). A
+  reader counts once per kind and only their newest reaction of that kind speaks, so an undone
+  like is silent and five opens are one. Hides and impressions do not count, and the cookie-less
+  `singleton` reader is excluded so anonymous traffic cannot move the page.
+- **Fallback** — when the source is down the page ranks the fresh pool by the same formula. With
+  an empty pool it prints an empty state: a frozen seed cannot be trending.
+- The order is the only readout. No score, velocity or reader count is printed.
+
+Both terms are log-damped so one runaway count cannot own the page; ties break by paper id. The
+weighting between the two terms is uncalibrated until there are enough readers to measure it.
 
 ## 9. API surface (Effect RPC, existing `domain-rpc` pattern)
 
