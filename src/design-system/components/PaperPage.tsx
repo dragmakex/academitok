@@ -9,6 +9,8 @@ type PaperPageProps = {
   readonly bibtexHref: string
   readonly citation: string
   readonly citations: number
+  /** Prints "Established journal" under the venue in the record. */
+  readonly establishedJournal: boolean
   readonly externalUrl: string | undefined
   readonly hiddenByReaders: number
   readonly likedByReaders: number
@@ -16,6 +18,8 @@ type PaperPageProps = {
   readonly readMinutes: number
   readonly savedByReaders: number
   readonly siteLabel: string
+  /** Source keywords, printed under the byline. */
+  readonly tags: ReadonlyArray<string>
   readonly title: string
   readonly topics: ReadonlyArray<string>
   readonly venue: string
@@ -51,6 +55,13 @@ export function PaperPage(props: PaperPageProps) {
           <p className="mt-s m-0 text-center font-body text-[0.95rem] font-bold">
             By {props.authors.join(", ")}
           </p>
+          {props.tags.length === 0
+            ? null
+            : (
+              <p className="mt-xs m-0 text-center font-label text-[0.62rem] font-bold uppercase tracking-[0.16em] text-ink-muted">
+                {props.tags.join(" · ")}
+              </p>
+            )}
           <div className="mx-auto mt-s h-px w-16 bg-ink" />
           <p className="mt-s max-w-[62ch] mx-auto hyphens-auto text-justify font-body text-[1.0625rem] leading-[1.45]">
             {props.abstract}
@@ -68,6 +79,21 @@ export function PaperPage(props: PaperPageProps) {
               </dt>
               <dd className={factValueClass}>
                 {props.topics.join(", ") || "Research"}
+              </dd>
+            </div>
+            <div>
+              <dt className={factLabelClass}>
+                Published in
+              </dt>
+              <dd className={factValueClass}>
+                {props.venue}
+                {props.establishedJournal
+                  ? (
+                    <span className="mt-2xs block font-label text-[0.62rem] font-bold uppercase tracking-[0.14em]">
+                      Established journal
+                    </span>
+                  )
+                  : null}
               </dd>
             </div>
             <div>
