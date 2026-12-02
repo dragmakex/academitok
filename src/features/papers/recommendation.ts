@@ -220,6 +220,15 @@ function activeState(state: ReaderState) {
 }
 
 /**
+ * Lists the papers a reader has dismissed.
+ * @param state - Reader state.
+ * @returns Paper IDs with an active hide or an onboarding rejection.
+ */
+export function hiddenPaperIds(state: ReaderState): ReadonlySet<string> {
+  return activeState(state).hidden
+}
+
+/**
  * Lists saved papers, most recently saved first.
  * @param state - Reader state.
  * @returns Paper IDs with an active bookmark reaction.

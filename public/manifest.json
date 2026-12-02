@@ -37,6 +37,11 @@
   ],
   "shortcuts": [
     {
+      "name": "Trending",
+      "short_name": "trending",
+      "url": "/trending"
+    },
+    {
       "name": "Saved clippings",
       "short_name": "clippings",
       "url": "/saved"
