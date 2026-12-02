@@ -275,17 +275,20 @@ type OnboardingPicksProps = {
         readonly skipped: true
       },
   ) => void
+  /** Edition name for the nameplate when this is not the front page. */
+  readonly edition?: string | undefined
 }
 
 /**
  * Collects cold-start paper picks in one vertically scrollable broadsheet list.
  * @param root0 - Onboarding props.
  * @param root0.candidates - Candidate papers.
+ * @param root0.edition - Edition name printed under the nameplate.
  * @param root0.onSubmit - Completed selection callback.
  * @returns Onboarding selection surface.
  */
 export function OnboardingPicks(
-  { candidates, onSubmit }: OnboardingPicksProps,
+  { candidates, edition, onSubmit }: OnboardingPicksProps,
 ) {
   const [decisions, setDecisions] = useState<
     Readonly<Record<string, "keep" | "discard">>
@@ -316,7 +319,7 @@ export function OnboardingPicks(
   }
 
   return (
-    <FeedDeck snap={false}>
+    <FeedDeck snap={false} edition={edition}>
       <OnboardingSheet
         header={
           <Stack gap="2xs">
@@ -416,6 +419,8 @@ export function App() {
     topic: snapshot?.selectedTopic ?? "All",
     sort: snapshot?.selectedSort ?? "recommended",
   })
+  const trending = query.sort === "trending"
+  const edition = trending ? "Trending" : undefined
   const deckRef = useRef<HTMLElement | null>(null)
   const slideNodes = useRef(new Map<number, HTMLElement>())
   const requestedCursors = useRef(new Set<string>())
@@ -703,41 +708,48 @@ export function App() {
                   loadPaperFeed(next)
                 }}
               />
-              <Text tone="label" as="span">
-                Edition order
-              </Text>
-              <Tabs
-                id="sort-tabs"
-                activeTab={query.sort}
-                items={sorts.map((sort) => ({ key: sort, label: sort }))}
-                onChange={(sort) => {
-                  const next = { ...query, sort }
-                  setQuery(next)
-                  setActiveIndex(0)
-                  requestedCursors.current.clear()
-                  setDrawerOpen(false)
-                  loadPaperFeed(next)
-                }}
-              />
+              {trending ? null : (
+                <>
+                  <Text tone="label" as="span">
+                    Edition order
+                  </Text>
+                  <Tabs
+                    id="sort-tabs"
+                    activeTab={query.sort}
+                    items={sorts.map((sort) => ({ key: sort, label: sort }))}
+                    onChange={(sort) => {
+                      const next = { ...query, sort }
+                      setQuery(next)
+                      setActiveIndex(0)
+                      requestedCursors.current.clear()
+                      setDrawerOpen(false)
+                      loadPaperFeed(next)
+                    }}
+                  />
+                </>
+              )}
             </Stack>
           </Card>
 
           <Card>
             <Stack gap="m">
               <Text tone="label" as="span">
-                Trending
+                {trending ? "Front page" : "Trending"}
               </Text>
               <Text tone="muted">
-                The papers the literature and other readers are picking up
-                fastest right now.
+                {trending
+                  ? "Your own edition, ranked by what you read."
+                  : "The papers the literature and other readers are picking up fastest right now."}
               </Text>
               <Inline gap="xs" wrap>
                 <LinkButton
-                  href="/trending"
+                  href={trending ? "/" : "/trending"}
                   target="_self"
                   variant="secondary"
                 >
-                  Read what is trending
+                  {trending
+                    ? "Back to the front page"
+                    : "Read what is trending"}
                 </LinkButton>
               </Inline>
             </Stack>
@@ -792,7 +804,7 @@ export function App() {
 
       {error !== null
         ? (
-          <FeedDeck>
+          <FeedDeck edition={edition}>
             <FeedStateSlide>
               <ErrorState
                 title="The wire service faltered"
@@ -807,16 +819,19 @@ export function App() {
         ? (
           <OnboardingPicks
             candidates={snapshot.items}
+            edition={edition}
             onSubmit={onboardReader}
           />
         )
         : loading && snapshot === undefined
         ? (
-          <FeedDeck>
+          <FeedDeck edition={edition}>
             <FeedStateSlide>
               <Card>
                 <Text>
-                  Printing the front page…
+                  {trending
+                    ? "Printing the trending edition…"
+                    : "Printing the front page…"}
                 </Text>
               </Card>
             </FeedStateSlide>
@@ -824,7 +839,7 @@ export function App() {
         )
         : snapshot === undefined || snapshot.items.length === 0
         ? (
-          <FeedDeck>
+          <FeedDeck edition={edition}>
             <FeedStateSlide>
               <EmptyState
                 title="No papers match this edition"
@@ -837,6 +852,7 @@ export function App() {
           <FeedDeck
             ref={deckRef}
             announcement={announcement}
+            edition={edition}
           >
             {snapshot.items.map((item, index) => (
               <VisiblePaperSlide

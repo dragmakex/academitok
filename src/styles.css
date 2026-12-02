@@ -68,6 +68,16 @@
 }
 
 @layer base {
+  /*
+   * Above a 1920x1080 canvas the whole sheet scales with the screen. Every
+   * size in the design system is rem-based, so a 4K panel lays out like a
+   * 1080p one at twice the size instead of printing a postage stamp in the
+   * middle of the wall. `100%` keeps the reader's own font size as the floor.
+   */
+  html {
+    font-size: max(100%, min(0.8333vw, 1.4815vh));
+  }
+
   body {
     margin: 0;
     min-height: 100vh;
