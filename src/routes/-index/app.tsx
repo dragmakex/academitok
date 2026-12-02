@@ -12,6 +12,7 @@ import { EmptyState } from "@/design-system/components/EmptyState"
 import { ErrorState } from "@/design-system/components/ErrorState"
 import { FeedDeck } from "@/design-system/components/FeedDeck"
 import { FeedStateSlide } from "@/design-system/components/FeedStateSlide"
+import { LinkButton } from "@/design-system/components/LinkButton"
 import { Notice, type NoticeAction } from "@/design-system/components/Notice"
 import { OnboardingSheet } from "@/design-system/components/OnboardingSheet"
 import { Page } from "@/design-system/components/Page"
@@ -718,6 +719,27 @@ export function App() {
                   loadPaperFeed(next)
                 }}
               />
+            </Stack>
+          </Card>
+
+          <Card>
+            <Stack gap="m">
+              <Text tone="label" as="span">
+                Trending
+              </Text>
+              <Text tone="muted">
+                The papers the literature and other readers are picking up
+                fastest right now.
+              </Text>
+              <Inline gap="xs" wrap>
+                <LinkButton
+                  href="/trending"
+                  target="_self"
+                  variant="secondary"
+                >
+                  Read what is trending
+                </LinkButton>
+              </Inline>
             </Stack>
           </Card>
 

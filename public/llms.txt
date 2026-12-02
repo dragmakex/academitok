@@ -32,6 +32,9 @@ use whatever institutional or publisher access they already have.
 - `/paper/{id}` — a permalink per paper: the clipping anatomy, full metadata, BibTeX,
   and an outbound DOI/publisher link.
 - `/saved` — a reader's saved papers, exportable as BibTeX (reader-local; not indexed).
+- `/trending` — the twenty papers being picked up fastest: citations per year among the
+  last twelve months' most-cited works, lifted by what readers liked, saved and opened
+  this week.
 
 ## For machines
 
