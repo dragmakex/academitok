@@ -53,13 +53,17 @@ is what is wrong, and it is ~3 files.
 │  /                     full-screen feed deck │  P0
 │  /desk               profile, topics, share │  P0 (drawer, not route)
 │  /saved                saved clippings       │  P2 (route)
-│  /trending             trending clippings    │  P1 (route)
+│  /trending             the deck, trending    │  P1 (route)
 │  /paper/$id            permalink + cite      │  P2 (route)
 └──────────────────────────────────────────────┘
 ```
 
 The desk stays an **edge drawer** (swipe in from the left, `Esc` closes) so the feed never loses
 its full-screen contract.
+
+The document itself never scrolls. The deck scrolls inside its sheet, and the printed pages
+(`/saved`, `/paper/$id`) scroll inside their own `main`, so content below the fold stays reachable
+while the deck keeps the viewport.
 
 The app is also installable: `public/manifest.json` declares scope, standalone display and
 portrait orientation, and a hand-rolled `public/sw.js` precaches the shell. The worker skips `/api/`
@@ -73,6 +77,8 @@ by construction — an RPC answer must never be replayed from cache — and regi
 - Deck is `100dvh`, `overflow-y: auto`, `scroll-snap-type: y mandatory`, one child per paper with
   `scroll-snap-align: start`.
 - Exactly one clipping at rest. Nothing else on screen except the rail, folio and masthead strip.
+- The nameplate never scrolls away. An edition other than the front page is named once, as an ink
+  tab under the wordmark (`Trending`); no page title, folio line or count repeats it.
 - Only the visible slide ±1 is mounted with full content; neighbours render a skeleton (windowing).
 - No paginated scrolling inside a slide. If the abstract is long, it is truncated with `…` and the
   full text lives at the source link or the P2 permalink.
@@ -135,7 +141,7 @@ is here.
 - **Source link** — a clipping without a link that addresses the work prints no "Read the paper"
   prompt and records no open.
 
-The saved shelf, the trending page and the permalink print the same stamp and tags.
+The saved shelf and the permalink print the same stamp and tags.
 
 ### 5.3a The field the deck is printed on
 
@@ -145,8 +151,11 @@ the bottom edge. Below 64rem the feed spans the same width as the masthead and t
 only in the masthead. The reading desk opener moves to the bottom-left on these screens to keep it
 out of the reading area.
 
-Type scales on `vmin` as well as `vw` and the sheet widens to 84rem, so a 4K panel gets a ~96px
-headline on a ~1344px sheet instead of a postage stamp.
+Above a 1920×1080 canvas the root font size scales with the screen
+(`max(100%, min(0.8333vw, 1.4815vh))`). Every size in the design system is rem-based, icons
+included, so a 4K panel lays out exactly like a 1080p one at twice the size (a ~91px headline on a
+~2230px sheet) instead of printing a postage stamp in the middle of the wall. Below that canvas the
+reader's own font size is untouched.
 
 ### 5.4 Newspaper identity (design tokens)
 
@@ -334,27 +343,37 @@ carries no readouts: the numbers below are for whoever maintains the ranker.
 
 ### 8.5 Trending
 
-`/trending` is a ranked list of 20 clippings, the same for every reader except for the papers
-that reader hid. It answers "what is being picked up right now" with two observed rates:
+`/trending` is the reading deck, not a list: the same one-clipping-per-viewport deck, rail,
+paging, session dedupe and diversity caps as the front page, opened on the `trending` order. The
+order is the reader's recommended feed with a **lead** in front of it. A reader who swipes past
+the lead arrives in their regular feed, so the edition never ends before the pool does.
 
 ```
 trend(p) = log10(1 + citations(p) / yearsInPrint(p))   // yearsInPrint = max(1, now.year − year + 1)
          + log10(1 + readerHeat(p))                    // this week, across identified readers
 ```
 
-- **Candidates** — the 50 most-cited works published in the last twelve months, any field (one
-  OpenAlex request per process per 24 hours, written to the pool so each has a permalink), plus
-  every pooled paper a reader reacted to in the last seven days.
+- **Lead** — the 50 most-cited works published in the last twelve months, any field (one
+  OpenAlex request per process per 24 hours, written to the pool so each has a permalink and can
+  be saved), plus every pooled paper a reader liked, saved or opened in the last seven days.
+  Ranked by `trend`, ties by paper id.
 - **Reader heat** — like, save and source-open, priced on the engagement ladder (10 / 7 / 2.8). A
   reader counts once per kind and only their newest reaction of that kind speaks, so an undone
   like is silent and five opens are one. Hides and impressions do not count, and the cookie-less
-  `singleton` reader is excluded so anonymous traffic cannot move the page.
-- **Fallback** — when the source is down the page ranks the fresh pool by the same formula. With
-  an empty pool it prints an empty state: a frozen seed cannot be trending.
-- The order is the only readout. No score, velocity or reader count is printed.
+  `singleton` reader is excluded so anonymous traffic cannot move the edition.
+- **Then the feed** — every other candidate in recommended order. The page builder picks by
+  score, so a lead paper's score is its `trend` lifted above the highest feed score.
+- **Same rules as the front page** — hidden papers never appear, papers read in the last 14 days
+  are held back, a page holds at most two papers per primary topic and one per author, and one
+  slot per page explores. The lead is therefore spread over the first pages rather than printed
+  as a strict top-N, and a topic filter narrows lead and feed alike.
+- **Fallback** — with the source down, reader activity alone leads and the rest is the feed.
+- The order is the only readout. No rank, score, velocity or reader count is printed.
 
-Both terms are log-damped so one runaway count cannot own the page; ties break by paper id. The
-weighting between the two terms is uncalibrated until there are enough readers to measure it.
+Both terms are log-damped so one runaway count cannot own the lead. The weighting between them is
+uncalibrated until there are enough readers to measure it. The desk links each edition to the
+other; on the trending edition it offers topics but no edition order, because the order is the
+edition.
 
 ## 9. API surface (Effect RPC, existing `domain-rpc` pattern)
 
