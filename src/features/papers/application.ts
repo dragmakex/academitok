@@ -1,6 +1,7 @@
 import {
   type FeedRequest,
   type OnboardProfileInput,
+  type Paper,
   type ReactToPaperInput,
   type SaveProfileInput,
   type TopicFilter,
@@ -12,11 +13,10 @@ import { formatBibtex } from "@/features/papers/citation"
 import {
   buildFeedItems,
   buildFeedPage,
-  hiddenPaperIds,
   recentPaperIds,
   savedPaperIds,
 } from "@/features/papers/recommendation"
-import { rankTrending } from "@/features/papers/trending"
+import { leadWithTrending } from "@/features/papers/trending"
 import { fetchOpenAlexPapers, fetchTrendingPapers } from "@/lib/openalex"
 import { ReaderId } from "@/lib/reader-id"
 import * as Clock from "effect/Clock"
@@ -26,7 +26,7 @@ import * as Layer from "effect/Layer"
 /** Pool coverage needed before a page is served without an upstream request. */
 const poolPageThreshold = 10 * 3
 
-/** Reader activity older than this no longer lifts a paper on the trending page. */
+/** Reader activity older than this no longer puts a paper in the trending lead. */
 const trendingHeatWindowMs = 7 * 24 * 60 * 60 * 1_000
 
 /**
@@ -65,6 +65,40 @@ function resolveCatalog(
     })
 }
 
+/**
+ * Resolves what the trending edition leads with: the most-cited works of the
+ * last twelve months and every pooled paper a reader reacted to this week. A
+ * fresh fetch is written to the pool so each paper has a permalink and can be
+ * saved. With the source down, reader activity alone leads.
+ */
+const resolveTrending = Effect.gen(function*() {
+  const repository = yield* ReaderStateRepository
+  const now = yield* Clock.currentTimeMillis
+  const reactions = yield* repository.reactionsSince(
+    new Date(now - trendingHeatWindowMs),
+  )
+  const cited = yield* Effect
+    .tryPromise({
+      try: () => fetchTrendingPapers(now),
+      catch: () => new Error("OpenAlex trending request failed"),
+    })
+    .pipe(
+      Effect.tap(({ fresh, papers }) =>
+        fresh ? repository.savePapers(papers) : Effect.void
+      ),
+      Effect.map(({ papers }) => papers),
+      Effect.catch(() => Effect.succeed<ReadonlyArray<Paper>>([])),
+    )
+  const known = new Set(cited.map((paper) => paper.id))
+  const reactedTo = yield* repository.papersByIds(
+    [...new Set(reactions.map((reaction) => reaction.paperId))].filter(
+      (id) => !known.has(id),
+    ),
+  )
+
+  return { cited, reactedTo, reactions }
+})
+
 export const getPaperFeedSnapshot = (request: FeedRequest) =>
   Effect
     .gen(function*() {
@@ -76,11 +110,29 @@ export const getPaperFeedSnapshot = (request: FeedRequest) =>
         request.query.topic,
         request.query.sort,
       )
-      const ranked = buildFeedItems(
+      // The trending edition is the reader's own feed with a trending lead,
+      // so it pages, dedupes and diversifies exactly like the front page.
+      const trending = request.query.sort === "trending"
+        ? yield* resolveTrending
+        : undefined
+      const feed = buildFeedItems(
         state,
-        papers,
+        trending === undefined ? papers : [
+          ...new Map(
+            [...papers, ...trending.cited, ...trending.reactedTo].map((
+              paper,
+            ) => [paper.id, paper]),
+          )
+            .values(),
+        ],
         request.query.topic,
         request.query.sort,
+      )
+      const ranked = trending === undefined ? feed : leadWithTrending(
+        feed,
+        new Set(trending.cited.map((paper) => paper.id)),
+        trending.reactions,
+        new Date(now).getUTCFullYear(),
       )
       const onboarding = state.profile === null
       const sessionSeen: ReadonlyArray<string> = request.sessionId === undefined
@@ -307,48 +359,5 @@ export const trackPaperViews = (inputs: TrackPaperViewsInput) =>
       })
     })
     .pipe(Effect.withSpan("impression.flush"))
-
-/**
- * Ranks the trending page: the most-cited works of the last twelve months plus
- * whatever readers reacted to this week. A fresh fetch is written to the pool
- * so every trending paper has a permalink and can be saved; when the source is
- * down the page is ranked from the pool alone and may be empty, because a
- * frozen seed cannot be trending.
- */
-export const getTrendingPapers = Effect
-  .gen(function*() {
-    const repository = yield* ReaderStateRepository
-    const now = yield* Clock.currentTimeMillis
-    const state = yield* repository.load
-    const reactions = yield* repository.reactionsSince(
-      new Date(now - trendingHeatWindowMs),
-    )
-    const cited = yield* Effect
-      .tryPromise({
-        try: () => fetchTrendingPapers(now),
-        catch: () => new Error("OpenAlex trending request failed"),
-      })
-      .pipe(
-        Effect.tap(({ fresh, papers }) =>
-          fresh ? repository.savePapers(papers) : Effect.void
-        ),
-        Effect.map(({ papers }) => papers),
-        Effect.catch(() => repository.recentPapers(new Date(now))),
-      )
-    const known = new Set(cited.map((paper) => paper.id))
-    const reactedTo = yield* repository.papersByIds(
-      [...new Set(reactions.map((reaction) => reaction.paperId))].filter(
-        (id) => !known.has(id),
-      ),
-    )
-
-    return rankTrending(
-      [...cited, ...reactedTo],
-      reactions,
-      hiddenPaperIds(state),
-      new Date(now).getUTCFullYear(),
-    )
-  })
-  .pipe(Effect.withSpan("trending.list"))
 
 export const PapersApplicationLive = Layer.mergeAll(ReaderStateRepository.layer)
