@@ -578,7 +578,9 @@ describe("ReaderStateRepository", () => {
       summary: "A pooled summary.",
       year: 2025,
       venue: "Pool Journal",
+      establishedJournal: true,
       topics: ["AI"],
+      tags: ["pooling", "caches"],
       access: "institution",
       allowedInstitutions: ["MIT"],
       citations: 7,
@@ -618,6 +620,118 @@ describe("ReaderStateRepository", () => {
     expect(pooled.none).toEqual([])
     expect(pooled.fresh).toEqual([paper])
     expect(pooled.expired).toEqual([])
+  })
+
+  it("upgrades a pool that predates journal standing and tags", async () => {
+    const dataDir = await mkdtemp(join(tmpdir(), "academitok-pool-upgrade-"))
+    directories.push(dataDir)
+    const legacy = new PGlite(dataDir)
+    await legacy.exec(`
+      CREATE TABLE papers (
+        id text PRIMARY KEY,
+        title text NOT NULL,
+        abstract text NOT NULL,
+        summary text NOT NULL DEFAULT '',
+        year integer NOT NULL,
+        venue text NOT NULL,
+        authors jsonb NOT NULL,
+        topics jsonb NOT NULL,
+        citations integer NOT NULL,
+        read_minutes integer NOT NULL DEFAULT 0,
+        site text NOT NULL,
+        source text NOT NULL DEFAULT 'openalex',
+        external_url text,
+        is_open_access boolean NOT NULL,
+        allowed_institutions jsonb,
+        fetched_at timestamptz NOT NULL
+      );
+      INSERT INTO papers
+        (id, title, abstract, year, venue, authors, topics, citations, site,
+          source, external_url, is_open_access, fetched_at)
+      VALUES
+        ('real-work', 'A Real Work', 'An abstract.', 2025, 'Nature',
+          '["Ada Lovelace"]'::jsonb, '["AI"]'::jsonb, 4, 'OpenAlex',
+          'openalex', 'https://doi.org/10.1000/real', true, now()),
+        ('invented-seed', 'An Invented Clipping', 'An abstract.', 2025,
+          'Nature', '["Nobody"]'::jsonb, '["AI"]'::jsonb, 118, 'arXiv',
+          'curated', 'https://arxiv.org/', true, now());
+    `)
+    await legacy.close()
+
+    const readPool = Effect.gen(function*() {
+      const repository = yield* ReaderStateRepository
+      return {
+        byId: yield* repository.papersByIds(["real-work", "invented-seed"]),
+        fresh: yield* repository.recentPapers(new Date()),
+      }
+    })
+    const upgraded = await runWithDatabase(dataDir, readPool)
+    await runWithDatabase(
+      dataDir,
+      Effect.gen(function*() {
+        const repository = yield* ReaderStateRepository
+        yield* repository.savePapers(upgraded.byId)
+      }),
+    )
+    const rebooted = await runWithDatabase(dataDir, readPool)
+
+    // The invented seed row is gone and the real one waits for a refetch.
+    expect(upgraded.byId.map((paper) => paper.id)).toEqual(["real-work"])
+    expect(upgraded.byId[0]).toMatchObject({
+      establishedJournal: false,
+      tags: [],
+    })
+    expect(upgraded.fresh).toEqual([])
+    // The upgrade runs once: a later boot leaves refetched rows fresh.
+    expect(rebooted.fresh.map((paper) => paper.id)).toEqual(["real-work"])
+  })
+
+  it("lists identified readers' recent reactions, newest first", async () => {
+    const dataDir = await mkdtemp(join(tmpdir(), "academitok-reactions-"))
+    directories.push(dataDir)
+    const readerA = "1f6c8e20-4b7d-4a93-8e15-7c2d9a0b3f64"
+    const readerB = "9a3d5b71-6e08-4c2f-b4a9-0d1e7f5c8a26"
+
+    const listed = await runWithDatabase(
+      dataDir,
+      Effect.gen(function*() {
+        const repository = yield* ReaderStateRepository
+        const react = (
+          readerId: string,
+          paperId: string,
+          kind: "like" | "bookmark",
+        ) =>
+          Effect.provideService(
+            repository.react({ paperId, kind }),
+            ReaderId,
+            readerId,
+          )
+
+        // The cookie-less reader must not be able to move a shared readout.
+        yield* react(defaultReaderId, "paper-1", "like")
+        yield* react(readerA, "paper-1", "like")
+        yield* Effect.sleep("2 millis")
+        yield* react(readerB, "paper-2", "bookmark")
+        yield* Effect.sleep("2 millis")
+        yield* react(readerA, "paper-1", "like")
+
+        return {
+          recent: yield* repository.reactionsSince(
+            new Date(Date.now() - 60_000),
+          ),
+          later: yield* repository.reactionsSince(
+            new Date(Date.now() + 60_000),
+          ),
+        }
+      }),
+    )
+
+    expect(listed.recent).toEqual([
+      { paperId: "paper-1", readerId: readerA, kind: "like", active: false },
+      { paperId: "paper-2", readerId: readerB, kind: "bookmark", active: true },
+      { paperId: "paper-1", readerId: readerA, kind: "like", active: true },
+    ])
+    expect(listed.later).toEqual([])
   })
 
   it("refuses a second live process on the same data directory", async () => {
