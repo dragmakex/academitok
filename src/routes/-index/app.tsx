@@ -23,6 +23,7 @@ import { Text } from "@/design-system/components/Text"
 import { TextField } from "@/design-system/components/TextField"
 import { Inline } from "@/design-system/primitives/Inline"
 import { Stack } from "@/design-system/primitives/Stack"
+import { clippingTags, formatByline } from "@/features/papers/labels"
 import { reactionFailureNotice, trackFeedPageEvent } from "@/lib/feed-analytics"
 import { appShare, paperShare, sharePayload } from "@/lib/share"
 import type { SharePayload } from "@/lib/share"
@@ -232,10 +233,14 @@ function VisiblePaperSlide({
       }}
       id={item.paper.id}
       title={item.paper.title}
+      byline={formatByline(item.paper)}
+      venue={item.paper.venue}
+      establishedJournal={item.paper.establishedJournal}
       abstract={item.paper.abstract}
       citations={item.paper.citations}
       readMinutes={item.paper.readMinutes}
       topics={item.paper.topics}
+      tags={clippingTags(item.paper)}
       liked={item.liked}
       bookmarked={item.bookmarked}
       externalUrl={item.paper.externalUrl}

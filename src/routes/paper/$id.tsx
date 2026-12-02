@@ -191,6 +191,7 @@ function PaperPermalinkRoute() {
         bibtexHref={paperBibtexHref(paper.id)}
         citation={formatCitation(paper)}
         citations={paper.citations}
+        establishedJournal={paper.establishedJournal}
         externalUrl={paper.externalUrl}
         hiddenByReaders={hiddenByReaders}
         likedByReaders={likedByReaders}
@@ -198,6 +199,7 @@ function PaperPermalinkRoute() {
         readMinutes={paper.readMinutes}
         savedByReaders={savedByReaders}
         siteLabel={paper.site}
+        tags={paper.tags}
         title={paper.title}
         topics={paper.topics}
         venue={paper.venue}
