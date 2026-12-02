@@ -361,8 +361,8 @@ export const PaperSlide = forwardRef<HTMLElement, PaperSlideProps>(
                   >
                     <svg
                       viewBox="0 0 24 24"
-                      width="20"
-                      height="20"
+                      width="1.25rem"
+                      height="1.25rem"
                       fill={liked ? "currentColor" : "none"}
                       stroke="currentColor"
                       strokeWidth={1.6}
@@ -383,8 +383,8 @@ export const PaperSlide = forwardRef<HTMLElement, PaperSlideProps>(
                   >
                     <svg
                       viewBox="0 0 24 24"
-                      width="20"
-                      height="20"
+                      width="1.25rem"
+                      height="1.25rem"
                       fill={bookmarked ? "currentColor" : "none"}
                       stroke="currentColor"
                       strokeWidth={1.6}
@@ -402,8 +402,8 @@ export const PaperSlide = forwardRef<HTMLElement, PaperSlideProps>(
                   >
                     <svg
                       viewBox="0 0 24 24"
-                      width="20"
-                      height="20"
+                      width="1.25rem"
+                      height="1.25rem"
                       fill="none"
                       stroke="currentColor"
                       strokeWidth={1.6}
