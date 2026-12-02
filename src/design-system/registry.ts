@@ -71,7 +71,7 @@ export const registry = {
     "components/Masthead.tsx":
       "Nameplate band — shared by the deck, the permalink, and the morgue file so the folio line and wordmark cannot drift",
     "components/PaperSlide.tsx":
-      "Complex feed surface — short-form paper card with byline, journal stamp, tag line and action rail; also the ruled row of the saved and trending lists",
+      "Complex feed surface — short-form paper card with byline, journal stamp, tag line and action rail; also the ruled row of the saved list",
     "components/PaperPick.tsx":
       "Onboarding selection clipping — framed paper candidate with aligned Keep/Skip editorial stamps and three visual states",
     "components/OnboardingSheet.tsx":

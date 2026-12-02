@@ -1,36 +1,62 @@
-import { getTrendingPapers } from "@/features/papers/application"
+import { getPaperFeedSnapshot } from "@/features/papers/application"
+import { HydrationBoundary } from "@/lib/atom-hydration"
+import { dehydrate } from "@/lib/atom-utils"
 import { createFileRoute } from "@tanstack/react-router"
 import { createServerFn } from "@tanstack/react-start"
+import { AsyncResult } from "effect/reactivity"
+import { App } from "./-index/app"
+import { dashboardSnapshotAtom } from "./-index/atoms"
 import { withRequestReader } from "./-lib/request-reader"
-import { TrendingPage } from "./-trending/trending"
 import { pageHead } from "./__root"
 import { serverRuntime } from "./api/$"
 
-const getTrending = createServerFn({ method: "GET" }).handler(
-  () => serverRuntime.runPromise(withRequestReader(getTrendingPapers)),
+const getTrendingFeed = createServerFn({ method: "GET" }).handler(
+  async () => {
+    const snapshot = await serverRuntime.runPromise(
+      withRequestReader(
+        getPaperFeedSnapshot({
+          query: { topic: "All", sort: "trending" },
+          cursor: null,
+        }),
+      ),
+    )
+
+    return [
+      dehydrate(
+        dashboardSnapshotAtom.remote,
+        AsyncResult.success(snapshot),
+        Date.now(),
+      ),
+    ]
+  },
 )
 
 /**
- * Head entries for the trending page.
+ * Head entries for the trending edition.
  * @returns The trending title and preview copy.
  */
 export const trendingHead = () =>
   pageHead({
     title: "AcademiTok",
     description:
-      "The papers of the last twelve months that the literature cites fastest, lifted by what AcademiTok readers liked, saved and opened this week.",
+      "The papers the literature and AcademiTok readers are picking up fastest right now, one per screen, flowing into your own feed.",
   })
 
 export const Route = createFileRoute("/trending")({
   head: trendingHead,
-  loader: () => getTrending(),
+  loader: () => getTrendingFeed(),
   component: TrendingRoute,
 })
 
 /**
- * Renders the trending page from the loader's ranked papers.
- * @returns Trending route.
+ * Opens the reading deck on the trending edition: the same deck as the front
+ * page, hydrated with the trending order.
+ * @returns The deck with hydrated atoms.
  */
 function TrendingRoute() {
-  return <TrendingPage papers={Route.useLoaderData()} />
+  return (
+    <HydrationBoundary state={Route.useLoaderData()}>
+      <App />
+    </HydrationBoundary>
+  )
 }

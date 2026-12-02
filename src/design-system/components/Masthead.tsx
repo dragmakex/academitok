@@ -18,12 +18,14 @@ type MastheadProps = {
  * blackletter wordmark, closed by a heavy rule.
  *
  * In the `banner` variant it keeps only the wordmark, so it can hold the top of
- * a swipe deck without eating a slide's worth of space.
+ * a swipe deck without eating a slide's worth of space; a section, when given,
+ * is printed once as an ink tab under the wordmark.
  *
  * @param props - Nameplate props.
  * @param props.left - Folio line, left cell (edition, number).
  * @param props.right - Folio line, right cell (position, notice).
- * @param props.section - Section slug printed left of the wordmark.
+ * @param props.section - Section slug: left of the wordmark on a page, an ink
+ * tab under it on the banner.
  * @param props.trailing - Optional control printed right of the wordmark.
  * @param props.variant - Full nameplate or the persistent banner strip.
  * @returns A newspaper nameplate band.
@@ -40,6 +42,13 @@ export function Masthead(
         >
           AcademiTok
         </a>
+        {section === undefined ? null : (
+          <p className="m-0 mt-2xs leading-none">
+            <span className="inline-block bg-ink px-xs py-[0.3em] font-label text-[clamp(0.6rem,1vmin,1.2rem)] font-bold uppercase leading-none tracking-[0.3em] text-paper">
+              {section}
+            </span>
+          </p>
+        )}
       </header>
     )
   }

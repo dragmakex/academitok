@@ -278,7 +278,15 @@ export const onboardReaderAtom = runtime.fn<OnboardProfileInput>()(
   Effect.fnUntraced(function*(input, get) {
     const api = yield* Api
     const result = yield* api.onboard(input)
-    const snapshot = yield* api.snapshot({ query: defaultQuery, cursor: null })
+    // Print the edition the reader onboarded on, not always the front page.
+    const current = get(dashboardSnapshotAtom)
+    const query = current._tag === "Success"
+      ? {
+        topic: current.value.selectedTopic,
+        sort: current.value.selectedSort,
+      }
+      : defaultQuery
+    const snapshot = yield* api.snapshot({ query, cursor: null })
     replaceDashboardSnapshot(get, snapshot)
     trackFeedPageEvent(snapshot, null)
     return result
