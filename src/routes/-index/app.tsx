@@ -693,6 +693,30 @@ export function App() {
           <Card>
             <Stack gap="m">
               <Text tone="label" as="span">
+                {trending ? "Front page" : "Trending"}
+              </Text>
+              <Text tone="muted">
+                {trending
+                  ? "Your own edition, ranked by what you read."
+                  : "The papers the literature and other readers are picking up fastest right now."}
+              </Text>
+              <Inline gap="xs" wrap>
+                <LinkButton
+                  href={trending ? "/" : "/trending"}
+                  target="_self"
+                  variant="secondary"
+                >
+                  {trending
+                    ? "Back to the front page"
+                    : "Read what is trending"}
+                </LinkButton>
+              </Inline>
+            </Stack>
+          </Card>
+
+          <Card>
+            <Stack gap="m">
+              <Text tone="label" as="span">
                 Topic
               </Text>
               <Tabs
@@ -728,30 +752,6 @@ export function App() {
                   />
                 </>
               )}
-            </Stack>
-          </Card>
-
-          <Card>
-            <Stack gap="m">
-              <Text tone="label" as="span">
-                {trending ? "Front page" : "Trending"}
-              </Text>
-              <Text tone="muted">
-                {trending
-                  ? "Your own edition, ranked by what you read."
-                  : "The papers the literature and other readers are picking up fastest right now."}
-              </Text>
-              <Inline gap="xs" wrap>
-                <LinkButton
-                  href={trending ? "/" : "/trending"}
-                  target="_self"
-                  variant="secondary"
-                >
-                  {trending
-                    ? "Back to the front page"
-                    : "Read what is trending"}
-                </LinkButton>
-              </Inline>
             </Stack>
           </Card>
 
