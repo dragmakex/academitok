@@ -125,8 +125,8 @@ export function EdgeDrawer(
               <svg
                 aria-hidden="true"
                 viewBox="0 0 20 20"
-                width="18"
-                height="18"
+                width="1.125rem"
+                height="1.125rem"
                 fill="none"
                 stroke="currentColor"
               >
@@ -162,7 +162,7 @@ export function EdgeDrawer(
                   {description}
                 </Stack>
                 <Button variant="ghost" onClick={() => onOpenChange(false)}>
-                  <X size={16} />
+                  <X size="1rem" />
                   Close
                 </Button>
               </div>

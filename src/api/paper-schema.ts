@@ -31,7 +31,16 @@ export type Topic = typeof Topic.Type
 export const TopicFilter = Schema.Union([Topic, Schema.Literal("All")])
 export type TopicFilter = typeof TopicFilter.Type
 
-export const FeedSort = Schema.Literals(["recommended", "latest", "citations"])
+/**
+ * `trending` is the reader's recommended feed led by the papers being picked
+ * up fastest; the other orders rank the same pool by one key.
+ */
+export const FeedSort = Schema.Literals([
+  "recommended",
+  "latest",
+  "citations",
+  "trending",
+])
 export type FeedSort = typeof FeedSort.Type
 
 export const Institution = Schema.Literals([

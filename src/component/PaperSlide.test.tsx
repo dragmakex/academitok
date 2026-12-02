@@ -80,11 +80,10 @@ test("compact clipping headlines link to its permalink", () => {
   expect(html).toContain(">Remove</button>")
 })
 
-test("a ranked row prints its position, its standing and no Remove control", () => {
+test("a saved row prints its venue's standing and its tags", () => {
   const html = renderToStaticMarkup(
     <PaperSlide
       variant="compact"
-      rank={3}
       id="paper-3"
       title="Trending Clipping"
       authors="Ada Lovelace"
@@ -99,14 +98,13 @@ test("a ranked row prints its position, its standing and no Remove control", () 
       topics={["AI"]}
       tags={["reasoning", "verification"]}
       externalUrl="https://doi.org/10.1000/trending"
+      onUnsave={() => {}}
     />,
   )
 
-  expect(html).toContain("No. 3 · AI")
   expect(html).toContain("Established journal")
   expect(html).toContain(">reasoning</li>")
   expect(html).toContain(">verification</li>")
-  expect(html).not.toContain("Remove")
 })
 
 test("the deck slide is one paper, one screen, one way out", async () => {

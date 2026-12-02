@@ -62,11 +62,8 @@ type DeckPaperSlideProps = PaperIdentity & {
 
 type CompactPaperSlideProps = PaperMeta & {
   readonly variant: "compact"
-  /** Position on a ranked page, printed before the topic. */
-  readonly rank?: number | undefined
   readonly filedByOthers?: number | undefined
-  /** Present on the saved shelf only; other lists print no Remove control. */
-  readonly onUnsave?: (() => void) | undefined
+  readonly onUnsave: () => void
 }
 
 type PaperSlideProps = DeckPaperSlideProps | CompactPaperSlideProps
@@ -156,7 +153,6 @@ export const PaperSlide = forwardRef<HTMLElement, PaperSlideProps>(
         filedByOthers,
         id,
         onUnsave,
-        rank,
         tags,
         title,
         topics,
@@ -175,7 +171,6 @@ export const PaperSlide = forwardRef<HTMLElement, PaperSlideProps>(
           className="border-t border-rule-soft bg-paper py-m text-ink first:border-t-0"
         >
           <p className={metaClass}>
-            {rank === undefined ? null : `No. ${rank} · `}
             {topics[0] ?? "Research"}
           </p>
           <h2
@@ -234,18 +229,14 @@ export const PaperSlide = forwardRef<HTMLElement, PaperSlideProps>(
                     Source
                   </a>
                 )}
-              {onUnsave === undefined
-                ? null
-                : (
-                  <button
-                    className="border-0 bg-transparent p-0 font-label text-[0.62rem] font-bold uppercase tracking-[0.14em] text-ink-muted underline underline-offset-4 cursor-pointer hover:text-ink focus-visible:outline-2 focus-visible:outline-ink"
-                    type="button"
-                    onClick={onUnsave}
-                    aria-label={`Remove ${title} from saved`}
-                  >
-                    Remove
-                  </button>
-                )}
+              <button
+                className="border-0 bg-transparent p-0 font-label text-[0.62rem] font-bold uppercase tracking-[0.14em] text-ink-muted underline underline-offset-4 cursor-pointer hover:text-ink focus-visible:outline-2 focus-visible:outline-ink"
+                type="button"
+                onClick={onUnsave}
+                aria-label={`Remove ${title} from saved`}
+              >
+                Remove
+              </button>
             </div>
           </div>
         </article>
@@ -370,8 +361,8 @@ export const PaperSlide = forwardRef<HTMLElement, PaperSlideProps>(
                   >
                     <svg
                       viewBox="0 0 24 24"
-                      width="20"
-                      height="20"
+                      width="1.25rem"
+                      height="1.25rem"
                       fill={liked ? "currentColor" : "none"}
                       stroke="currentColor"
                       strokeWidth={1.6}
@@ -392,8 +383,8 @@ export const PaperSlide = forwardRef<HTMLElement, PaperSlideProps>(
                   >
                     <svg
                       viewBox="0 0 24 24"
-                      width="20"
-                      height="20"
+                      width="1.25rem"
+                      height="1.25rem"
                       fill={bookmarked ? "currentColor" : "none"}
                       stroke="currentColor"
                       strokeWidth={1.6}
@@ -411,8 +402,8 @@ export const PaperSlide = forwardRef<HTMLElement, PaperSlideProps>(
                   >
                     <svg
                       viewBox="0 0 24 24"
-                      width="20"
-                      height="20"
+                      width="1.25rem"
+                      height="1.25rem"
                       fill="none"
                       stroke="currentColor"
                       strokeWidth={1.6}
