@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as SavedRouteImport } from './routes/saved'
+import { Route as TrendingRouteImport } from './routes/trending'
 import { Route as ApiSplatRouteImport } from './routes/api/$'
 import { Route as AuthSignOutRouteImport } from './routes/auth/sign-out'
 import { Route as AuthVerifyRouteImport } from './routes/auth/verify'
@@ -24,6 +25,11 @@ const IndexRoute = IndexRouteImport.update({
 const SavedRoute = SavedRouteImport.update({
   id: '/saved',
   path: '/saved',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TrendingRoute = TrendingRouteImport.update({
+  id: '/trending',
+  path: '/trending',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiSplatRoute = ApiSplatRouteImport.update({
@@ -50,6 +56,7 @@ const PaperIdRoute = PaperIdRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/saved': typeof SavedRoute
+  '/trending': typeof TrendingRoute
   '/api/$': typeof ApiSplatRoute
   '/auth/sign-out': typeof AuthSignOutRoute
   '/auth/verify': typeof AuthVerifyRoute
@@ -58,6 +65,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/saved': typeof SavedRoute
+  '/trending': typeof TrendingRoute
   '/api/$': typeof ApiSplatRoute
   '/auth/sign-out': typeof AuthSignOutRoute
   '/auth/verify': typeof AuthVerifyRoute
@@ -67,6 +75,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/saved': typeof SavedRoute
+  '/trending': typeof TrendingRoute
   '/api/$': typeof ApiSplatRoute
   '/auth/sign-out': typeof AuthSignOutRoute
   '/auth/verify': typeof AuthVerifyRoute
@@ -75,14 +84,27 @@ export interface FileRoutesById {
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
-    '/' | '/saved' | '/api/$' | '/auth/sign-out' | '/auth/verify' | '/paper/$id'
+    | '/'
+    | '/saved'
+    | '/trending'
+    | '/api/$'
+    | '/auth/sign-out'
+    | '/auth/verify'
+    | '/paper/$id'
   fileRoutesByTo: FileRoutesByTo
   to:
-    '/' | '/saved' | '/api/$' | '/auth/sign-out' | '/auth/verify' | '/paper/$id'
+    | '/'
+    | '/saved'
+    | '/trending'
+    | '/api/$'
+    | '/auth/sign-out'
+    | '/auth/verify'
+    | '/paper/$id'
   id:
     | '__root__'
     | '/'
     | '/saved'
+    | '/trending'
     | '/api/$'
     | '/auth/sign-out'
     | '/auth/verify'
@@ -92,6 +114,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   SavedRoute: typeof SavedRoute
+  TrendingRoute: typeof TrendingRoute
   ApiSplatRoute: typeof ApiSplatRoute
   AuthSignOutRoute: typeof AuthSignOutRoute
   AuthVerifyRoute: typeof AuthVerifyRoute
@@ -112,6 +135,13 @@ declare module '@tanstack/react-router' {
       path: '/saved'
       fullPath: '/saved'
       preLoaderRoute: typeof SavedRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/trending': {
+      id: '/trending'
+      path: '/trending'
+      fullPath: '/trending'
+      preLoaderRoute: typeof TrendingRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/$': {
@@ -148,6 +178,7 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   SavedRoute: SavedRoute,
+  TrendingRoute: TrendingRoute,
   ApiSplatRoute: ApiSplatRoute,
   AuthSignOutRoute: AuthSignOutRoute,
   AuthVerifyRoute: AuthVerifyRoute,

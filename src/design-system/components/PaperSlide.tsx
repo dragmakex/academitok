@@ -1,3 +1,4 @@
+import { cx } from "@/design-system/foundation/classes"
 import { forwardRef, useEffect, useRef } from "react"
 
 /* Square ink stamp under the headline: outline at rest, inverted once pressed. */
@@ -9,6 +10,13 @@ const pagerButtonClass =
 
 const metaClass =
   "font-label text-[0.62rem] font-bold uppercase tracking-[0.14em] text-ink-muted"
+
+/* Inverted ink label: the one mark a clipping earns from its venue. */
+const stampClass =
+  "inline-block shrink-0 bg-ink px-2xs font-label text-[0.6rem] font-bold uppercase leading-[1.6] tracking-[0.14em] text-paper"
+
+const tagClass =
+  "block h-[1.4rem] max-w-full truncate border border-rule-soft px-2xs font-label text-[0.6rem] font-bold uppercase leading-[calc(1.4rem-2px)] tracking-[0.12em] text-ink-muted"
 
 type ActionHandlers = {
   readonly onLike: () => void
@@ -27,11 +35,14 @@ type PaperIdentity = {
   readonly readMinutes: number
   readonly topics: ReadonlyArray<string>
   readonly externalUrl: string | undefined
+  readonly venue: string
+  /** Prints the "Established journal" stamp beside the venue. */
+  readonly establishedJournal: boolean
+  readonly tags: ReadonlyArray<string>
 }
 
 type PaperMeta = PaperIdentity & {
   readonly authors: string
-  readonly venue: string
   readonly year: number
   readonly accessLabel: string
   readonly siteLabel: string
@@ -39,6 +50,8 @@ type PaperMeta = PaperIdentity & {
 
 type DeckPaperSlideProps = PaperIdentity & {
   readonly variant?: "deck" | undefined
+  /** First authors and year, set under the headline. */
+  readonly byline: string
   readonly liked: boolean
   readonly bookmarked: boolean
   readonly actions: ActionHandlers
@@ -49,11 +62,40 @@ type DeckPaperSlideProps = PaperIdentity & {
 
 type CompactPaperSlideProps = PaperMeta & {
   readonly variant: "compact"
+  /** Position on a ranked page, printed before the topic. */
+  readonly rank?: number | undefined
   readonly filedByOthers?: number | undefined
-  readonly onUnsave: () => void
+  /** Present on the saved shelf only; other lists print no Remove control. */
+  readonly onUnsave?: (() => void) | undefined
 }
 
 type PaperSlideProps = DeckPaperSlideProps | CompactPaperSlideProps
+
+/**
+ * Prints a clipping's tags on exactly one line. Tags that would wrap are cut
+ * whole, so the row never takes height from the abstract.
+ * @param props - Tag line props.
+ * @param props.tags - Tags in print order.
+ * @returns One clipped row of tags, or nothing when there are none.
+ */
+function TagLine({ tags }: { readonly tags: ReadonlyArray<string> }) {
+  if (tags.length === 0) {
+    return null
+  }
+
+  return (
+    <ul
+      aria-label="Tags"
+      className="mt-xs m-0 flex h-[1.4rem] shrink-0 list-none flex-wrap gap-x-2xs gap-y-s overflow-hidden p-0"
+    >
+      {tags.map((tag) => (
+        <li key={tag} className={tagClass}>
+          {tag}
+        </li>
+      ))}
+    </ul>
+  )
+}
 
 /**
  * Renders one paper as a broadsheet clipping: a front-page slide in the deck,
@@ -109,10 +151,13 @@ export const PaperSlide = forwardRef<HTMLElement, PaperSlideProps>(
       const {
         abstract,
         authors,
+        establishedJournal,
         externalUrl,
         filedByOthers,
         id,
         onUnsave,
+        rank,
+        tags,
         title,
         topics,
         venue,
@@ -130,6 +175,7 @@ export const PaperSlide = forwardRef<HTMLElement, PaperSlideProps>(
           className="border-t border-rule-soft bg-paper py-m text-ink first:border-t-0"
         >
           <p className={metaClass}>
+            {rank === undefined ? null : `No. ${rank} · `}
             {topics[0] ?? "Research"}
           </p>
           <h2
@@ -146,12 +192,23 @@ export const PaperSlide = forwardRef<HTMLElement, PaperSlideProps>(
           <p className="mt-xs m-0 line-clamp-2 max-w-[62ch] font-body text-[0.95rem] leading-[1.4] text-ink-muted">
             {abstract}
           </p>
+          <TagLine tags={tags} />
           <div className="mt-xs flex flex-wrap items-baseline justify-between gap-x-m gap-y-2xs border-t border-rule-soft pt-2xs">
             <p className="m-0 font-body text-[0.85rem]">
               {authors}
             </p>
             <div className="flex flex-wrap items-baseline gap-m">
               <span className={metaClass}>
+                {establishedJournal
+                  ? (
+                    <>
+                      <span className={stampClass}>
+                        Established journal
+                      </span>
+                      {" "}
+                    </>
+                  )
+                  : null}
                 {venue} · {year} · {siteLabel} · {citations} citations ·{" "}
                 {readMinutes} min abstract · {accessLabel}
               </span>
@@ -177,14 +234,18 @@ export const PaperSlide = forwardRef<HTMLElement, PaperSlideProps>(
                     Source
                   </a>
                 )}
-              <button
-                className="border-0 bg-transparent p-0 font-label text-[0.62rem] font-bold uppercase tracking-[0.14em] text-ink-muted underline underline-offset-4 cursor-pointer hover:text-ink focus-visible:outline-2 focus-visible:outline-ink"
-                type="button"
-                onClick={onUnsave}
-                aria-label={`Remove ${title} from saved`}
-              >
-                Remove
-              </button>
+              {onUnsave === undefined
+                ? null
+                : (
+                  <button
+                    className="border-0 bg-transparent p-0 font-label text-[0.62rem] font-bold uppercase tracking-[0.14em] text-ink-muted underline underline-offset-4 cursor-pointer hover:text-ink focus-visible:outline-2 focus-visible:outline-ink"
+                    type="button"
+                    onClick={onUnsave}
+                    aria-label={`Remove ${title} from saved`}
+                  >
+                    Remove
+                  </button>
+                )}
             </div>
           </div>
         </article>
@@ -195,13 +256,17 @@ export const PaperSlide = forwardRef<HTMLElement, PaperSlideProps>(
       abstract,
       actions,
       bookmarked,
+      byline,
       citations,
+      establishedJournal,
       externalUrl,
       liked,
       readMinutes,
       skeleton,
+      tags,
       title,
       topics,
+      venue,
     } = props
 
     return (
@@ -225,7 +290,9 @@ export const PaperSlide = forwardRef<HTMLElement, PaperSlideProps>(
                   href={externalUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  onClick={actions.onOpenSite}
+                  onClick={externalUrl === undefined
+                    ? undefined
+                    : actions.onOpenSite}
                   aria-label="Open paper source in a new tab"
                 >
                   <p className="m-0 shrink-0 font-label text-[clamp(0.66rem,0.85vmin,0.9rem)] font-bold uppercase tracking-[0.2em]">
@@ -245,6 +312,25 @@ export const PaperSlide = forwardRef<HTMLElement, PaperSlideProps>(
                     {title}
                   </h2>
 
+                  <p className="mt-xs m-0 shrink-0 font-body text-[clamp(0.85rem,min(2.1vh,3.5vw),1.15rem)] leading-[1.3] text-ink-muted">
+                    {byline}
+                  </p>
+                  {establishedJournal
+                    ? (
+                      <p
+                        className={cx(
+                          "mt-2xs m-0 flex shrink-0 flex-wrap items-center gap-x-xs gap-y-2xs",
+                          metaClass,
+                        )}
+                      >
+                        <span className={stampClass}>
+                          Established journal
+                        </span>
+                        {venue}
+                      </p>
+                    )
+                    : null}
+
                   <p
                     ref={abstractBoxRef}
                     className="mt-s min-h-0 flex-1 m-0 max-w-[62ch] overflow-hidden text-left font-body text-[clamp(0.92rem,min(2.4vh,3.8vw),1.35rem)] leading-[1.45] md:text-justify md:[text-align-last:left]"
@@ -257,9 +343,15 @@ export const PaperSlide = forwardRef<HTMLElement, PaperSlideProps>(
                     </span>
                   </p>
 
-                  <p className="mt-m shrink-0 pt-2xs m-0 font-label text-[clamp(0.66rem,0.8vmin,0.9rem)] font-bold uppercase tracking-[0.18em] text-ink-muted">
-                    Read the paper →
-                  </p>
+                  <TagLine tags={tags} />
+
+                  {externalUrl === undefined
+                    ? null
+                    : (
+                      <p className="mt-m shrink-0 pt-2xs m-0 font-label text-[clamp(0.66rem,0.8vmin,0.9rem)] font-bold uppercase tracking-[0.18em] text-ink-muted">
+                        Read the paper →
+                      </p>
+                    )}
                 </a>
               </div>
 

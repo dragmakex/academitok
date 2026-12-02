@@ -48,3 +48,5 @@ Swiss AI vision, probed with a 96x96 red/blue PNG against `/v1/chat/completions`
 `content: null`; `medgemma-27b-text-it` rejects it outright. GLM-5.3-Flash puts its thinking in
 `reasoning_content` and can leave `content` empty under a small `max_tokens`, so give it >= 1400.
 Use `.pi/vision.sh` and stop re-probing.
+
+- 2026-12-02: OpenAlex's dehydrated `primary_location.source` carries `type` (`journal`, `repository`, `conference`) and `is_core` (the CWTS core set) — the only venue-quality signal a work record gives without a second request. Core is broad (it lists MDPI titles such as `Smart Cities`), so the slide says "Established journal", never "top journal". Per-work tags are `keywords[].display_name`, and `doi` is the stable link when `best_oa_location.landing_page_url` is missing.
