@@ -4,6 +4,7 @@ import {
   collapseTitleDuplicates,
   estimateReadMinutes,
   fetchOpenAlexPapers,
+  fetchTrendingPapers,
   indexToText,
 } from "@/lib/openalex"
 import { afterEach, describe, expect, it, vi } from "vitest"
@@ -18,13 +19,39 @@ const paperWithTitle = (title: string): Paper => ({
   summary: "An abstract.",
   year: 2024,
   venue: "OpenAlex",
+  establishedJournal: false,
   topics: ["Physics"],
+  tags: [],
   access: "open",
   citations: 0,
   readMinutes: 1,
   site: "OpenAlex",
   source: "openalex",
 })
+
+// One upstream work: the fields a test cares about, laid over the required ones.
+const upstreamWork = (id: string, fields: Record<string, unknown>) => ({
+  id: `https://openalex.org/${id}`,
+  title: `Upstream work ${id}`,
+  publication_year: 2025,
+  abstract_inverted_index: { [`abstract-${id}`]: [0] },
+  ...fields,
+})
+
+const venueWork = (id: string, source: Record<string, unknown>) =>
+  upstreamWork(id, {
+    primary_location: { source },
+    keywords: [
+      { display_name: " large language models " },
+      { display_name: "reasoning" },
+      { display_name: "" },
+      { display_name: "reasoning" },
+      { display_name: "verification" },
+      { display_name: "self-reflection" },
+      { display_name: "chain-of-thought" },
+      { display_name: "a sixth keyword" },
+    ],
+  })
 
 describe("OpenAlex abstract reconstruction", () => {
   it("preserves position order without duplicating words", () => {
@@ -74,6 +101,116 @@ describe("OpenAlex abstract reconstruction", () => {
     await fetchOpenAlexPapers("Psychology", "recommended", 0)
     await fetchOpenAlexPapers("Psychology", "recommended", 1_000)
 
+    expect(fetchMock).toHaveBeenCalledOnce()
+  })
+
+  it("prints only what the source returned, linked to the work itself", async () => {
+    vi.stubGlobal("fetch", () =>
+      Promise.resolve(
+        new Response(JSON.stringify({
+          results: [
+            upstreamWork("W1", {
+              best_oa_location: {
+                landing_page_url: "http://arxiv.org/abs/2505.09388",
+              },
+              doi: "https://doi.org/10.48550/arxiv.2505.09388",
+            }),
+            // A host's front page is no source: fall through to the DOI.
+            upstreamWork("W2", {
+              best_oa_location: { landing_page_url: "https://arxiv.org/" },
+              doi: "https://doi.org/10.1000/w2",
+              primary_location: {
+                landing_page_url: "https://publisher.example/w2",
+              },
+            }),
+            upstreamWork("W3", {
+              best_oa_location: { landing_page_url: "https://www.biorxiv.org" },
+              primary_location: {
+                landing_page_url: "https://publisher.example/w3",
+              },
+            }),
+            upstreamWork("W4", {
+              best_oa_location: { landing_page_url: "not a url" },
+              primary_location: {
+                landing_page_url: "https://pmc.ncbi.nlm.nih.gov/",
+              },
+            }),
+          ],
+        })),
+      ))
+
+    const papers = await fetchOpenAlexPapers("Geology", "latest", 0)
+
+    expect(papers.map((paper) => [paper.id, paper.externalUrl])).toEqual([
+      ["https://openalex.org/W1", "http://arxiv.org/abs/2505.09388"],
+      ["https://openalex.org/W2", "https://doi.org/10.1000/w2"],
+      ["https://openalex.org/W3", "https://publisher.example/w3"],
+      ["https://openalex.org/W4", "https://openalex.org/W4"],
+    ])
+  })
+
+  it("marks only core journals as established and keeps the source's keywords", async () => {
+    vi.stubGlobal("fetch", () =>
+      Promise.resolve(
+        new Response(JSON.stringify({
+          results: [
+            venueWork("W1", {
+              display_name: "Nature",
+              type: "journal",
+              is_core: true,
+            }),
+            venueWork("W2", {
+              display_name: "arXiv",
+              type: "repository",
+              is_core: false,
+            }),
+            venueWork("W3", {
+              display_name: "Unlisted Letters",
+              type: "journal",
+              is_core: false,
+            }),
+            venueWork("W4", {
+              display_name: "Core Proceedings",
+              type: "conference",
+              is_core: true,
+            }),
+          ],
+        })),
+      ))
+
+    const papers = await fetchOpenAlexPapers("History", "latest", 0)
+
+    expect(papers.map((paper) => [paper.venue, paper.establishedJournal]))
+      .toEqual([
+        ["Nature", true],
+        ["arXiv", false],
+        ["Unlisted Letters", false],
+        ["Core Proceedings", false],
+      ])
+    expect(papers[0]?.tags).toEqual([
+      "large language models",
+      "reasoning",
+      "verification",
+      "self-reflection",
+      "chain-of-thought",
+    ])
+  })
+
+  it("asks for the last twelve months by citation count and fetches them once a day", async () => {
+    const fetchMock = vi.fn((_url: string) =>
+      Promise.resolve(new Response(JSON.stringify({ results: [] })))
+    )
+    vi.stubGlobal("fetch", fetchMock)
+    const now = Date.UTC(2026, 11, 2, 12)
+
+    const first = await fetchTrendingPapers(now)
+    const second = await fetchTrendingPapers(now + 60_000)
+    const params = new URL(fetchMock.mock.calls[0]?.[0] ?? "").searchParams
+
+    expect(params.get("sort")).toBe("cited_by_count:desc")
+    expect(params.get("filter")).toContain("from_publication_date:2025-12-02")
+    expect(params.has("search")).toBe(false)
+    expect([first.fresh, second.fresh]).toEqual([true, false])
     expect(fetchMock).toHaveBeenCalledOnce()
   })
 })

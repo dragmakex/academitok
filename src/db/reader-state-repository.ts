@@ -47,6 +47,14 @@ type RepositoryDatabaseConfig =
     readonly databaseUrl: string
   }
 
+/** One stored reaction, as cross-reader readouts consume it. */
+export type ReactionEvent = {
+  readonly paperId: string
+  readonly readerId: string
+  readonly kind: string
+  readonly active: boolean
+}
+
 type ReaderStateRepositoryShape = {
   readonly load: Effect.Effect<typeof ReaderState.Type, never, ReaderId>
   readonly saveProfile: (
@@ -88,6 +96,10 @@ type ReaderStateRepositoryShape = {
     paperIds: ReadonlyArray<string>,
     readerId: string,
   ) => Effect.Effect<Record<string, number>>
+  /** Every identified reader's reactions since an instant, newest first. */
+  readonly reactionsSince: (
+    since: Date,
+  ) => Effect.Effect<ReadonlyArray<ReactionEvent>>
   readonly ping: Effect.Effect<void>
   readonly accounts: AccountsRepository
 }
@@ -156,6 +168,9 @@ type StateStorage = {
     paperIds: ReadonlyArray<string>,
     readerId: string,
   ) => Promise<Record<string, number>>
+  readonly reactionsSince: (
+    since: Date,
+  ) => Promise<ReadonlyArray<ReactionEvent>>
   readonly ping: () => Promise<void>
   readonly accounts: AccountsRepository
 }
@@ -198,8 +213,10 @@ const createReaderStateTablesSql = `
     summary text NOT NULL DEFAULT '',
     year integer NOT NULL,
     venue text NOT NULL,
+    established_journal boolean NOT NULL DEFAULT false,
     authors jsonb NOT NULL,
     topics jsonb NOT NULL,
+    tags jsonb NOT NULL DEFAULT '[]'::jsonb,
     citations integer NOT NULL,
     read_minutes integer NOT NULL DEFAULT 0,
     site text NOT NULL,
@@ -214,6 +231,24 @@ const createReaderStateTablesSql = `
   ALTER TABLE papers
     ADD COLUMN IF NOT EXISTS source text NOT NULL DEFAULT 'openalex';
   ALTER TABLE papers ADD COLUMN IF NOT EXISTS allowed_institutions jsonb;
+  -- Rows pooled before journal standing and tags existed carry neither, and
+  -- some are invented seed clippings an earlier catalog mixed in. Add the
+  -- columns once, drop the seed rows and expire the rest so the next request
+  -- refetches real metadata instead of waiting out the pool's 24 hours.
+  DO $$ BEGIN
+    IF NOT EXISTS (
+      SELECT 1 FROM information_schema.columns
+      WHERE table_schema = current_schema()
+        AND table_name = 'papers'
+        AND column_name = 'tags'
+    ) THEN
+      ALTER TABLE papers
+        ADD COLUMN established_journal boolean NOT NULL DEFAULT false,
+        ADD COLUMN tags jsonb NOT NULL DEFAULT '[]'::jsonb;
+      DELETE FROM papers WHERE source = 'curated';
+      UPDATE papers SET fetched_at = to_timestamp(0);
+    END IF;
+  END $$;
   CREATE TABLE IF NOT EXISTS impressions (
     id text PRIMARY KEY,
     reader_id text NOT NULL,
@@ -520,8 +555,10 @@ function paperRows(papers: ReadonlyArray<Paper>, fetchedAt: Date) {
     summary: paper.summary,
     year: paper.year,
     venue: paper.venue,
+    establishedJournal: paper.establishedJournal,
     authors: paper.authors,
     topics: paper.topics,
+    tags: paper.tags,
     citations: paper.citations,
     readMinutes: paper.readMinutes,
     site: paper.site,
@@ -547,7 +584,9 @@ function storedPaper(row: typeof papersTable.$inferSelect): Paper {
     summary: row.summary,
     year: row.year,
     venue: row.venue,
+    establishedJournal: row.establishedJournal,
     topics: row.topics,
+    tags: row.tags,
     access: row.isOpenAccess ? "open" : "institution",
     allowedInstitutions: row.allowedInstitutions ?? undefined,
     citations: row.citations,
@@ -729,6 +768,12 @@ function makeRepositoryService(storage: StateStorage) {
         Effect.promise(async () => {
           await ensureMigrated()
           return storage.likedByOthers(paperIds, readerId)
+        }),
+      // Deliberately not reader-scoped: trending reads every reader's reactions.
+      reactionsSince: (since) =>
+        Effect.promise(async () => {
+          await ensureMigrated()
+          return storage.reactionsSince(since)
         }),
       ping: Effect.promise(() => storage.ping()),
     } satisfies ReaderStateRepositoryShape,
@@ -1122,6 +1167,20 @@ function makePostgresRepository(databaseUrl: string) {
               .orderBy(desc(reactionsTable.createdAt)),
           )
         },
+        reactionsSince: async (since) =>
+          db
+            .select({
+              paperId: reactionsTable.paperId,
+              readerId: reactionsTable.readerId,
+              kind: reactionsTable.kind,
+              active: reactionsTable.active,
+            })
+            .from(reactionsTable)
+            .where(and(
+              gte(reactionsTable.createdAt, since),
+              ne(reactionsTable.readerId, defaultReaderId),
+            ))
+            .orderBy(desc(reactionsTable.createdAt)),
         likedByOthers: async (paperIds, readerId) => {
           if (paperIds.length === 0) {
             return {}
@@ -1666,6 +1725,20 @@ function makePgliteRepository(dataDir: string | undefined) {
               .orderBy(desc(reactionsTable.createdAt)),
           )
         },
+        reactionsSince: async (since) =>
+          db
+            .select({
+              paperId: reactionsTable.paperId,
+              readerId: reactionsTable.readerId,
+              kind: reactionsTable.kind,
+              active: reactionsTable.active,
+            })
+            .from(reactionsTable)
+            .where(and(
+              gte(reactionsTable.createdAt, since),
+              ne(reactionsTable.readerId, defaultReaderId),
+            ))
+            .orderBy(desc(reactionsTable.createdAt)),
         likedByOthers: async (paperIds, readerId) => {
           if (paperIds.length === 0) {
             return {}

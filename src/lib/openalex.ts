@@ -1,11 +1,11 @@
-import type {
-  FeedSort,
-  Paper,
-  PaperSite,
-  Topic,
-  TopicFilter,
+import {
+  type FeedSort,
+  type Paper,
+  type PaperSite,
+  type Topic,
+  type TopicFilter,
+  unknownAuthors,
 } from "@/api/paper-schema"
-import { curatedPapers } from "@/data/papers"
 import { conceptTopics, matchedTopics } from "@/lib/research-topics"
 import { createSourceGuard } from "@/lib/source-guard"
 
@@ -54,29 +54,33 @@ const topicSearchTerms: Record<TopicFilter, string> = {
   Sociology: "sociology",
 }
 
+type OpenAlexLabel = {
+  readonly display_name?: string | null
+}
+
 type OpenAlexAuthor = {
-  readonly author?: {
-    readonly display_name?: string
-  }
+  readonly author?: OpenAlexLabel
 }
 
 type OpenAlexLocation = {
-  readonly pdf_url?: string | null
   readonly landing_page_url?: string | null
-  readonly source?: {
-    readonly display_name?: string | null
-  }
-}
-
-type OpenAlexConcept = {
-  readonly display_name?: string
+  readonly source?:
+    | OpenAlexLabel & {
+      /** `journal`, `repository`, `conference`, … */
+      readonly type?: string | null
+      /** Listed in the CWTS core set of international peer-reviewed sources. */
+      readonly is_core?: boolean | null
+    }
+    | null
 }
 
 type OpenAlexWork = {
   readonly id?: string
+  readonly doi?: string | null
   readonly title?: string
   readonly authorships?: ReadonlyArray<OpenAlexAuthor>
-  readonly concepts?: ReadonlyArray<OpenAlexConcept>
+  readonly concepts?: ReadonlyArray<OpenAlexLabel>
+  readonly keywords?: ReadonlyArray<OpenAlexLabel>
   readonly abstract_inverted_index?: Record<string, ReadonlyArray<number>>
   readonly publication_year?: number
   readonly primary_location?: OpenAlexLocation | null
@@ -174,6 +178,51 @@ function inferSite(url: string | undefined): PaperSite {
   return "OpenAlex"
 }
 
+/** Source keywords kept per paper; the slide prints one line of them. */
+const maxSourceTags = 5
+
+/**
+ * Reads the usable display names of source entities.
+ * @param labels - Authors, concepts or keywords as the source lists them.
+ * @returns Trimmed, non-empty names in source order.
+ */
+function displayNames(
+  labels: ReadonlyArray<OpenAlexLabel | undefined> | undefined,
+): ReadonlyArray<string> {
+  return (labels ?? []).flatMap((label) => {
+    const name = label?.display_name?.trim() ?? ""
+    return name.length > 0 ? [name] : []
+  })
+}
+
+/**
+ * Accepts a link only when it addresses one work. A host's front page
+ * (`https://arxiv.org/`) is not a source for any paper.
+ * @param url - Candidate link from the source record.
+ * @returns The link, or nothing when it is absent, malformed or a bare host.
+ */
+function workUrl(url: string | null | undefined): string | undefined {
+  if (typeof url !== "string" || !URL.canParse(url)) {
+    return undefined
+  }
+
+  const { pathname, protocol, search } = new URL(url)
+  const web = protocol === "https:" || protocol === "http:"
+  return web && (pathname.length > 1 || search.length > 1) ? url : undefined
+}
+
+/**
+ * Picks where "Read the paper" leads: the open copy first, then the DOI, the
+ * publisher's landing page and finally the OpenAlex record itself.
+ * @param work - Source work.
+ * @returns The first link that addresses this work.
+ */
+function resolveSourceUrl(work: OpenAlexWork): string | undefined {
+  return workUrl(work.best_oa_location?.landing_page_url)
+    ?? workUrl(work.doi)
+    ?? workUrl(work.primary_location?.landing_page_url)
+    ?? workUrl(work.id)
+}
 /**
  * Converts an OpenAlex work.
  * @param work - Source work.
@@ -189,33 +238,27 @@ function mapWorkToPaper(work: OpenAlexWork): Paper | null {
     return null
   }
 
-  const authors = (work.authorships ?? [])
-    .map((authorship) => authorship.author?.display_name?.trim())
-    .filter((value): value is string =>
-      typeof value === "string" && value.length > 0
-    )
+  const authors = displayNames(
+    work.authorships?.map((authorship) => authorship.author),
+  )
     .slice(0, 6)
-
-  const concepts = (work.concepts ?? [])
-    .map((concept) => concept.display_name?.trim())
-    .filter((value): value is string =>
-      typeof value === "string" && value.length > 0
-    )
-
-  const externalUrl = work.best_oa_location?.landing_page_url
-    ?? work.primary_location?.landing_page_url
-    ?? work.id
+  const venue = work.primary_location?.source
+  const externalUrl = resolveSourceUrl(work)
 
   return {
     id: work.id
       ?? `openalex-${title.toLowerCase().replaceAll(/[^a-z0-9]+/g, "-")}`,
     title,
-    authors: authors.length > 0 ? authors : ["Unknown authors"],
+    authors: authors.length > 0 ? authors : [unknownAuthors],
     abstract,
     summary: abstract.length > 220 ? `${abstract.slice(0, 217)}...` : abstract,
     year: work.publication_year,
-    venue: work.primary_location?.source?.display_name?.trim() || "OpenAlex",
-    topics: [...detectTopics(title, abstract, concepts)],
+    venue: venue?.display_name?.trim() || "OpenAlex",
+    establishedJournal: venue?.type === "journal" && venue.is_core === true,
+    topics: [
+      ...detectTopics(title, abstract, displayNames(work.concepts)),
+    ],
+    tags: [...new Set(displayNames(work.keywords))].slice(0, maxSourceTags),
     access: work.open_access?.is_oa === true ? "open" : "institution",
     citations: work.cited_by_count ?? 0,
     readMinutes: estimateReadMinutes(abstract),
@@ -279,29 +322,31 @@ export function collapseTitleDuplicates(
   })
 }
 
+/** Works the feed can print: English research papers that carry an abstract. */
+const printableWorks =
+  "is_paratext:false,language:en,has_abstract:true,type:article|preprint"
+
+/** Trending only considers works published inside this window. */
+const trendingWindowMs = 365 * 24 * 60 * 60 * 1_000
+
+type CatalogFetch = {
+  readonly papers: ReadonlyArray<Paper>
+  /** True when this call issued the upstream request instead of reusing one. */
+  readonly fresh: boolean
+}
+
 /**
  * Fetches one bounded OpenAlex page while serializing requests to the host and
  * holding the retry schedule and circuit breaker from `sourceGuard`.
- * @param topic - Requested topic.
- * @param sort - Requested ordering.
+ * @param query - OpenAlex `search`, `sort` and `filter` parameters.
  * @param now - Boundary-supplied current time.
  * @returns Paper metadata.
  */
 async function requestOpenAlexPapers(
-  topic: TopicFilter,
-  sort: FeedSort,
+  query: Readonly<Record<string, string>>,
   now: number,
 ): Promise<ReadonlyArray<Paper>> {
-  const params = new URLSearchParams({
-    search: topicSearchTerms[topic],
-    per_page: "50",
-    page: "1",
-    sort: sort === "citations"
-      ? "cited_by_count:desc"
-      : "publication_date:desc",
-    filter:
-      "is_paratext:false,language:en,has_abstract:true,type:article|preprint",
-  })
+  const params = new URLSearchParams({ ...query, per_page: "50", page: "1" })
   const mailto = process.env.OPENALEX_MAILTO
   if (mailto !== undefined && mailto.length > 0) {
     params.set("mailto", mailto)
@@ -323,11 +368,40 @@ async function requestOpenAlexPapers(
   )
   const response = await request
   const json = await response.json() as OpenAlexResponse
-  const mapped = (json.results ?? [])
-    .map(mapWorkToPaper)
-    .filter((paper): paper is Paper => paper !== null)
 
-  return collapseTitleDuplicates([...mapped, ...curatedPapers]).slice(0, 58)
+  return collapseTitleDuplicates(
+    (json.results ?? [])
+      .map(mapWorkToPaper)
+      .filter((paper): paper is Paper => paper !== null),
+  )
+}
+
+/**
+ * Serves one catalog query from the 24-hour cache, fetching it when absent.
+ * A failed request is forgotten so the next call retries.
+ * @param key - Cache key for the query.
+ * @param query - OpenAlex parameters.
+ * @param now - Boundary-supplied current time.
+ * @returns Papers, and whether this call fetched them.
+ */
+function fetchCatalog(
+  key: string,
+  query: Readonly<Record<string, string>>,
+  now: number,
+): Promise<CatalogFetch> {
+  const cached = catalogCache.get(key)
+  if (cached !== undefined && cached.expiresAt > now) {
+    return cached.promise.then((papers) => ({ papers, fresh: false }))
+  }
+
+  const promise = requestOpenAlexPapers(query, now).catch(
+    (error: unknown) => {
+      catalogCache.delete(key)
+      throw error
+    },
+  )
+  catalogCache.set(key, { expiresAt: now + cacheTtlMs, promise })
+  return promise.then((papers) => ({ papers, fresh: true }))
 }
 
 /**
@@ -342,18 +416,34 @@ export function fetchOpenAlexPapers(
   sort: FeedSort,
   now: number,
 ): Promise<ReadonlyArray<Paper>> {
-  const key = `${topic}:${sort}`
-  const cached = catalogCache.get(key)
-  if (cached !== undefined && cached.expiresAt > now) {
-    return cached.promise
-  }
-
-  const promise = requestOpenAlexPapers(topic, sort, now).catch(
-    (error: unknown) => {
-      catalogCache.delete(key)
-      throw error
+  return fetchCatalog(
+    `${topic}:${sort}`,
+    {
+      search: topicSearchTerms[topic],
+      sort: sort === "citations"
+        ? "cited_by_count:desc"
+        : "publication_date:desc",
+      filter: printableWorks,
     },
+    now,
   )
-  catalogCache.set(key, { expiresAt: now + cacheTtlMs, promise })
-  return promise
+    .then(({ papers }) => papers)
+}
+
+/**
+ * Fetches the most-cited works published in the last twelve months, across
+ * every field: what the literature itself is picking up right now.
+ * @param now - Boundary-supplied current time.
+ * @returns Papers by citation count, and whether this call fetched them.
+ */
+export function fetchTrendingPapers(now: number): Promise<CatalogFetch> {
+  const since = new Date(now - trendingWindowMs).toISOString().slice(0, 10)
+  return fetchCatalog(
+    "trending",
+    {
+      sort: "cited_by_count:desc",
+      filter: `${printableWorks},from_publication_date:${since}`,
+    },
+    now,
+  )
 }

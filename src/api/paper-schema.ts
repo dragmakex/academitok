@@ -72,6 +72,9 @@ export const ReactionKind = Schema.Literals([
 ])
 export type ReactionKind = typeof ReactionKind.Type
 
+/** Byline the catalog writes when a source lists no authors. */
+export const unknownAuthors = "Unknown authors"
+
 export const Paper = Schema.Struct({
   id: Schema.String,
   title: Schema.NonEmptyString,
@@ -80,7 +83,14 @@ export const Paper = Schema.Struct({
   summary: Schema.NonEmptyString,
   year: Schema.Number,
   venue: Schema.NonEmptyString,
+  /**
+   * The venue is a journal in the CWTS core set (OpenAlex `source.is_core`):
+   * international, peer-reviewed and cited by other core journals.
+   */
+  establishedJournal: Schema.Boolean,
   topics: Schema.Array(Topic),
+  /** Keywords the source assigned to the work, most relevant first. */
+  tags: Schema.Array(Schema.NonEmptyString),
   access: PaperAccess,
   allowedInstitutions: Schema.optional(Schema.Array(Institution)),
   citations: Schema.Number,
