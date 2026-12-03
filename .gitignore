@@ -128,3 +128,4 @@ laos/
 
 # vitest-browser failure screenshots
 src/component/__screenshots__/
+.vitest/
