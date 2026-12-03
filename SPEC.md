@@ -148,8 +148,10 @@ The saved shelf and the permalink print the same stamp and tags.
 One pre-blurred crop of the reference newspaper (`public/newsprint.webp`) fills the viewport,
 without tiling on wide screens. The masthead always spans the viewport, and the centre column reaches
 the bottom edge. Below 64rem the feed spans the same width as the masthead and the texture is shown
-only in the masthead. The reading desk opener moves to the bottom-left on these screens to keep it
-out of the reading area.
+only in the masthead. On these screens the reading desk opener is a cell of the
+nameplate band, left of the wordmark, so it can neither cover the wordmark nor hang over the rule
+whatever height the band takes. From 64rem up it is pinned to the left edge at mid-height, in the
+margin beside the sheet.
 
 Above a 1920×1080 canvas the root font size scales with the screen
 (`max(100%, min(0.8333vw, 1.4815vh))`). Every size in the design system is rem-based, icons

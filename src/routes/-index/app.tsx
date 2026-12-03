@@ -13,6 +13,7 @@ import { ErrorState } from "@/design-system/components/ErrorState"
 import { FeedDeck } from "@/design-system/components/FeedDeck"
 import { FeedStateSlide } from "@/design-system/components/FeedStateSlide"
 import { LinkButton } from "@/design-system/components/LinkButton"
+import type { MastheadMenu } from "@/design-system/components/Masthead"
 import { Notice, type NoticeAction } from "@/design-system/components/Notice"
 import { OnboardingSheet } from "@/design-system/components/OnboardingSheet"
 import { Page } from "@/design-system/components/Page"
@@ -277,6 +278,8 @@ type OnboardingPicksProps = {
   ) => void
   /** Edition name for the nameplate when this is not the front page. */
   readonly edition?: string | undefined
+  /** Desk opener for the nameplate. */
+  readonly menu?: MastheadMenu | undefined
 }
 
 /**
@@ -284,11 +287,12 @@ type OnboardingPicksProps = {
  * @param root0 - Onboarding props.
  * @param root0.candidates - Candidate papers.
  * @param root0.edition - Edition name printed under the nameplate.
+ * @param root0.menu - Desk opener state and toggle.
  * @param root0.onSubmit - Completed selection callback.
  * @returns Onboarding selection surface.
  */
 export function OnboardingPicks(
-  { candidates, edition, onSubmit }: OnboardingPicksProps,
+  { candidates, edition, menu, onSubmit }: OnboardingPicksProps,
 ) {
   const [decisions, setDecisions] = useState<
     Readonly<Record<string, "keep" | "discard">>
@@ -319,7 +323,7 @@ export function OnboardingPicks(
   }
 
   return (
-    <FeedDeck snap={false} edition={edition}>
+    <FeedDeck snap={false} edition={edition} menu={menu}>
       <OnboardingSheet
         header={
           <Stack gap="2xs">
@@ -421,6 +425,10 @@ export function App() {
   })
   const trending = query.sort === "trending"
   const edition = trending ? "Trending" : undefined
+  const menu: MastheadMenu = {
+    open: drawerOpen,
+    onToggle: () => setDrawerOpen((current) => !current),
+  }
   const deckRef = useRef<HTMLElement | null>(null)
   const slideNodes = useRef(new Map<number, HTMLElement>())
   const requestedCursors = useRef(new Set<string>())
@@ -804,7 +812,7 @@ export function App() {
 
       {error !== null
         ? (
-          <FeedDeck edition={edition}>
+          <FeedDeck edition={edition} menu={menu}>
             <FeedStateSlide>
               <ErrorState
                 title="The wire service faltered"
@@ -820,12 +828,13 @@ export function App() {
           <OnboardingPicks
             candidates={snapshot.items}
             edition={edition}
+            menu={menu}
             onSubmit={onboardReader}
           />
         )
         : loading && snapshot === undefined
         ? (
-          <FeedDeck edition={edition}>
+          <FeedDeck edition={edition} menu={menu}>
             <FeedStateSlide>
               <Card>
                 <Text>
@@ -839,7 +848,7 @@ export function App() {
         )
         : snapshot === undefined || snapshot.items.length === 0
         ? (
-          <FeedDeck edition={edition}>
+          <FeedDeck edition={edition} menu={menu}>
             <FeedStateSlide>
               <EmptyState
                 title="No papers match this edition"
@@ -853,6 +862,7 @@ export function App() {
             ref={deckRef}
             announcement={announcement}
             edition={edition}
+            menu={menu}
           >
             {snapshot.items.map((item, index) => (
               <VisiblePaperSlide
