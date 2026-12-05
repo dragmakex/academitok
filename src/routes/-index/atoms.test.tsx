@@ -1,20 +1,21 @@
-import type { FeedItem } from "@/api/paper-schema"
+import type { FeedItem, FeedSnapshot } from "@/api/paper-schema"
 import { curatedPapers } from "@/data/papers"
 import { Notice } from "@/design-system/components/Notice"
 import { reactionFailureNotice } from "@/lib/feed-analytics"
 import type { RemovedItem } from "@/lib/feed-items"
-import { AtomRegistry } from "effect/reactivity"
+import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity"
 import { expect, test, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { page } from "vitest/browser"
 import {
+  dashboardSnapshotAtom,
   reactionFailureAtom,
   reactToPaperAtom,
   removeSavedPaperAtom,
   restoreHiddenPaperAtom,
 } from "./atoms"
 
-const { rpc } = vi.hoisted(() => ({ rpc: { refuse: true } }))
+const { rpc } = vi.hoisted(() => ({ rpc: { refuse: true, snapshots: 0 } }))
 
 vi.mock("@/api/api-client", async () => {
   const Context = await import("effect/Context")
@@ -26,7 +27,10 @@ vi.mock("@/api/api-client", async () => {
       : Effect.succeed({ paperId: "p", kind: "like", active: true })
   const api = {
     rpc: {
-      papers_snapshot: answer,
+      papers_snapshot: () => {
+        rpc.snapshots += 1
+        return answer()
+      },
       papers_saveProfile: answer,
       profile_onboard: answer,
       papers_react: answer,
@@ -48,6 +52,40 @@ const settled = async (
 ) => {
   await vi.waitFor(() => expect(registry.get(atom)._tag).not.toBe("Initial"))
 }
+
+test("the edition a page was rendered with is kept, not fetched over", async () => {
+  rpc.refuse = false
+  rpc.snapshots = 0
+  const registry = AtomRegistry.make()
+  const trending: FeedSnapshot = {
+    origin: "pool",
+    pinned: false,
+    alsoKeptBy: {},
+    alsoLikedBy: {},
+    profile: { name: "Guest Reader", institution: "Guest", interests: [] },
+    selectedTopic: "All",
+    selectedSort: "trending",
+    items: [],
+    nextCursor: null,
+    exploration: 0,
+  }
+
+  registry.setSerializable(
+    "@app/index/paper-feed",
+    dashboardSnapshotAtom.remote[Atom.SerializableTypeId].encode(
+      AsyncResult.success(trending),
+    ),
+  )
+  const unmount = registry.mount(dashboardSnapshotAtom)
+  await new Promise((resolve) => setTimeout(resolve, 50))
+  const shown = registry.get(dashboardSnapshotAtom)
+  unmount()
+
+  // Fetching on mount would replace the trending deck with the front page.
+  expect(rpc.snapshots).toBe(0)
+  expect(shown._tag === "Success" ? shown.value.selectedSort : shown._tag)
+    .toBe("trending")
+})
 
 test("a refused reaction records the kind the desk never received", async () => {
   rpc.refuse = true

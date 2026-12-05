@@ -9,19 +9,23 @@ export interface TypedSerializable<A, I> {
   }
 }
 
+type SerializableOptions<S> = {
+  readonly key: string
+  readonly schema: S
+  /**
+   * Keep a hydrated value instead of running the atom's effect on mount.
+   * Without it the hydrated value is only shown until the effect answers.
+   */
+  readonly skipInitialRun?: boolean
+}
+
 export const serializable: {
   <R extends Atom.Atom<unknown>, S extends Schema.Schema<Atom.Type<R>>>(
-    options: {
-      readonly key: string
-      readonly schema: S
-    },
+    options: SerializableOptions<S>,
   ): (self: R) => R & TypedSerializable<Atom.Type<R>, Schema.Codec.Encoded<S>>
   <R extends Atom.Atom<unknown>, S extends Schema.Schema<Atom.Type<R>>>(
     self: R,
-    options: {
-      readonly key: string
-      readonly schema: S
-    },
+    options: SerializableOptions<S>,
   ): R & TypedSerializable<Atom.Type<R>, Schema.Codec.Encoded<S>>
 } = Atom.serializable as typeof serializable
 
