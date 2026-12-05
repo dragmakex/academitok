@@ -858,7 +858,10 @@ export function App() {
           </FeedDeck>
         )
         : (
+          // A new topic or order is a new deck: it opens on its first
+          // clipping, not wherever the reader had scrolled the last one.
           <FeedDeck
+            key={`${snapshot.selectedTopic}\n${snapshot.selectedSort}`}
             ref={deckRef}
             announcement={announcement}
             edition={edition}

@@ -81,3 +81,20 @@ export const readerIdFromCookieHeader = (
     ? value
     : defaultReaderId
 }
+
+/**
+ * Names the reader a request acts as. A browser without a valid cookie gets
+ * a fresh id, which is all that clearing the cookie does and all it takes to
+ * start over: the new id has no history, and nothing leads back to the old.
+ * @param cookieHeader - Raw `Cookie` header value, when present.
+ * @returns The reader id, and whether it was minted for this request.
+ */
+export const claimReader = (cookieHeader: string | undefined): {
+  readonly readerId: string
+  readonly minted: boolean
+} => {
+  const carried = readerIdFromCookieHeader(cookieHeader)
+  return carried === defaultReaderId
+    ? { readerId: newReaderId(), minted: true }
+    : { readerId: carried, minted: false }
+}

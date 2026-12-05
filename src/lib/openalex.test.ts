@@ -3,13 +3,22 @@ import { curatedPapers } from "@/data/papers"
 import {
   collapseTitleDuplicates,
   estimateReadMinutes,
-  fetchOpenAlexPapers,
-  fetchTrendingPapers,
+  fetchCatalogPage,
   indexToText,
 } from "@/lib/openalex"
+import * as EffectArray from "effect/Array"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.unstubAllEnvs()
+})
+
+// Where a work sits in the source's taxonomy.
+const classified = (subfield: number) => ({
+  subfield: { id: `https://openalex.org/subfields/${subfield}` },
+  field: { id: `https://openalex.org/fields/${Math.floor(subfield / 100)}` },
+})
 
 const paperWithTitle = (title: string): Paper => ({
   id: title,
@@ -64,44 +73,146 @@ describe("OpenAlex abstract reconstruction", () => {
       .toBe("AcademiTok feeds research reliable")
   })
 
-  it("searches for a new topic and tags the returned papers", async () => {
+  it("asks for a topic by its place in the taxonomy and files works by their own", async () => {
     const fetchMock = vi.fn((_url: string) =>
       Promise.resolve(
         new Response(JSON.stringify({
-          results: [{
-            id: "https://openalex.org/W42",
-            title: "Potsherd stratigraphy",
-            publication_year: 2024,
-            abstract_inverted_index: { Evidence: [0] },
-            open_access: { is_oa: true },
-          }],
+          results: [
+            upstreamWork("W42", {
+              primary_topic: classified(3302),
+              topics: [classified(3302), classified(1202), classified(1210)],
+            }),
+            // Music has no topic here: the work stays unfiled, whatever its
+            // secondary subjects are.
+            upstreamWork("W43", {
+              primary_topic: classified(1210),
+              topics: [classified(1210), classified(1202)],
+            }),
+            // Artificial Intelligence is its own topic inside Computer Science.
+            upstreamWork("W44", {
+              primary_topic: classified(1702),
+              topics: [classified(1702), classified(1710)],
+            }),
+            upstreamWork("W45", {}),
+          ],
         })),
       )
     )
     vi.stubGlobal("fetch", fetchMock)
+    const now = Date.UTC(2026, 11, 2, 12)
 
-    const papers = await fetchOpenAlexPapers("Archaeology", "recommended", 0)
+    const page = await fetchCatalogPage("Archaeology", "acclaimed", 3, now)
+    const params = new URL(fetchMock.mock.calls[0]?.[0] ?? "").searchParams
+    const filter = params.get("filter") ?? ""
 
-    expect(
-      new URL(fetchMock.mock.calls[0]?.[0] ?? "").searchParams.get("search"),
-    )
-      .toBe("archaeology")
-    expect(
-      papers.find((paper) => paper.id === "https://openalex.org/W42")?.topics,
-    )
-      .toEqual(["Archaeology"])
+    expect(params.has("search")).toBe(false)
+    expect(filter).toContain("primary_topic.subfield.id:3302|1204")
+    // The source lists works dated years ahead; none of them is asked for.
+    expect(filter).toContain("to_publication_date:2026-12-02")
+    expect(params.get("page")).toBe("3")
+    expect(params.get("select")).toContain("primary_topic")
+    expect(page.papers.map((paper) => paper.topics)).toEqual([
+      ["Archaeology", "History"],
+      [],
+      ["AI", "Computer Science"],
+      [],
+    ])
   })
 
-  it("reuses a catalog page instead of repeating upstream requests", async () => {
+  it("keeps a field's stream clear of the subfields other topics own", async () => {
+    const fetchMock = vi.fn((_url: string) =>
+      Promise.resolve(new Response(JSON.stringify({ results: [] })))
+    )
+    vi.stubGlobal("fetch", fetchMock)
+
+    await fetchCatalogPage("Computer Science", "acclaimed", 1, 0)
+    await fetchCatalogPage("All", "acclaimed", 1, 0)
+    const [topicFilter, everything] = fetchMock.mock.calls.map(([url]) =>
+      new URL(url).searchParams.get("filter") ?? ""
+    )
+
+    expect(topicFilter).toContain("primary_topic.field.id:17")
+    expect(topicFilter).toContain("primary_topic.subfield.id:!1702")
+    expect(topicFilter).toContain("primary_topic.subfield.id:!1707")
+    expect(everything).not.toContain("primary_topic")
+  })
+
+  it("walks each order of a topic with its own sort and window", async () => {
+    const fetchMock = vi.fn((_url: string) =>
+      Promise.resolve(new Response(JSON.stringify({ results: [] })))
+    )
+    vi.stubGlobal("fetch", fetchMock)
+    vi.stubEnv("OPENALEX_API_KEY", "a-key")
+    const now = Date.UTC(2026, 11, 2, 12)
+
+    for (
+      const order of ["acclaimed", "rising", "newest", "most-cited"] as const
+    ) {
+      await fetchCatalogPage("Physics", order, 1, now)
+    }
+    const requests = fetchMock.mock.calls.map(([url]) => {
+      const params = new URL(url).searchParams
+      return [
+        params.get("sort"),
+        /from_publication_date:([\d-]+)/.exec(params.get("filter") ?? "")?.[1],
+      ]
+    })
+
+    expect(requests).toEqual([
+      ["cited_by_count:desc", "2023-12-03"],
+      ["cited_by_count:desc", "2025-12-02"],
+      ["publication_date:desc", undefined],
+      ["cited_by_count:desc", undefined],
+    ])
+    expect(
+      new URL(fetchMock.mock.calls[0]?.[0] ?? "").searchParams.get("api_key"),
+    )
+      .toBe("a-key")
+  })
+
+  it("shares a page between concurrent readers and keeps no copy of it", async () => {
     const fetchMock = vi.fn(() =>
       Promise.resolve(new Response(JSON.stringify({ results: [] })))
     )
     vi.stubGlobal("fetch", fetchMock)
 
-    await fetchOpenAlexPapers("Psychology", "recommended", 0)
-    await fetchOpenAlexPapers("Psychology", "recommended", 1_000)
-
+    await Promise.all([
+      fetchCatalogPage("Psychology", "acclaimed", 1, 0),
+      fetchCatalogPage("Psychology", "acclaimed", 1, 0),
+    ])
     expect(fetchMock).toHaveBeenCalledOnce()
+
+    // The pool is the store: asking again is a decision to read upstream.
+    await fetchCatalogPage("Psychology", "acclaimed", 1, 1_000)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it("reports the end of a stream on a short page", async () => {
+    const works = (count: number) =>
+      new Response(JSON.stringify({
+        results: EffectArray.makeBy(count, (index) =>
+          upstreamWork(`W${index}`, {})),
+      }))
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValueOnce(works(100))
+        .mockResolvedValueOnce(works(99))
+        .mockResolvedValueOnce(works(100)),
+    )
+
+    const full = await fetchCatalogPage("Ecology", "newest", 1, 0)
+    const short = await fetchCatalogPage("Ecology", "newest", 2, 0)
+    // Numbered paging stops at the source's ten-thousandth work.
+    const last = await fetchCatalogPage("Ecology", "newest", 100, 0)
+
+    expect([full.exhausted, short.exhausted, last.exhausted]).toEqual([
+      false,
+      true,
+      true,
+    ])
+    expect(full.papers).toHaveLength(100)
   })
 
   it("prints only what the source returned, linked to the work itself", async () => {
@@ -139,7 +250,7 @@ describe("OpenAlex abstract reconstruction", () => {
         })),
       ))
 
-    const papers = await fetchOpenAlexPapers("Geology", "latest", 0)
+    const { papers } = await fetchCatalogPage("Geology", "newest", 1, 0)
 
     expect(papers.map((paper) => [paper.id, paper.externalUrl])).toEqual([
       ["https://openalex.org/W1", "http://arxiv.org/abs/2505.09388"],
@@ -178,7 +289,7 @@ describe("OpenAlex abstract reconstruction", () => {
         })),
       ))
 
-    const papers = await fetchOpenAlexPapers("History", "latest", 0)
+    const { papers } = await fetchCatalogPage("History", "newest", 1, 0)
 
     expect(papers.map((paper) => [paper.venue, paper.establishedJournal]))
       .toEqual([
@@ -194,24 +305,6 @@ describe("OpenAlex abstract reconstruction", () => {
       "self-reflection",
       "chain-of-thought",
     ])
-  })
-
-  it("asks for the last twelve months by citation count and fetches them once a day", async () => {
-    const fetchMock = vi.fn((_url: string) =>
-      Promise.resolve(new Response(JSON.stringify({ results: [] })))
-    )
-    vi.stubGlobal("fetch", fetchMock)
-    const now = Date.UTC(2026, 11, 2, 12)
-
-    const first = await fetchTrendingPapers(now)
-    const second = await fetchTrendingPapers(now + 60_000)
-    const params = new URL(fetchMock.mock.calls[0]?.[0] ?? "").searchParams
-
-    expect(params.get("sort")).toBe("cited_by_count:desc")
-    expect(params.get("filter")).toContain("from_publication_date:2025-12-02")
-    expect(params.has("search")).toBe(false)
-    expect([first.fresh, second.fresh]).toEqual([true, false])
-    expect(fetchMock).toHaveBeenCalledOnce()
   })
 })
 

@@ -124,7 +124,11 @@ export const RpcLoggerLive = Layer.succeed(
  * RPC reader-identity middleware - resolves the anonymous reader from the
  * request cookie so every handler is scoped to one visitor (SPEC 17.1).
  */
-import { RpcReaderId, RpcReaderIdLive } from "./-lib/reader-identity"
+import {
+  RpcReaderId,
+  RpcReaderIdLive,
+  withReaderCookie,
+} from "./-lib/reader-identity"
 
 /**
  * Router layers - exported for testing.
@@ -307,7 +311,13 @@ await initPyroscopeServer()
 const { dispose, handler } = HttpRouter.toWebHandler(AllRoutes, {
   memoMap,
 })
-const effectHandler = ({ request }: { request: Request }) => handler(request)
+const rpcHandler = withReaderCookie((request) => handler(request))
+// Only the RPC endpoint acts for a reader; health checks and exports that
+// anyone may fetch are answered without handing out an identity.
+const effectHandler = ({ request }: { request: Request }) =>
+  new URL(request.url).pathname === "/api/rpc"
+    ? rpcHandler(request)
+    : handler(request)
 
 // ManagedRuntime for use in loaders/server functions
 export const serverRuntime = ManagedRuntime.make(ServerRuntimeLive, {

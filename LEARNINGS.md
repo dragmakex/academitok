@@ -19,12 +19,14 @@ when it fits and keeps the whole block reachable when it does not.
 
 `xai-org/x-algorithm` (`home-mixer/params/param.rs`) publishes like 0.708,
 open-link 0.2, dwell 0.05, continuous dwell 0.0075/s, click-dwell 0.385/s,
-not-dwelled −0.02 and not-interested −53.07. Those multiply _predicted
-probabilities_; a feed that multiplies observed signal strength can only borrow
-the ordering. Also worth knowing before copying them: X lets a 30-second dwell
-(0.05 + 0.225) outrank a link click (0.2), which is the opposite of what a reader
-asked for here — so the ladder caps passive dwell below the price of opening the
-paper and says so in the source.
+not-dwelled −0.02 and not-interested −55.72. Those multiply _predicted
+probabilities_, so a ranker that follows X must price a propensity (what the
+reader did per similar paper shown), never a count of signals. X lets a
+30-second dwell (0.05 + 0.225) outrank a bare link click (0.2); since
+2026-12-05 the ladder does too, and only reading at the source (click-dwell)
+outranks a like. The one ratio that cannot be carried over is not-interested:
+it is tuned against a model that predicts it at near zero, and an estimator
+built on a handful of impressions would bury a whole topic on one hide.
 A CSS `filter: blur()` on a full-bleed background div fades its own edges, so
 pair it with a slight `scale(105%)`; otherwise the viewport shows a pale frame on
 every side that reads as a bug.
@@ -50,3 +52,7 @@ Swiss AI vision, probed with a 96x96 red/blue PNG against `/v1/chat/completions`
 Use `.pi/vision.sh` and stop re-probing.
 
 - 2026-12-02: OpenAlex's dehydrated `primary_location.source` carries `type` (`journal`, `repository`, `conference`) and `is_core` (the CWTS core set) — the only venue-quality signal a work record gives without a second request. Core is broad (it lists MDPI titles such as `Smart Cities`), so the slide says "Established journal", never "top journal". Per-work tags are `keywords[].display_name`, and `doi` is the stable link when `best_oa_location.landing_page_url` is missing.
+- 2026-12-05: OpenAlex has a real taxonomy on every work (`primary_topic` → subfield → field, 252 subfields in 26 fields, a subfield's first two digits being its field) and it filters on it: `primary_topic.field.id:17`, `primary_topic.subfield.id:3314|3316`, negation as a separate clause (`primary_topic.subfield.id:!1702`). It cannot OR across attributes. A text `search` for a topic word sorted by date returns mostly zero-citation works dated in the future; always add `to_publication_date:<today>`.
+- 2026-12-05: OpenAlex cursor paging (`cursor=*`) now answers 401 without an API key past the first page; numbered paging (`page=N`, up to result 10,000) needs none. Without a key all requests from one address share $0.10 a day at $0.0001 per list request (see the `x-ratelimit-*` response headers); a free key (`api_key=`) has its own $1. `select=` cuts a 100-work page from megabytes to a few hundred kilobytes.
+- 2026-12-05: Drizzle 0.45 does top-N-per-group in one typed query: `.from(sql\`jsonb_array_elements_text(...) AS wanted(topic)\`).crossJoinLateral(subquery.as("best"))`with`select({ best: best._.selectedFields })`. Pass a long id list as one JSON parameter (`id NOT IN (SELECT jsonb_array_elements_text(${json}::jsonb))`), not as an expanded`IN (...)`: a list repeated per branch runs into Postgres's 65,535-parameter limit.
+- 2026-12-05: `ALTER TABLE … ADD COLUMN IF NOT EXISTS x text GENERATED ALWAYS AS (…) STORED` works on PGlite and Postgres alike and gives a jsonb expression a plain indexable column (`papers.primary_topic`); Drizzle's `.generatedAlwaysAs(sql\`…\`)` keeps it out of inserts.

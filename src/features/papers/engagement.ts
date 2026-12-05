@@ -1,29 +1,36 @@
 /**
- * Engagement ladder, calibrated against X's open-sourced For You ranker
- * (`xai-org/x-algorithm`, `home-mixer/params/param.rs`, October 2026): like
- * 0.708, open-link 0.2, dwell 0.05, continuous dwell 0.0075 per second,
- * click-through dwell 0.385 per second, not-dwelled −0.02, not-interested
- * −53.07. X multiplies predicted probabilities and this feed multiplies
- * observed signal strength, so only the ratios are carried over: like 10
- * implies open-link 2.8, dwell 0.7, dwell 0.1 per second. Saving and hiding
- * have no X analogue and sit between like and share.
+ * Engagement ladder: what each thing a reader does with a paper is worth.
+ *
+ * The prices are the weights of X's open-sourced For You ranker
+ * (`xai-org/x-algorithm`, `home-mixer/params/param.rs`) rescaled so a like is
+ * 10: favorite 0.708 → `like` 10, open-link 0.2 → `openSite` 2.8, dwell 0.05 →
+ * `dwell` 0.7, continuous dwell 0.0075 per second → `dwellSecond` 0.1,
+ * not-dwelled −0.02 → `skip` −0.3. Saving has no X weight and sits just under
+ * a like. Leaving for the source and staying there is X's click-dwell, the
+ * strongest positive signal on either ladder.
+ *
+ * One price is deliberately not X's. X weighs "not interested" at −55.72, 79
+ * likes, against a probability its model keeps near zero for almost every
+ * post. The ranker here estimates from a handful of the reader's own
+ * impressions and has no such base rate, so that ratio would let one hidden
+ * paper bury its whole topic. `hide` is instead the strongest negative that
+ * still takes two or three dismissals to sink a topic.
  */
 export const engagementWeights = {
-  skip: -0.4,
-  /** An impression is not engagement; it only breaks ties. */
+  skip: -0.3,
+  /** An impression is not engagement; alone it sits below an average paper. */
   view: 0.3,
   dwell: 0.7,
-  dwellSecond: 0.03,
+  dwellSecond: 0.1,
   openSite: 2.8,
   bookmark: 7,
   like: 10,
-  /** First minute away at the source; X's click-dwell weight, scaled. */
+  /** First minute away at the source. */
   readThrough: 14,
   /** Each extra minute away, up to four, is worth this much more. */
   readThroughMinute: 3.5,
-  hide: -30,
+  hide: -2,
   onboardKeep: 10,
-  onboardReject: -30,
 } as const
 
 /** Visible time below this is a skip, not attention. */
@@ -56,37 +63,4 @@ export function dwellSignal(dwellMs: number): number {
   }
   return engagementWeights.dwell
     + engagementWeights.dwellSecond * Math.min(dwellCapMs, dwellMs) / 1_000
-}
-
-/**
- * Maps a stored reaction kind onto the engagement ladder.
- * @param kind - Reaction kind.
- * @returns Weight for that reaction.
- */
-export function reactionSignal(
-  kind:
-    | "view"
-    | "like"
-    | "bookmark"
-    | "hide"
-    | "open-site"
-    | "onboard-keep"
-    | "onboard-reject",
-): number {
-  switch (kind) {
-    case "view":
-      return engagementWeights.view
-    case "like":
-      return engagementWeights.like
-    case "bookmark":
-      return engagementWeights.bookmark
-    case "hide":
-      return engagementWeights.hide
-    case "open-site":
-      return engagementWeights.openSite
-    case "onboard-keep":
-      return engagementWeights.onboardKeep
-    case "onboard-reject":
-      return engagementWeights.onboardReject
-  }
 }

@@ -135,6 +135,9 @@ const defaultQuery: FeedQuery = {
   sort: "recommended",
 }
 
+// The page a route rendered is the page the reader sees. Fetching again on
+// mount would lay the front page over whichever edition was hydrated: the
+// trending deck would open on trending and turn into the front page.
 const dashboardSnapshotRemoteAtom = runtime
   .atom(Effect.gen(function*() {
     const api = yield* Api
@@ -144,6 +147,7 @@ const dashboardSnapshotRemoteAtom = runtime
     serializable({
       key: "@app/index/paper-feed",
       schema: Schema.toCodecJson(FeedSnapshotAsyncResultSchema),
+      skipInitialRun: true,
     }),
   )
 
@@ -161,6 +165,7 @@ const savedPageRemoteAtom = runtime
     serializable({
       key: "@app/saved/clippings",
       schema: Schema.toCodecJson(FeedPageAsyncResultSchema),
+      skipInitialRun: true,
     }),
   )
 

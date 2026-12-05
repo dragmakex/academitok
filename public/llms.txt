@@ -12,11 +12,16 @@ use whatever institutional or publisher access they already have.
 
 ## How the feed works
 
-- **Candidates** come from an OpenAlex catalog pool cached for 24 hours, with a frozen
-  seed edition as the offline fallback.
-- **Scoring** blends topic affinity (decayed per reaction), tf-idf content similarity to
-  the reader's liked/saved abstracts, author/venue affinity, recency, citations, and
-  open-access availability.
+- **Candidates** come from a pool of OpenAlex metadata that only grows. Each of the 24
+  topics is fetched from its own place in OpenAlex's taxonomy, and read one page deeper
+  whenever a reader has nearly run through it, so no topic's feed ends. A frozen seed
+  edition is the offline fallback.
+- **Scoring** follows the stages of X's open-sourced For You pipeline. Each paper is
+  scored by the engagement the reader is predicted to give it, estimated from what they
+  did with similar papers (same topics, similar abstract, same authors or venue), then
+  adjusted for author diversity and for topics the reader did not choose.
+- **No login is needed.** The feed is personal to an anonymous first-party cookie;
+  clearing it starts over.
 - **Diversity** is enforced per page: at most 2 papers per topic, at most 1 per author,
   near-duplicate titles collapsed (Jaccard > 0.9), and an exploration slot drawn from
   below the top 40% of candidates.
