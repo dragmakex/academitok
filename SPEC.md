@@ -199,128 +199,193 @@ erDiagram
 
 Drizzle (`src/db/schema.ts`):
 
-| Table             | Key columns                                                                                                                                                                                                                                                                     | Note                                                        |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| `papers`          | `id` (DOI or source id, PK), `title`, `abstract`, `summary`, `year`, `venue`, `established_journal`, `authors jsonb`, `topics jsonb`, `tags jsonb`, `citations`, `read_minutes`, `site`, `source`, `external_url`, `is_open_access`, `allowed_institutions jsonb`, `fetched_at` | Local pool; feed writes it, `/saved` and permalinks read it |
-| `impressions`     | `id`, `reader_id`, `paper_id`, `shown_at`, `dwell_ms`, `position`                                                                                                                                                                                                               | One row per slide that entered viewport ≥ 400ms             |
-| `reactions`       | `id`, `reader_id`, `paper_id`, `kind`, `active`, `created_at`                                                                                                                                                                                                                   | Append-only; `active=false` = undo                          |
-| `reader_profiles` | `id`, `name`, `institution`, `beats jsonb`, `onboarded_at`                                                                                                                                                                                                                      | Replaces profile-inside-blob                                |
-| `feed_sessions`   | `id`, `reader_id`, `cursor`, `started_at`                                                                                                                                                                                                                                       | Cursor state for paging                                     |
+| Table             | Key columns                                                                                                                                                                                                                                                                                                                               | Note                                                        |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| `papers`          | `id` (DOI or source id, PK), `title`, `abstract`, `summary`, `year`, `published_on`, `venue`, `established_journal`, `authors jsonb`, `topics jsonb`, `primary_topic` (generated: first topic), `tags jsonb`, `citations`, `read_minutes`, `site`, `source`, `external_url`, `is_open_access`, `allowed_institutions jsonb`, `fetched_at` | Local pool; feed writes it, `/saved` and permalinks read it |
+| `catalog_streams` | `topic`, `ordering` (PK together), `pages`, `exhausted`, `head_fetched_at`                                                                                                                                                                                                                                                                | How far each stream of each topic has been read (§7)        |
+| `impressions`     | `id`, `reader_id`, `paper_id`, `shown_at`, `dwell_ms`, `position`                                                                                                                                                                                                                                                                         | One row per slide that entered viewport ≥ 400ms             |
+| `reactions`       | `id`, `reader_id`, `paper_id`, `kind`, `active`, `created_at`                                                                                                                                                                                                                                                                             | Append-only; `active=false` = undo                          |
+| `reader_profiles` | `id`, `name`, `institution`, `beats jsonb`, `onboarded_at`                                                                                                                                                                                                                                                                                | Replaces profile-inside-blob                                |
+| `feed_sessions`   | `id`, `reader_id`, `seen_paper_ids jsonb`, `cursor`, `updated_at`                                                                                                                                                                                                                                                                         | The last 400 papers a session served                        |
 
 Keep the existing JSON `reader_state` blob **only** as a migration source; P0 may continue writing
 it behind `ReaderStateRepository` until the tables land, but the feed API must speak in
 `FeedPage`, not "the whole sorted catalog".
 
-Retention: impressions 90 days, reactions forever, papers refreshed every 24h or when a topic's
-pool drops below `limit × 3`.
+Retention: impressions 90 days, reactions forever, papers forever. The pool does not expire: it
+only grows, one stream page at a time (§7).
 
 ## 7. Ingestion (`PaperCatalog` Effect service)
 
 - Sources: **OpenAlex** (primary, metadata + inverted abstract), **arXiv** (P2, atom feed),
   **bioRxiv/medRxiv** (P2), **Crossref** (P2, DOI enrichment).
-- Flow: `TopicRefresh` → fetch 200 works per topic, normalise → `Paper` → upsert by DOI, dedupe by
-  normalised title (Jaccard > 0.9) → log counts.
-- Polite usage: `mailto` in the OpenAlex query, one concurrent request per host, exponential backoff
-  (1s → 8s, 3 tries), hard 10s timeout, circuit-break a source for 15 min after 3 consecutive errors.
-- Cache is the DB. If the pool is empty **and** upstream fails, serve a frozen seed file
+- **A topic is a place in the source's taxonomy, not a search.** `src/lib/openalex-taxonomy.ts`
+  maps each of the 24 topics onto OpenAlex fields and subfields. One table serves both directions:
+  it builds the filter a topic is fetched with (`primary_topic.field.id` / `.subfield.id`, a field
+  minus the subfields another topic owns) and it files an arriving work under topics. A work's
+  first topic is the home of its **primary** classification, so a topic's stream returns exactly
+  the works filed under it first, and a topic feed shows exactly those. A work whose primary
+  subject has no topic here (music, literature) is left unfiled and appears only unfiltered.
+  Keyword matching is gone: it filed a model's system card under Health and dropped most of what
+  a topic search returned.
+- **Streams.** Each topic can be walked in four orders, each a long stable sequence:
+  `acclaimed` (most cited, last three years), `rising` (most cited, last twelve months), `newest`
+  (by publication day) and `most-cited` (all time). Every request adds `to_publication_date:today`,
+  because the source lists works dated years ahead. A page is 100 works, selected down to the
+  fields the catalog reads, fetched by page number (cursor paging needs an API key; numbered
+  paging reaches a stream's first 10,000 works, which is 1,000 feed pages per stream per topic).
+- **The pool is the cache, and it does not expire.** `catalog_streams` records how many pages of
+  each stream are stored. A feed request reads the pool for papers _this reader has not been
+  shown_ (§8.1), so each reader finds what lies below what they have seen. The catalog goes
+  upstream for three reasons only, in this order: a stream the request reads was never fetched;
+  a topic holds fewer than three pages (30) of unseen papers for this reader, so its stream is
+  read one page deeper; a stream's first page is more than a day old, so it is read again and new
+  work arrives. That is the whole reason the feed does not end.
+- **Who waits.** The first page of an edition waits on the source only for what it cannot do
+  without: a page it could not otherwise fill, or the head of the edition's own stream when that
+  was never read. Every later page, which the client asks for four slides ahead, may wait for two
+  upstream pages. A cold pool is therefore filled by its first readers, two streams a page, and
+  never by one reader waiting for 24 topics.
+- Polite usage: `mailto` in the OpenAlex query, `api_key` when `OPENALEX_API_KEY` is set (without
+  one every request shares a small daily budget with the whole network address), one concurrent
+  request per host, exponential backoff (1s → 8s, 3 tries), hard 10s timeout, circuit-break a
+  source for 15 min after 3 consecutive errors. Concurrent readers of the same page share one
+  request.
+- If the pool holds nothing for a request **and** upstream fails, serve a frozen seed file
   (`src/data/papers.ts`) with a visible "offline edition" notice. Never an empty screen. The seed
   is fifteen real open-access works frozen from OpenAlex, so even the offline edition links to the
-  works it prints; it is never mixed into a live page and never written to the pool.
+  works it prints; it is never mixed into a live page and never written to the pool. A reader who
+  has merely read everything the pool holds is not given the seed: their feed ends on an empty
+  page, and only then.
 - Source link: the first of the open copy's landing page, the DOI, the publisher's landing page and
   the OpenAlex record that addresses the work. A bare host (`https://arxiv.org/`) is not a source
   and is skipped; the link is never invented.
-- Venue standing and tags are read from the same record (`primary_location.source`, `keywords`).
-  Boot adds their columns to an older pool once, deletes rows an earlier catalog seeded with
-  invented clippings and expires the rest, so the next request refetches real metadata.
+- Venue standing, tags and the publication day are read from the same record
+  (`primary_location.source`, `keywords`, `publication_date`). A pool window only ever holds dated
+  papers, so nothing dated ahead of today, or not dated at all, is offered.
+- Boot upgrades an older pool once: rows filed by keyword are dropped unless a reader has seen or
+  reacted to them, and what stays is unfiled until a stream returns it.
 - Abstract reconstruction from `abstract_inverted_index` is `O(n log n)` per work; keep the existing
   helper, add a property test (reconstruct → no duplicated words, order preserved).
 
 ## 8. Recommendation system ("the algo")
 
-Bandit-lite, deterministic, explainable, no training infrastructure.
+The feed follows the stages of X's open-sourced For You pipeline (`xai-org/x-algorithm`): hydrate
+the reader, source candidates, filter, score by predicted engagement, select, record what was
+served. Deterministic, no training infrastructure. Where it departs from X, it says so below.
 
 ### 8.1 Pipeline
 
 ```mermaid
 flowchart LR
-  A[candidate pool\ntopic + recency window] --> B[score]
-  B --> C[ε-greedy sample\nε = 0.15]
-  C --> D[MMR diversity\nλ = 0.7, topic cap 2/10]
-  D --> E[exclude seen ≤ 14d\n+ hidden forever]
-  E --> F[page of 10 + cursor]
+  A[hydrate\naction sequence] --> B[source\nfollowed topics deep\nevery topic wide]
+  B --> C[filter\nhidden, read ≤ 14d,\nserved, off-topic]
+  C --> D[score\nΣ weight × predicted action\n× author diversity\n× out-of-network]
+  D --> E[select\nMMR, 2 per topic,\n1 per author, 1 explores]
+  E --> F[page of 10\n+ session remembers]
 ```
 
-1. **Candidates** — pool query: selected topic(s) or all topics, `year ≥ now-8`, `not hidden`,
-   `not impressed within 14 days`, `limit 400`.
-2. **Score** (all terms normalised to roughly `[-1, 1]` before weighting):
+| X stage             | Here                                                                                                                                                          |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Query hydration     | The reader's action sequence: their last 256 papers and what they did with each (`sequencePaperIds`, `actionSequence`)                                        |
+| In-network source   | The topics a reader follows (chosen at onboarding, then learned from engagement; three at most), read 60 deep each (`followedTopics`, `catalog.ts`)           |
+| Out-of-network      | Every other topic, read for its best 12, so no field is left out and none can crowd the rest out of the candidates                                            |
+| Pre-scoring filters | Dismissed papers never return; papers read in the last 14 days and papers this session already served are excluded in the pool query; off-topic when filtered |
+| Weighted scorer     | `Σ weight × predicted action`, the value model below                                                                                                          |
+| Author diversity    | The k-th paper by an author already ranked above keeps `0.75·0.5^k + 0.25` of its score                                                                       |
+| OON scorer          | A paper outside the topics the reader chose keeps 0.75 of its score                                                                                           |
+| Selection           | Top of the ranking with an MMR rerank, the page caps and one exploration slot                                                                                 |
+| Side effects        | The session stores what it served; impressions and reactions arrive from the client                                                                           |
+
+1. **Candidates** — the pool, asked only for what this reader may still be shown. A selected
+   topic reads its `acclaimed` and `rising` streams 200 deep. The unfiltered feed reads the same
+   two streams for every topic, followed topics deeper. `latest` and `citations` read `newest` and
+   `most-cited` and keep that order through the page.
+2. **Score** — X predicts a probability per action with a transformer and sums them with fixed
+   weights. There is no trained model here, so the prediction is an estimate from the reader's own
+   record: what they did with the papers of their history, averaged by how alike each is to the
+   candidate, shrunk toward a prior set by the candidate's standing.
 
 ```
-score(p) = 1.0·topicAffinity(p)      // decayed reaction weight per topic, see below
-         + 0.9·contentAffinity(p)    // cosine(tf-idf(abstract), centroid of liked/saved abstracts)
-         + 0.5·authorVenueAffinity(p)// decayed affinity for authors/venues of saves & likes
-         + 0.35·recency(p)           // exp(-(now - year)/3)
-         + 0.25·log10(citations+1)/3
-         - 0.6·skipPenalty(p)        // impressions with dwell < 1.5s on same topic
-         - 10·hidden(p)
-         + 0.2·accessBonus(p)        // open access and institution-entitled
+predicted(p) = (k·standing(p) + Σᵢ wᵢ·sim(p, i)·valueᵢ) / (k + Σᵢ wᵢ·sim(p, i))     k = 2
+
+sim(p, i)   = 0.4·jaccard(topics) + 0.4·cosine(tf-idf abstracts) + 0.2·byline
+              byline: 1 for a shared author, 0.5 for the same venue
+wᵢ          = 1 / min(12, ageDays(i))          // recent impressions count in full
+valueᵢ      = what the reader did with paper i, priced on the ladder below
+standing(p) = 0.4 + (recency + citations + access) / 8, never below 0.2
+
+score(p) = offset(predicted(p)) × outOfNetwork(p) × authorDiversity(p)
 ```
 
-`topicAffinity` keeps the formula `Σ signalWeight × 1/min(12, ageDays)` per topic. Signal
-weights come from the engagement ladder in `src/features/papers/engagement.ts`, calibrated
-against X's open-sourced For You ranker (`xai-org/x-algorithm`, `home-mixer/params/param.rs`):
-like 0.708, open-link 0.2, dwell 0.05, continuous dwell 0.0075/s, click-through dwell 0.385/s,
-not-dwelled −0.02, not-interested −53.07. X multiplies predicted probabilities; this feed
-multiplies observed signal strength, so only the ratios carry over:
+As in X, the weights price a predicted propensity, never a count: a topic shown fifty times and
+liked twice predicts less than one shown twice and liked twice. With no history every paper
+scores its standing. `offset` is X's `offset_score`: a prediction below zero is squeezed into
+`(0, 0.001)` in order, so every score is positive and a multiplier can only lower it.
 
-| Signal            | Weight       | Reads as                               |
-| ----------------- | ------------ | -------------------------------------- |
-| away read ≥ 5 min | 28           | Highest: opened the paper and read it  |
-| away read 1 min   | 14           | Above a like                           |
-| like              | 10           | Explicit approval                      |
-| save              | 7            | Deferred intent, below a like          |
-| source open       | 2.8          | Intent to read, above all passive time |
-| dwell 30s+        | 1.6          | Attention, capped below an open        |
-| dwell 1.5s+       | 0.7 + 0.03/s | Attention                              |
-| view              | 0.3          | Impression; breaks ties only           |
-| skip < 1.5s       | −0.4         | Instant rejection (X: not-dwelled)     |
-| hide              | −30          | Explicit rejection                     |
-| onboarding reject | −30          | Explicit rejection                     |
+The ladder (`src/features/papers/engagement.ts`) is X's weights
+(`home-mixer/params/param.rs`) rescaled so a like is 10: favorite 0.708, open-link 0.2, dwell
+0.05, continuous dwell 0.0075/s, not-dwelled −0.02.
 
-Dwell above 60s is reported as a dwell impression and is read as away time at the source, so
-click-through reading outranks every on-page signal. Deliberate deviation from X: X lets a
-30s dwell (0.275) edge out a link click (0.2); here a passive read never outbids opening the
-paper. Hide and onboarding-reject stay out of `topicAffinity` — one rejection must not bury a
-whole field. A like on a 5-topic paper does not dump 10 into all five: weight splits by topic
-rarity (`1/df(topic)` normalised).
+| Signal            | Weight      | X                                         |
+| ----------------- | ----------- | ----------------------------------------- |
+| away read ≥ 5 min | 28          | click-dwell, the strongest positive       |
+| away read 1 min   | 14          | click-dwell                               |
+| like              | 10          | favorite 0.708                            |
+| save              | 7           | no X weight; sits just under a like       |
+| dwell 30s+        | 3.7         | dwell + 30s of continuous dwell           |
+| source open       | 2.8         | open-link 0.2                             |
+| dwell 1.5s+       | 0.7 + 0.1/s | dwell 0.05 + continuous dwell 0.0075/s    |
+| view              | 0.3         | an impression alone sits below an average |
+| skip < 1.5s       | −0.3        | not-dwelled −0.02                         |
+| hide              | −2          | deliberately not X's −55.72, see below    |
 
-3. **Explore** — 15% of each page (1–2 slots) taken uniformly from candidates whose score rank is
-   below the top 40%, biased to under-represented topics. Exploration impressions are logged with
-   `exploration: true` so the metric can be read separately.
-4. **Diversify (MMR)** — greedily pick `argmax(λ·score − (1−λ)·maxSim(p, chosen))`, `λ = 0.7`,
-   `sim` = 0.5·cosine(tf-idf) + 0.5·topicJaccard. Hard rule: ≤ 2 per primary topic per page of 10,
-   ≤ 1 per author.
-5. **Seen-filter** — hidden papers never return; impressed-in-14-days only return if score is in the
-   top 3% and the pool is exhausted (labelled "again").
-6. **Page** — 10 items + opaque cursor (`{offset, salt, sessionId}`), server-authoritative so a
-   reload does not restart the same order.
+Dwell above 60s is reported as a dwell impression and is read as away time at the source. A
+dismissal replaces everything else the reader did with that paper.
 
-**Calibration note (pre-launch).** The shipped ranker deviates from the formulas above where
-testing found better pages; the ratios, not the constants, are the contract. Recency is
-`max(0, year−2021)·0.7`, citations `2.4·log10(citations+1)`, access bonus `0.8 / 0.3 / −0.6`,
-interest boost `2.6`. The like-weight split across a paper's topics is uniform `1/topics.length`
-until topic rarity is measured. Exploration reserves one slot per page taken from below the top
-40% of candidates. A fetch stores one OpenAlex page, 50 papers per (topic, sort), with the full abstract. The
-page cursor re-encodes the session's seen ids (bounded at 16 KB) instead of the planned
-`{offset, salt, sessionId}` tuple, because the session row already carries the seen set server-side.
-On a topic-filtered feed the requested topic is exempt from the ≤2-per-topic cap, and every
-ranking sort ties off by paper id so equal-score pools rank identically across requests.
-Revisit all of these against the §8.4 metrics after launch.
+**Departures from X, each deliberate.**
+
+- _No learned model._ The prediction is the kernel estimate above. It is exact arithmetic on the
+  reader's own events, so it needs no training and explains itself, and it knows nothing a reader
+  has not shown it.
+- _Hide is −2, not 79 likes._ X weighs "not interested" at −55.72 against a probability its model
+  keeps near zero for almost every post. This estimator works from a handful of impressions and
+  has no such base rate; at X's ratio one hidden paper would bury its whole topic. At −2 one
+  dismissal lowers a topic by about a third and three sink it under everything else. The paper
+  itself never returns either way.
+- _Hard page caps on top of the diversity scorer._ X attenuates and lets selection sort it out.
+  Here a page of 10 also holds at most two papers per primary topic and one per author, because
+  rotation is a bug in this product (§1). A topic-filtered feed is exempt from its own topic's cap.
+- _An exploration slot._ One slot per page is taken from below the top 40% of the ranking and
+  logged with `exploration: true`. X has none.
+- _Followed topics, not followed accounts._ The in-network source and the out-of-network discount
+  are keyed on topics, the only thing a reader of papers follows.
+
+3. **Diversify (MMR)** — greedily pick `argmax(0.7·score/topScore − 0.3·maxSim(p, chosen))`,
+   `sim` = 0.5·cosine(tf-idf) + 0.5·topicJaccard. Relevance is the score as a share of the best
+   score on offer, so the trade is the same whatever scale scores are on.
+4. **Seen-filter** — hidden papers never return; papers read in the last 14 days return only to a
+   reader who has run the pool dry, from the top 3% of them, labelled "again".
+5. **Page** — 10 items and a cursor. A session keeps the last 400 papers it served on the server,
+   so its cursor carries only the page just served; a request without a session (the first
+   server-rendered page) carries the latest 100 ids itself. The client asks for each cursor
+   once, so no two pages share one. A page with papers on it always points on: the next request
+   sources again and reads the catalog deeper if it has to. Only an empty page ends the feed.
+
+**Calibration note.** The constants above are starting points, not measurements: prior strength
+2, the kernel shares, the diversity parameters (the values X's own tests use; its production
+configuration is unpublished), the out-of-network factor. Recency is `max(0, year−2021)·0.7`,
+citations `2.4·log10(citations+1)`, access `0.8 / 0.3 / −0.6`. Every ranking ties off by paper id
+so equal-score pools rank identically across requests. Scoring folds the history once, so a
+page costs the same for a reader with 10 impressions as with 256. Revisit all of these against the
+§8.4 metrics after launch.
 
 ### 8.2 Cold start
 
-Onboarding before the first page: 15 candidate papers in 3 pages of 5; reader picks ≥ 5 "keep
-scrolling" / throws the rest away. Seeds `topicAffinity` and `contentCentroid`. Skippable
-("just show me the front page") — then everything is exploration for the first 20 impressions.
+Onboarding before the first page: 15 candidate papers dealt across topics, in 3 pages of 5; reader
+picks ≥ 5 "keep scrolling" / throws the rest away. The keeps are the first impressions the value
+model reads and the rejections are its first dismissals. Skippable ("just show me the front
+page") — then everything is exploration for the first 20 impressions.
 
 ### 8.3 Explainability
 
@@ -355,21 +420,25 @@ trend(p) = log10(1 + citations(p) / yearsInPrint(p))   // yearsInPrint = max(1, 
          + log10(1 + readerHeat(p))                    // this week, across identified readers
 ```
 
-- **Lead** — the 50 most-cited works published in the last twelve months, any field (one
-  OpenAlex request per process per 24 hours, written to the pool so each has a permalink and can
-  be saved), plus every pooled paper a reader liked, saved or opened in the last seven days.
-  Ranked by `trend`, ties by paper id.
+- **Lead** — the papers the pool holds from the `rising` stream: the most-cited works of the last
+  twelve months, for the selected topic or, unfiltered, for every topic (the best of each, so the
+  edition spans every field instead of the one field that is cited most), plus every pooled
+  paper a reader liked, saved or opened in the last seven days. Ranked by `trend`, ties by paper
+  id. The stream is supplied like any other (§7): its head is read again each day and it is read
+  deeper as a reader works through it, so the lead does not run out either.
 - **Reader heat** — like, save and source-open, priced on the engagement ladder (10 / 7 / 2.8). A
   reader counts once per kind and only their newest reaction of that kind speaks, so an undone
   like is silent and five opens are one. Hides and impressions do not count, and the cookie-less
   `singleton` reader is excluded so anonymous traffic cannot move the edition.
-- **Then the feed** — every other candidate in recommended order. The page builder picks by
-  score, so a lead paper's score is its `trend` lifted above the highest feed score.
+- **Then the feed** — every other candidate in recommended order. Lead and feed are scored on
+  different scales and are never ranked against each other: a page is filled from the lead, and
+  only what the lead cannot fill comes from the feed.
 - **Same rules as the front page** — hidden papers never appear, papers read in the last 14 days
   are held back, a page holds at most two papers per primary topic and one per author, and one
   slot per page explores. The lead is therefore spread over the first pages rather than printed
   as a strict top-N, and a topic filter narrows lead and feed alike.
-- **Fallback** — with the source down, reader activity alone leads and the rest is the feed.
+- **Fallback** — with nothing rising in the pool, reader activity alone leads and the rest is the
+  feed.
 - The order is the only readout. No rank, score, velocity or reader count is printed.
 
 Both terms are log-damped so one runaway count cannot own the lead. The weighting between them is
@@ -444,10 +513,10 @@ No cover images in P0 — that is a newspaper, and it keeps the budget honest.
 ## 14. Observability
 
 Effect spans already exist (`PapersApp.snapshot`); keep the naming convention:
-`feed.next`, `feed.rank`, `catalog.refresh.{source}`, `impression.flush`. Attributes: `topic`,
-`pool.size`, `page.exploration`, `reader.id` hashed. PostHog events mirror the server ones so client
-and server stories can be reconciled. Alert on `catalog.refresh` failure streak and on
-`feed.next` p95 > 400ms.
+`feed.next`, `feed.source`, `catalog.refresh`, `impression.flush`. Attributes: `topic`, `sort`,
+`order`, `page`, `reader.id` hashed. PostHog events mirror the server ones so client and server
+stories can be reconciled. Alert on `catalog.refresh` failure streak and on `feed.next` p95 >
+400ms.
 
 ## 15. Legal and ethics
 
@@ -477,11 +546,11 @@ A feed page carries a session id that the server owns: `feed_sessions` stores th
 emitted for that session plus the last cursor, so a stale client cursor cannot reintroduce a paper.
 Sessions idle for 24 hours are swept on the next feed request.
 
-The catalog pool lives in `papers`: a feed page ranks the stored rows when at least three pages
-(30 papers) exist for the requested topic and they were fetched within 24 hours. Otherwise the
-request fetches OpenAlex, stores the result and only then ranks it, so ten swipes are one upstream
-request rather than ten. The frozen seed edition remains the fallback when the pool is empty and
-the source fails, and it is never written to the pool.
+The catalog pool lives in `papers` and is read per reader: a feed page asks it for papers that
+reader has not been shown, and the catalog reads a topic's stream one page deeper when fewer than
+three pages of those remain (§7). A hundred swipes are one upstream request, and the hundred
+after them are one more. The frozen seed edition remains the fallback when the pool holds nothing
+and the source fails, and it is never written to the pool.
 
 **P2 — breadth**
 arXiv/bioRxiv/Crossref sources, `/saved`, `/paper/$id` permalink with copyable citation, LLM dek
@@ -497,13 +566,19 @@ Retire the todo template in a single cleanup commit after P0 ships.
 
 ## 17. Open decisions
 
-1. `reader_id` source — device cookie. Settled: an `RpcMiddleware` beside `RpcLogger` resolves the
-   `academitok_reader_id` cookie (value must match `[A-Za-z0-9-]{8,64}`) into the `ReaderId`
-   service the repository writes under; a malformed cookie resolves to `singleton`. The server mints
-   the cookie (`HttpOnly`, `Secure` in production) from the very first response because it is the only
-   writer. There is no account or login layer: the cookie is a browser-local reading desk.
-2. Topic taxonomy — 24 research topics with OpenAlex search and concept mapping. Map source
-   concepts onto them; revisit when P2 sources land.
+1. `reader_id` source — device cookie. Settled: personalisation needs no login. The
+   `academitok_reader_id` cookie (value must match `[A-Za-z0-9-]{8,64}`) names an anonymous reader
+   and every reaction, impression, session and profile is keyed on it. The server is its only
+   writer (`HttpOnly`, `Secure` in production, `SameSite=Lax`): pages mint it on the first response
+   and send it again on every load, so it lasts a year from the reader's last visit, and the RPC
+   endpoint mints it for a call that arrives without one, so a reader who clears their cookies in
+   an open tab is ranked for again from their next call. Clearing the cookie is starting over:
+   the new id has no history and nothing leads back to the old one, whose impressions age out
+   in 90 days and whose reactions remain only as anonymous counts. An `RpcMiddleware` beside
+   `RpcLogger` resolves the cookie into the `ReaderId` service the repository writes under.
+2. Topic taxonomy — settled: 24 research topics mapped onto OpenAlex fields and subfields
+   (`src/lib/openalex-taxonomy.ts`, §7). Revisit when P2 sources land: they will need their own
+   mapping onto the same 24.
 3. Citation count as a quality signal biases toward old papers — currently damped by `log10`/3 and
    mixed with recency. Keep, measure, revisit if the feed feels archival.
 4. `Space` for next conflicts with page scroll expectations in embedded contexts. P0: deck owns the
