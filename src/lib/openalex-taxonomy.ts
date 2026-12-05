@@ -1,0 +1,145 @@
+import { Topic } from "@/api/paper-schema"
+
+type TopicSource = {
+  /** OpenAlex field ids filed under the topic unless a subfield says otherwise. */
+  readonly fields?: ReadonlyArray<number>
+  /** OpenAlex subfield ids filed under the topic whatever their field. */
+  readonly subfields?: ReadonlyArray<number>
+}
+
+/**
+ * Where each research topic lives in the OpenAlex taxonomy (26 fields, 252
+ * subfields). One table serves both directions: it says which works to ask for
+ * when a reader opens a topic, and which topic a work belongs to when it
+ * arrives through any other stream. A subfield entry outranks its field's, so
+ * "Artificial Intelligence" (1702) is AI although its field (17) is Computer
+ * Science. Subfields with no home here (music, literature, visual arts) carry
+ * no topic and appear only in the unfiltered feed.
+ *
+ * A subfield's first two digits are its field, which is how a field's stream
+ * knows which of its subfields another topic has claimed.
+ */
+export const topicSources: Readonly<Record<Topic, TopicSource>> = {
+  AI: { subfields: [1702, 1707] },
+  Anthropology: { subfields: [3314, 3316] },
+  Archaeology: { subfields: [3302, 1204] },
+  Astronomy: { subfields: [3103, 1912] },
+  Biology: { fields: [11, 13, 24, 34] },
+  Chemistry: { fields: [16, 15], subfields: [2304] },
+  Climate: { subfields: [2306, 1902, 2105] },
+  "Computer Science": { fields: [17], subfields: [3309, 1802, 2614] },
+  Ecology: { subfields: [2303, 1105, 2302, 2308, 2309, 2310, 2312] },
+  Economics: { fields: [20, 14], subfields: [3303, 1803] },
+  Education: { subfields: [3304] },
+  Engineering: {
+    fields: [22, 21],
+    subfields: [2305, 2311, 3313, 3311, 3307, 1502, 1507],
+  },
+  Geology: { fields: [19] },
+  Health: { fields: [27, 29, 30, 35, 36], subfields: [3306, 2307, 1306] },
+  History: { subfields: [1202, 1205, 1207] },
+  Linguistics: { subfields: [3310, 1203] },
+  Mathematics: { fields: [26, 18] },
+  Neuroscience: { fields: [28] },
+  Philosophy: { subfields: [1211, 1212] },
+  Physics: { fields: [31, 25], subfields: [2610] },
+  "Political Science": { subfields: [3320, 3321, 3308] },
+  Psychology: { fields: [32] },
+  Robotics: { subfields: [2207] },
+  Sociology: {
+    subfields: [3312, 3300, 3305, 3315, 3317, 3318, 3319, 3322],
+  },
+}
+
+const topicBySubfield = new Map<number, Topic>()
+const topicByField = new Map<number, Topic>()
+for (const topic of Topic.literals) {
+  for (const subfield of topicSources[topic].subfields ?? []) {
+    topicBySubfield.set(subfield, topic)
+  }
+  for (const field of topicSources[topic].fields ?? []) {
+    topicByField.set(field, topic)
+  }
+}
+
+/**
+ * Builds the OpenAlex filter that selects the works whose primary topic is
+ * the given one. OpenAlex cannot OR across attributes, so a topic that owns
+ * whole fields asks for those fields minus every subfield another topic
+ * claims, and a topic made of subfields asks for exactly those. The few
+ * subfields a field-owning topic claims outside its fields are filed under it
+ * when they arrive but are not asked for.
+ * @param topic - Research topic.
+ * @returns Comma-joined `primary_topic.*` filter clauses.
+ */
+export function topicFilter(topic: Topic): string {
+  const { fields, subfields = [] } = topicSources[topic]
+  if (fields === undefined) {
+    return `primary_topic.subfield.id:${subfields.join("|")}`
+  }
+
+  return [
+    `primary_topic.field.id:${fields.join("|")}`,
+    ...[...topicBySubfield]
+      .filter(([subfield, owner]) =>
+        owner !== topic && fields.includes(Math.floor(subfield / 100))
+      )
+      .map(([subfield]) => `primary_topic.subfield.id:!${subfield}`),
+  ]
+    .join(",")
+}
+
+/**
+ * Reads the numeric id off an OpenAlex taxonomy URL.
+ * @param id - `https://openalex.org/subfields/1702`, or nothing.
+ * @returns `1702`, or nothing when the id is absent or malformed.
+ */
+function taxonomyId(id: string | null | undefined): number | undefined {
+  const digits = id?.slice(id.lastIndexOf("/") + 1) ?? ""
+  return /^\d+$/.test(digits) ? Number(digits) : undefined
+}
+
+type Classification = {
+  readonly subfield?: { readonly id?: string | null } | null
+  readonly field?: { readonly id?: string | null } | null
+}
+
+/**
+ * Finds the research topic one OpenAlex classification belongs to.
+ * @param classification - A subfield and its field.
+ * @returns The topic, or nothing when no topic claims either.
+ */
+function homeOf(classification: Classification): Topic | undefined {
+  const subfield = taxonomyId(classification.subfield?.id)
+  const field = taxonomyId(classification.field?.id)
+  return (subfield === undefined ? undefined : topicBySubfield.get(subfield))
+    ?? (field === undefined ? undefined : topicByField.get(field))
+}
+
+/**
+ * Files a work under research topics. The first topic is always the home of
+ * the work's primary classification, because that is the topic whose stream
+ * returns the work and the one a slide prints; a work whose primary
+ * classification has no home is left unfiled rather than promoted to a
+ * secondary subject.
+ * @param primary - The work's `primary_topic`.
+ * @param others - The rest of the work's `topics`.
+ * @returns Distinct topics, primary first; empty when the primary has no home.
+ */
+export function topicsOf(
+  primary: Classification | null | undefined,
+  others: ReadonlyArray<Classification>,
+): ReadonlyArray<Topic> {
+  const home = primary ? homeOf(primary) : undefined
+  if (home === undefined) {
+    return []
+  }
+  const topics = new Set<Topic>([home])
+  for (const classification of others) {
+    const topic = homeOf(classification)
+    if (topic !== undefined) {
+      topics.add(topic)
+    }
+  }
+  return [...topics]
+}
