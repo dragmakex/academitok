@@ -2,7 +2,6 @@
 
 import {
   impressionCutoff,
-  poolCutoff,
   ReaderStateRepository,
 } from "@/db/reader-state-repository"
 import { PgliteLockError } from "@/db/reader-state-repository"
@@ -21,6 +20,34 @@ import { basename, dirname, join } from "node:path"
 import { afterEach, describe, expect, it } from "vitest"
 
 const directories: Array<string> = []
+
+// A dated pool paper; only what a window ranks and filters by varies.
+const pooledPaper = (
+  id: string,
+  topics: ReadonlyArray<"AI" | "Health" | "Physics">,
+  citations: number,
+  publishedOn: string | undefined = "2025-06-01",
+) => ({
+  id,
+  title: `Paper ${id}`,
+  authors: [`Author ${id}`],
+  abstract: `Abstract ${id}.`,
+  summary: `Summary ${id}.`,
+  year: Number(publishedOn?.slice(0, 4) ?? 2025),
+  publishedOn,
+  venue: "Pool Journal",
+  establishedJournal: false,
+  topics: [...topics],
+  tags: [],
+  access: "open" as const,
+  citations,
+  readMinutes: 1,
+  site: "OpenAlex" as const,
+  source: "openalex" as const,
+})
+
+const paperIds = (papers: ReadonlyArray<{ readonly id: string }>) =>
+  papers.map((paper) => paper.id)
 
 const provideDatabase = <A>(
   dataDir: string,
@@ -507,13 +534,6 @@ describe("ReaderStateRepository", () => {
     )
   })
 
-  it("puts the pool freshness boundary 24 hours before now", () => {
-    const now = new Date("2026-05-01T12:00:00.000Z")
-    expect(now.getTime() - poolCutoff(now).getTime()).toBe(
-      24 * 60 * 60 * 1000,
-    )
-  })
-
   it("sweeps impressions older than 90 days and keeps reactions", async () => {
     const dataDir = await mkdtemp(join(tmpdir(), "academitok-retention-"))
     directories.push(dataDir)
@@ -607,10 +627,6 @@ describe("ReaderStateRepository", () => {
           single: yield* repository.papersByIds(["pool-paper-1"]),
           missing: yield* repository.papersByIds(["nope"]),
           none: yield* repository.papersByIds([]),
-          fresh: yield* repository.recentPapers(new Date()),
-          expired: yield* repository.recentPapers(
-            new Date(Date.now() + 2 * 24 * 60 * 60 * 1000),
-          ),
         }
       }),
     )
@@ -618,11 +634,117 @@ describe("ReaderStateRepository", () => {
     expect(pooled.single).toEqual([paper])
     expect(pooled.missing).toEqual([])
     expect(pooled.none).toEqual([])
-    expect(pooled.fresh).toEqual([paper])
-    expect(pooled.expired).toEqual([])
   })
 
-  it("upgrades a pool that predates journal standing and tags", async () => {
+  it("offers the best papers of each topic a reader has not been shown", async () => {
+    const dataDir = await mkdtemp(join(tmpdir(), "academitok-window-"))
+    directories.push(dataDir)
+    const windows = await runWithDatabase(
+      dataDir,
+      Effect.gen(function*() {
+        const repository = yield* ReaderStateRepository
+        yield* repository.savePapers([
+          pooledPaper("ai-top", ["AI"], 900),
+          pooledPaper("ai-seen", ["AI"], 800, "2025-06-02"),
+          pooledPaper("ai-mid", ["AI", "Health"], 700, "2025-06-03"),
+          pooledPaper("ai-low", ["AI"], 10, "2026-03-01"),
+          pooledPaper("ai-old", ["AI"], 5_000, "2019-01-01"),
+          pooledPaper("ai-future", ["AI"], 0, "2031-01-01"),
+          {
+            ...pooledPaper("ai-undated", ["AI"], 9_999),
+            publishedOn: undefined,
+          },
+          pooledPaper("health-top", ["Health"], 300),
+          pooledPaper("health-second", ["Health", "AI"], 200),
+          pooledPaper("unfiled", [], 50),
+        ])
+        const base = {
+          perTopic: 2,
+          ranking: "citations",
+          excluded: ["ai-seen"],
+          since: "2023-06-15",
+          until: "2026-06-15",
+        } as const
+
+        return {
+          byCitations: paperIds(
+            yield* repository.candidatePapers({
+              ...base,
+              topics: ["AI", "Health", "Physics", ""],
+            }),
+          ),
+          latest: paperIds(
+            yield* repository.candidatePapers({
+              ...base,
+              topics: ["AI"],
+              ranking: "latest",
+            }),
+          ),
+          allTime: paperIds(
+            yield* repository.candidatePapers({
+              ...base,
+              topics: ["AI"],
+              since: undefined,
+              excluded: [],
+              perTopic: 3,
+            }),
+          ),
+          none: yield* repository.candidatePapers({ ...base, topics: [] }),
+        }
+      }),
+    )
+
+    // Each topic is ranked on its own by its primary topic; the seen paper,
+    // the one from before the window, the one dated ahead and the one with
+    // no date at all are left out.
+    expect(windows.byCitations).toEqual([
+      "ai-top",
+      "ai-mid",
+      "health-top",
+      "health-second",
+      "unfiled",
+    ])
+    expect(windows.latest).toEqual(["ai-low", "ai-mid"])
+    expect(windows.allTime).toEqual(["ai-old", "ai-top", "ai-seen"])
+    expect(windows.none).toEqual([])
+  })
+
+  it("remembers how far each stream of a topic has been read", async () => {
+    const dataDir = await mkdtemp(join(tmpdir(), "academitok-streams-"))
+    directories.push(dataDir)
+    const stream = {
+      topic: "Physics",
+      order: "acclaimed",
+      pages: 1,
+      exhausted: false,
+      headFetchedAt: new Date("2026-05-01T12:00:00.000Z"),
+    } as const
+    const deeper = { ...stream, pages: 2, exhausted: true }
+    const sibling = { ...stream, order: "newest" } as const
+
+    await runWithDatabase(
+      dataDir,
+      Effect.gen(function*() {
+        const repository = yield* ReaderStateRepository
+        yield* repository.saveCatalogStream(stream)
+        yield* repository.saveCatalogStream(sibling)
+        yield* repository.saveCatalogStream(deeper)
+      }),
+    )
+    const streams = await runWithDatabase(
+      dataDir,
+      Effect.gen(function*() {
+        const repository = yield* ReaderStateRepository
+        return yield* repository.catalogStreams
+      }),
+    )
+
+    // One row per topic and order: reading deeper replaces, never duplicates.
+    expect(streams).toHaveLength(2)
+    expect(streams).toEqual(expect.arrayContaining([deeper, sibling]))
+  })
+
+  it("empties a keyword-filed pool once, keeping what readers hold", async () => {
     const dataDir = await mkdtemp(join(tmpdir(), "academitok-pool-upgrade-"))
     directories.push(dataDir)
     const legacy = new PGlite(dataDir)
@@ -645,45 +767,64 @@ describe("ReaderStateRepository", () => {
         allowed_institutions jsonb,
         fetched_at timestamptz NOT NULL
       );
+      CREATE TABLE reactions (
+        id text PRIMARY KEY,
+        reader_id text NOT NULL,
+        paper_id text NOT NULL,
+        kind text NOT NULL,
+        active boolean NOT NULL,
+        created_at timestamptz NOT NULL
+      );
       INSERT INTO papers
         (id, title, abstract, year, venue, authors, topics, citations, site,
           source, external_url, is_open_access, fetched_at)
       VALUES
-        ('real-work', 'A Real Work', 'An abstract.', 2025, 'Nature',
-          '["Ada Lovelace"]'::jsonb, '["AI"]'::jsonb, 4, 'OpenAlex',
-          'openalex', 'https://doi.org/10.1000/real', true, now()),
+        ('saved-work', 'A Saved Work', 'An abstract.', 2025, 'Nature',
+          '["Ada Lovelace"]'::jsonb, '["Health"]'::jsonb, 4, 'OpenAlex',
+          'openalex', 'https://doi.org/10.1000/saved', true, now()),
+        ('unseen-work', 'An Unseen Work', 'An abstract.', 2031, 'Nature',
+          '["Grace Hopper"]'::jsonb, '["Education"]'::jsonb, 0, 'OpenAlex',
+          'openalex', 'https://doi.org/10.1000/unseen', true, now()),
         ('invented-seed', 'An Invented Clipping', 'An abstract.', 2025,
           'Nature', '["Nobody"]'::jsonb, '["AI"]'::jsonb, 118, 'arXiv',
           'curated', 'https://arxiv.org/', true, now());
+      INSERT INTO reactions (id, reader_id, paper_id, kind, active, created_at)
+      VALUES ('r1', 'reader-a', 'saved-work', 'bookmark', true, now());
     `)
     await legacy.close()
 
     const readPool = Effect.gen(function*() {
       const repository = yield* ReaderStateRepository
-      return {
-        byId: yield* repository.papersByIds(["real-work", "invented-seed"]),
-        fresh: yield* repository.recentPapers(new Date()),
-      }
+      return yield* repository.papersByIds([
+        "saved-work",
+        "unseen-work",
+        "invented-seed",
+      ])
     })
     const upgraded = await runWithDatabase(dataDir, readPool)
+    const refiled = { ...upgraded[0], topics: ["Health"] } as const
     await runWithDatabase(
       dataDir,
       Effect.gen(function*() {
         const repository = yield* ReaderStateRepository
-        yield* repository.savePapers(upgraded.byId)
+        yield* repository.savePapers(
+          upgraded.map((paper) => ({ ...paper, topics: ["Health"] })),
+        )
       }),
     )
     const rebooted = await runWithDatabase(dataDir, readPool)
 
-    // The invented seed row is gone and the real one waits for a refetch.
-    expect(upgraded.byId.map((paper) => paper.id)).toEqual(["real-work"])
-    expect(upgraded.byId[0]).toMatchObject({
+    // The saved paper survives without the topic its text was matched to;
+    // nothing else does.
+    expect(upgraded).toHaveLength(1)
+    expect(upgraded[0]).toMatchObject({
+      id: "saved-work",
       establishedJournal: false,
       tags: [],
+      topics: [],
     })
-    expect(upgraded.fresh).toEqual([])
-    // The upgrade runs once: a later boot leaves refetched rows fresh.
-    expect(rebooted.fresh.map((paper) => paper.id)).toEqual(["real-work"])
+    // The upgrade runs once: a later boot leaves a refiled paper filed.
+    expect(rebooted).toEqual([refiled])
   })
 
   it("lists identified readers' recent reactions, newest first", async () => {

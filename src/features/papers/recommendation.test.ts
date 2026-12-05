@@ -1,13 +1,21 @@
 import type { FeedItem, Paper, ReaderState } from "@/api/paper-schema"
 import { curatedPapers } from "@/data/papers"
 import {
-  buildContentCentroid,
   buildFeedItems,
   buildFeedPage,
+  decodeFeedCursor,
+  encodeFeedCursor,
+  followedTopics,
+  hiddenPaperIds,
   recentPaperIds,
   savedPaperIds,
+  sequencePaperIds,
+  spreadAcrossTopics,
 } from "@/features/papers/recommendation"
+import * as EffectArray from "effect/Array"
 import { describe, expect, it } from "vitest"
+
+const now = Date.UTC(2026, 5, 1)
 
 const baseState: ReaderState = {
   profile: {
@@ -17,6 +25,8 @@ const baseState: ReaderState = {
   },
   reactions: [],
 }
+
+const stranger: ReaderState = { profile: null, reactions: [] }
 
 const paperFixture = (
   id: string,
@@ -29,7 +39,7 @@ const paperFixture = (
   abstract,
   summary: abstract,
   year: 2024,
-  venue: "Test Journal",
+  venue: `Journal ${id}`,
   establishedJournal: false,
   topics: ["AI"],
   tags: [],
@@ -41,23 +51,56 @@ const paperFixture = (
   ...overrides,
 })
 
-describe("paper recommendation", () => {
-  it("builds a centroid from active source abstracts", () => {
-    const papers = [
-      paperFixture("left", "alpha alpha beta"),
-      paperFixture("right", "alpha beta beta"),
-      paperFixture("ignored", "gamma delta"),
-    ]
+type Reaction = ReaderState["reactions"][number]
 
-    const centroid = buildContentCentroid(
-      papers,
-      new Set(["left", "right"]),
+const did = (
+  paperId: string,
+  kind: Reaction["kind"],
+  extra: Partial<Reaction> = {},
+): Reaction => ({ paperId, kind, active: true, timestamp: now, ...extra })
+
+// Scores candidates for a reader whose history is a separate set of papers.
+const scoresFor = (
+  reactions: ReadonlyArray<Reaction>,
+  candidates: ReadonlyArray<Paper>,
+  history: ReadonlyArray<Paper>,
+  profile: ReaderState["profile"] = null,
+) =>
+  new Map(
+    buildFeedItems(
+      { profile, reactions: [...reactions] },
+      candidates,
+      "All",
+      "recommended",
+      history,
+      now,
     )
+      .map((item) => [item.paper.id, item.score] as const),
+  )
 
-    expect(centroid.get("alpha")).toBeCloseTo(centroid.get("beta") ?? 0)
-    expect(centroid.has("gamma")).toBe(false)
-  })
+const feedItem = (
+  id: string,
+  topic: Paper["topics"][number] | undefined,
+  score: number,
+  overrides: Partial<Paper> = {},
+): FeedItem => ({
+  paper: paperFixture(id, `abstract ${id}`, {
+    topics: topic === undefined ? [] : [topic],
+    ...overrides,
+  }),
+  score,
+  accessible: true,
+  liked: false,
+  bookmarked: false,
+  hidden: false,
+  exploration: false,
+  again: false,
+})
 
+const ids = (items: ReadonlyArray<FeedItem>) =>
+  items.map((item) => item.paper.id)
+
+describe("value model", () => {
   it.each(["like", "bookmark"] as const)(
     "ranks abstracts similar to %sd content above unrelated abstracts",
     (kind) => {
@@ -66,28 +109,20 @@ describe("paper recommendation", () => {
         paperFixture("similar", "neural networks learn visual representations"),
         paperFixture("unrelated", "ocean currents alter coastal sediment"),
       ]
-      const items = buildFeedItems(
-        {
-          profile: null,
-          reactions: [{
-            paperId: "source",
-            kind,
-            active: true,
-            timestamp: Date.now(),
-          }],
-        },
+      const ranked = ids(buildFeedItems(
+        { profile: null, reactions: [did("source", kind)] },
         papers,
         "All",
         "recommended",
-      )
-      const rank = (id: string) =>
-        items.findIndex((item) => item.paper.id === id)
+      ))
 
-      expect(rank("similar")).toBeLessThan(rank("unrelated"))
+      expect(ranked.indexOf("similar")).toBeLessThan(
+        ranked.indexOf("unrelated"),
+      )
     },
   )
 
-  it("uses onboarding keeps for topic and content affinity", () => {
+  it("learns from onboarding keeps and never shows a rejected clipping", () => {
     const papers = [
       paperFixture("kept", "neural networks learn image representations"),
       paperFixture("similar", "neural networks learn visual representations"),
@@ -96,106 +131,201 @@ describe("paper recommendation", () => {
       }),
       paperFixture("rejected", "neural networks classify images"),
     ]
-    const items = buildFeedItems(
+    const ranked = ids(buildFeedItems(
       {
-        profile: {
-          name: "Guest Reader",
-          institution: "Guest",
-          interests: [],
-        },
+        profile: { name: "Guest Reader", institution: "Guest", interests: [] },
         reactions: [
-          {
-            paperId: "kept",
-            kind: "onboard-keep",
-            active: true,
-            timestamp: Date.now(),
-          },
-          {
-            paperId: "rejected",
-            kind: "onboard-reject",
-            active: true,
-            timestamp: Date.now(),
-          },
+          did("kept", "onboard-keep"),
+          did("rejected", "onboard-reject"),
         ],
       },
       papers,
       "All",
       "recommended",
-    )
-    const rank = (id: string) => items.findIndex((item) => item.paper.id === id)
+    ))
 
-    expect(rank("similar")).toBeLessThan(rank("unrelated"))
-    expect(rank("rejected")).toBe(-1)
+    expect(ranked.indexOf("similar")).toBeLessThan(ranked.indexOf("unrelated"))
+    expect(ranked).not.toContain("rejected")
   })
 
-  it("ranks later papers by a repeatedly liked author above unrelated work", () => {
-    const papers = [
-      paperFixture("source-left", "shared neutral abstract", {
-        authors: ["Shared Author"],
-        venue: "Journal One",
-      }),
-      paperFixture("source-right", "shared neutral abstract", {
-        authors: ["Shared Author"],
-        venue: "Journal Two",
-      }),
-      paperFixture("unrelated", "shared neutral abstract", {
-        authors: ["Other Author"],
-        venue: "Journal Three",
-      }),
-      paperFixture("later", "shared neutral abstract", {
-        authors: ["Shared Author"],
-        venue: "Journal Four",
-      }),
+  it("predicts more for a new paper by an author the reader keeps liking", () => {
+    const shared = { authors: ["Shared Author"] }
+    const scores = scoresFor(
+      [did("source-left", "like"), did("source-right", "like")],
+      [
+        paperFixture("later", "shared neutral abstract", shared),
+        paperFixture("unrelated", "shared neutral abstract"),
+      ],
+      [
+        paperFixture("source-left", "shared neutral abstract", shared),
+        paperFixture("source-right", "shared neutral abstract", shared),
+      ],
+    )
+
+    expect(scores.get("later")).toBeGreaterThan(scores.get("unrelated") ?? 0)
+  })
+
+  it("prices a propensity, not a count", () => {
+    // Physics was shown fifty times and liked twice; Biology was shown twice
+    // and liked twice. Summing likes would call them equal.
+    const shown = EffectArray.makeBy(
+      48,
+      (index) =>
+        paperFixture(`physics-seen-${index}`, `seen ${index}`, {
+          topics: ["Physics"],
+        }),
+    )
+    const liked = [
+      paperFixture("physics-liked-0", "liked a", { topics: ["Physics"] }),
+      paperFixture("physics-liked-1", "liked b", { topics: ["Physics"] }),
+      paperFixture("biology-liked-0", "liked c", { topics: ["Biology"] }),
+      paperFixture("biology-liked-1", "liked d", { topics: ["Biology"] }),
     ]
-    const timestamp = Date.now()
-    const items = buildFeedItems(
-      {
-        profile: null,
-        reactions: ["source-left", "source-right"].map((paperId) => ({
-          paperId,
-          kind: "like" as const,
-          active: true,
-          timestamp,
-        })),
-      },
-      papers,
+    const scores = scoresFor(
+      [
+        ...shown.map((paper) => did(paper.id, "view")),
+        ...liked.flatMap((paper) => [
+          did(paper.id, "view"),
+          did(paper.id, "like"),
+        ]),
+      ],
+      [
+        paperFixture("physics-next", "fresh one", { topics: ["Physics"] }),
+        paperFixture("biology-next", "fresh two", { topics: ["Biology"] }),
+      ],
+      [...shown, ...liked],
+    )
+
+    expect(scores.get("biology-next")).toBeGreaterThan(
+      scores.get("physics-next") ?? 0,
+    )
+  })
+
+  it("reads time spent as interest and a flick past as its absence", () => {
+    const candidates = [
+      paperFixture("like-read", "fresh one", { topics: ["Physics"] }),
+      paperFixture("like-skipped", "fresh two", { topics: ["Biology"] }),
+      paperFixture("untouched", "fresh three", { topics: ["Geology"] }),
+    ]
+    const scores = scoresFor(
+      [
+        did("read", "view"),
+        did("read", "dwell", { dwellMs: 25_000 }),
+        did("skipped", "view"),
+        did("skipped", "dwell", { dwellMs: 600 }),
+      ],
+      candidates,
+      [
+        paperFixture("read", "seen one", { topics: ["Physics"] }),
+        paperFixture("skipped", "seen two", { topics: ["Biology"] }),
+      ],
+    )
+
+    expect(scores.get("like-read")).toBeGreaterThan(
+      scores.get("untouched") ?? 0,
+    )
+    expect(scores.get("like-skipped")).toBeLessThan(
+      scores.get("untouched") ?? 0,
+    )
+  })
+
+  it("rewards a long read more than a brief skip", () => {
+    const target = paperFixture("target", "an abstract")
+    const scoreAfter = (dwellMs: number) =>
+      scoresFor([did("target", "dwell", { dwellMs })], [target], [target])
+        .get("target") ?? 0
+
+    expect(scoreAfter(12_000)).toBeGreaterThan(scoreAfter(800))
+  })
+
+  it("lets a dismissal temper its topic, and several sink it, without a negative score", () => {
+    const candidates = [
+      paperFixture("neighbour", "fresh one"),
+      paperFixture("elsewhere", "fresh two", { topics: ["Physics"] }),
+    ]
+    const dismissed = EffectArray.makeBy(
+      3,
+      (index) => paperFixture(`dismissed-${index}`, `seen ${index}`),
+    )
+    const after = (count: number) =>
+      scoresFor(
+        dismissed.slice(0, count).map((paper) => did(paper.id, "hide")),
+        candidates,
+        dismissed,
+      )
+    const [before, once, thrice] = [after(0), after(1), after(3)]
+
+    // One hide lowers the topic but leaves it above the squeezed range.
+    expect(once.get("neighbour")).toBeLessThan(before.get("neighbour") ?? 0)
+    expect(once.get("neighbour")).toBeGreaterThan(0.1)
+    // Three sink it under everything else, in order, still above zero.
+    expect(thrice.get("neighbour")).toBeLessThan(thrice.get("elsewhere") ?? 0)
+    expect(thrice.get("neighbour")).toBeGreaterThan(0)
+    expect(thrice.get("neighbour")).toBeLessThan(0.001)
+  })
+
+  it("discounts papers outside the topics a reader chose by a quarter", () => {
+    const scores = scoresFor(
+      [],
+      [
+        paperFixture("chosen", "fresh one"),
+        paperFixture("outside", "fresh two", { topics: ["Physics"] }),
+        paperFixture("filed-under", "fresh three", {
+          topics: ["Physics", "AI"],
+        }),
+      ],
+      [],
+      { name: "Ada", institution: "Guest", interests: ["AI"] },
+    )
+
+    expect((scores.get("outside") ?? 0) / (scores.get("chosen") ?? 1))
+      .toBeCloseTo(0.75)
+    expect(scores.get("filed-under")).toBeCloseTo(scores.get("chosen") ?? 0)
+  })
+
+  it("attenuates an author's later papers so one group cannot hold the top", () => {
+    const prolific = { authors: ["Prolific Author", "A Colleague"] }
+    const ranked = ids(buildFeedItems(
+      stranger,
+      [
+        paperFixture("first", "one", { ...prolific, citations: 100 }),
+        paperFixture("second", "two", { ...prolific, citations: 90 }),
+        paperFixture("third", "three", { ...prolific, citations: 80 }),
+        paperFixture("other", "four", { citations: 70 }),
+      ],
       "All",
       "recommended",
-    )
-    const rank = (id: string) => items.findIndex((item) => item.paper.id === id)
+    ))
 
-    expect(rank("later")).toBeLessThan(rank("unrelated"))
+    expect(ranked).toEqual(["first", "other", "second", "third"])
   })
 
-  it("boosts papers that match interests", () => {
-    const items = buildFeedItems(baseState, curatedPapers, "All", "recommended")
-    expect(items[0]?.paper.topics.includes("AI")).toBe(true)
-  })
+  it("breaks score ties by paper id so equal pools rank identically", () => {
+    const papers = [
+      paperFixture("c-tie", "same abstract", { venue: "One" }),
+      paperFixture("a-tie", "same abstract", { venue: "One" }),
+      paperFixture("b-tie", "same abstract", { venue: "One" }),
+    ]
 
+    expect(ids(buildFeedItems(stranger, papers, "All", "recommended")))
+      .toEqual(["a-tie", "b-tie", "c-tie"])
+  })
+})
+
+describe("feed filters and orders", () => {
   it("never resurfaces hidden papers in another ordering", () => {
     const target = curatedPapers[0]
     if (target === undefined) {
       throw new Error("missing curated paper fixture")
     }
+    const state = { ...baseState, reactions: [did(target.id, "hide")] }
 
     for (const sort of ["recommended", "latest", "citations"] as const) {
-      const items = buildFeedItems(
-        {
-          ...baseState,
-          reactions: [{
-            paperId: target.id,
-            kind: "hide",
-            active: true,
-            timestamp: Date.now(),
-          }],
-        },
-        curatedPapers,
-        "All",
-        sort,
-      )
-
-      expect(items.some((item) => item.paper.id === target.id)).toBe(false)
+      expect(ids(buildFeedItems(state, curatedPapers, "All", sort)))
+        .not
+        .toContain(target.id)
     }
+    expect([...hiddenPaperIds(state)]).toEqual([target.id])
   })
 
   it("uses the newest toggle event as the current state", () => {
@@ -208,18 +338,8 @@ describe("paper recommendation", () => {
       {
         ...baseState,
         reactions: [
-          {
-            paperId: target.id,
-            kind: "hide",
-            active: false,
-            timestamp: Date.now(),
-          },
-          {
-            paperId: target.id,
-            kind: "hide",
-            active: true,
-            timestamp: Date.now() - 1,
-          },
+          did(target.id, "hide", { active: false }),
+          did(target.id, "hide", { timestamp: now - 1 }),
         ],
       },
       curatedPapers,
@@ -227,11 +347,51 @@ describe("paper recommendation", () => {
       "recommended",
     )
 
-    expect(items.some((item) => item.paper.id === target.id)).toBe(true)
+    expect(ids(items)).toContain(target.id)
+  })
+
+  it("files a paper under its first topic only", () => {
+    const papers = [
+      paperFixture("health-first", "one", { topics: ["Health", "AI"] }),
+      paperFixture("ai-first", "two", { topics: ["AI", "Health"] }),
+      paperFixture("unfiled", "three", { topics: [] }),
+    ]
+
+    expect(ids(buildFeedItems(stranger, papers, "Health", "recommended")))
+      .toEqual(["health-first"])
+    expect(ids(buildFeedItems(stranger, papers, "All", "recommended")))
+      .toHaveLength(3)
+  })
+
+  it("honours the latest and most-cited orders through a page", () => {
+    const papers = [
+      paperFixture("new-quiet", "one", {
+        year: 2026,
+        citations: 1,
+        topics: ["AI"],
+      }),
+      paperFixture("old-loud", "two", {
+        year: 2025,
+        citations: 500,
+        topics: ["Physics"],
+      }),
+      paperFixture("new-loud", "three", {
+        year: 2026,
+        citations: 50,
+        topics: ["Biology"],
+      }),
+    ]
+    const paged = (sort: "latest" | "citations") =>
+      ids(buildFeedPage(buildFeedItems(stranger, papers, "All", sort), {
+        ordered: true,
+      }))
+
+    expect(paged("latest")).toEqual(["new-loud", "new-quiet", "old-loud"])
+    expect(paged("citations")).toEqual(["old-loud", "new-loud", "new-quiet"])
   })
 
   it("lists saved papers newest first and forgets unsaved ones", () => {
-    const ids = savedPaperIds({
+    const saved = savedPaperIds({
       ...baseState,
       reactions: [
         { paperId: "paper-1", kind: "bookmark", active: false, timestamp: 40 },
@@ -241,69 +401,76 @@ describe("paper recommendation", () => {
       ],
     })
 
-    expect(ids).toEqual(["paper-2", "paper-3"])
+    expect(saved).toEqual(["paper-2", "paper-3"])
   })
 
-  it("boosts papers with deeper engagement signals", () => {
-    const target = curatedPapers[0]
-    if (target === undefined) {
-      throw new Error("missing curated paper fixture")
-    }
+  it("counts only views inside the 14-day repeat window", () => {
+    const day = 86_400_000
+    const recent = recentPaperIds([
+      did("three-days", "view", { timestamp: now - 3 * day }),
+      did("fifteen-days", "view", { timestamp: now - 15 * day }),
+      did("liked", "like"),
+    ], now)
 
-    const items = buildFeedItems(
+    expect([...recent]).toEqual(["three-days"])
+  })
+})
+
+describe("reader hydration", () => {
+  it("reads the action sequence newest first, each paper once", () => {
+    expect(sequencePaperIds({
+      profile: null,
+      reactions: [
+        did("c", "like"),
+        did("b", "view"),
+        did("c", "view"),
+        did("a", "view"),
+      ],
+    }))
+      .toEqual(["c", "b", "a"])
+  })
+
+  it("follows the topics a reader chose, then the ones they engage with", () => {
+    const history = [
+      paperFixture("liked", "one", { topics: ["Physics", "Mathematics"] }),
+      paperFixture("read", "two", { topics: ["Biology"] }),
+      paperFixture("glanced", "three", { topics: ["Chemistry"] }),
+      paperFixture("hidden", "four", { topics: ["Geology"] }),
+    ]
+    const followed = followedTopics(
       {
-        ...baseState,
+        profile: { name: "Ada", institution: "Guest", interests: ["Health"] },
         reactions: [
-          {
-            paperId: target.id,
-            kind: "view",
-            active: true,
-            timestamp: Date.now(),
-          },
-          {
-            paperId: target.id,
-            kind: "dwell",
-            active: true,
-            timestamp: Date.now(),
-            dwellMs: 12_000,
-          },
+          did("liked", "like"),
+          did("read", "dwell", { dwellMs: 30_000 }),
+          did("glanced", "view"),
+          did("hidden", "hide"),
         ],
       },
-      curatedPapers,
-      "All",
-      "recommended",
+      history,
+      now,
     )
 
-    expect(items[0]?.paper.id).toBe(target.id)
+    expect(followed).toEqual(["Health", "Physics", "Biology"])
+    expect(followedTopics(stranger, history, now)).toEqual([])
   })
 
-  it("rewards a long read more than a brief skip", () => {
-    const target = curatedPapers[0]
-    if (target === undefined) {
-      throw new Error("missing curated paper fixture")
-    }
-    const scoreAfter = (dwellMs: number) =>
-      buildFeedItems(
-        {
-          ...baseState,
-          reactions: [{
-            paperId: target.id,
-            kind: "dwell",
-            active: true,
-            timestamp: Date.now(),
-            dwellMs,
-          }],
-        },
-        curatedPapers,
-        "All",
-        "recommended",
-      )
-        .find((item) => item.paper.id === target.id)
-        ?.score ?? 0
+  it("carries served papers in a cursor and reads a bad cursor as empty", () => {
+    const served = EffectArray.makeBy(130, (index) => `paper-${index}`)
+    const carried = decodeFeedCursor(encodeFeedCursor(served))
 
-    expect(scoreAfter(12_000)).toBeGreaterThan(scoreAfter(800))
+    // The cursor is bounded: it carries the latest hundred.
+    expect(carried).toEqual(served.slice(-100))
+    expect(decodeFeedCursor(encodeFeedCursor([]))).toEqual([])
+    expect(decodeFeedCursor(null)).toEqual([])
+    expect(decodeFeedCursor("%E0%A4%A")).toEqual([])
+    expect(decodeFeedCursor(encodeURIComponent("{\"ids\":3}"))).toEqual([])
+    expect(decodeFeedCursor(encodeURIComponent("[\"a\",7,\"b\"]")))
+      .toEqual(["a", "b"])
   })
+})
 
+describe("page selection", () => {
   it("demotes a near-duplicate that raw score ranks ahead", () => {
     const candidates: ReadonlyArray<
       readonly [string, string, Paper["topics"][number], number]
@@ -315,139 +482,58 @@ describe("paper recommendation", () => {
       ["filler-left", "protein folding under pressure", "Biology", 1],
       ["filler-right", "quantum states in new materials", "Physics", 0.5],
     ]
-    const ranked: ReadonlyArray<FeedItem> = candidates.map(
-      ([id, abstract, topic, score]) => ({
-        paper: paperFixture(id, abstract, { topics: [topic] }),
-        score,
-        accessible: true,
-        liked: false,
-        bookmarked: false,
-        hidden: false,
-        exploration: false,
-        again: false,
-      }),
-    )
+    const ranked = candidates.map(([id, abstract, topic, score]) => ({
+      ...feedItem(id, topic, score),
+      paper: paperFixture(id, abstract, { topics: [topic] }),
+    }))
 
-    expect(ranked.findIndex((item) => item.paper.id === "near")).toBeLessThan(
-      ranked.findIndex((item) => item.paper.id === "diverse"),
-    )
+    const page = ids(buildFeedPage(ranked, { limit: 4 }))
 
-    const page = buildFeedPage(ranked, null, 4)
-    expect(page.items.findIndex((item) => item.paper.id === "diverse"))
-      .toBeLessThan(
-        page.items.findIndex((item) => item.paper.id === "near"),
-      )
+    expect(page.indexOf("diverse")).toBeLessThan(page.indexOf("near"))
   })
 
-  it("pages without duplicate papers, topic monopolies, or repeated authors", () => {
+  it("pages without topic monopolies or repeated authors, with one exploration", () => {
     const ranked = buildFeedItems(
       baseState,
       curatedPapers,
       "All",
       "recommended",
     )
-    const first = buildFeedPage(ranked, null, 5)
-    const second = buildFeedPage(ranked, first.nextCursor, 5)
-    const ids = [...first.items, ...second.items].map((item) => item.paper.id)
-    const primaryTopicCounts = first.items.reduce((counts, item) => {
-      const topic = item.paper.topics[0]
-      if (topic !== undefined) {
-        counts.set(topic, (counts.get(topic) ?? 0) + 1)
-      }
-      return counts
-    }, new Map<string, number>())
-
-    expect(new Set(ids).size).toBe(ids.length)
-    const authors = first.items.flatMap((item) => item.paper.authors)
-
-    expect([...primaryTopicCounts.values()].every((count) => count <= 2)).toBe(
-      true,
-    )
-    expect(new Set(authors).size).toBe(authors.length)
-    expect(first.items.filter((item) => item.exploration)).toHaveLength(1)
-  })
-
-  it("skips papers the server session already emitted, even on a stale cursor", () => {
-    const topics = ["AI", "Physics", "Biology"] as const
-    const ids = ["p0", "p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8"]
-    const ranked: ReadonlyArray<FeedItem> = ids.map((id, index) => ({
-      paper: paperFixture(id, `abstract ${id}`, {
-        topics: [topics[index % topics.length] ?? "AI"],
-      }),
-      score: 9 - index,
-      accessible: true,
-      liked: false,
-      bookmarked: false,
-      hidden: false,
-      exploration: false,
-      again: false,
-    }))
-
-    const first = buildFeedPage(ranked, null, 3)
-    const seen = first.items.map((item) => item.paper.id)
-    const stale = buildFeedPage(ranked, null, 3, seen)
-
-    expect(seen).toHaveLength(3)
-    expect(stale.items.filter((item) => seen.includes(item.paper.id)))
-      .toHaveLength(0)
-  })
-
-  it("counts only views inside the 14-day repeat window", () => {
-    const now = Date.UTC(2024, 0, 20)
-    const day = 86_400_000
-    const recent = recentPaperIds([
-      {
-        paperId: "three-days",
-        kind: "view",
-        active: true,
-        timestamp: now - 3 * day,
-      },
-      {
-        paperId: "fifteen-days",
-        kind: "view",
-        active: true,
-        timestamp: now - 15 * day,
-      },
-      { paperId: "liked", kind: "like", active: true, timestamp: now },
-    ], now)
-
-    expect([...recent]).toEqual(["three-days"])
-
-    const [freshItem] = buildFeedItems(
-      { profile: null, reactions: [] },
-      [paperFixture("fifteen-days", "ocean currents shape coasts")],
-      "All",
-      "recommended",
-    )
-    expect(freshItem?.again).toBe(false)
-  })
-
-  const feedItem = (
-    id: string,
-    topic: Paper["topics"][number],
-    score: number,
-  ): FeedItem => ({
-    paper: paperFixture(id, `abstract ${id}`, { topics: [topic] }),
-    score,
-    accessible: true,
-    liked: false,
-    bookmarked: false,
-    hidden: false,
-    exploration: false,
-    again: false,
-  })
-
-  const fillerItems = (
-    prefix: string,
-    count: number,
-    topic: Paper["topics"][number],
-  ) => {
-    const items: Array<FeedItem> = []
-    for (let index = 0; index < count; index += 1) {
-      items.push(feedItem(`${prefix}-${index}`, topic, 0))
+    const first = buildFeedPage(ranked, { limit: 5 })
+    const topicCounts = new Map<string, number>()
+    for (const item of first) {
+      const topic = item.paper.topics[0] ?? ""
+      topicCounts.set(topic, (topicCounts.get(topic) ?? 0) + 1)
     }
-    return items
-  }
+    const authors = first.flatMap((item) => item.paper.authors)
+
+    expect(first).toHaveLength(5)
+    expect([...topicCounts.values()].every((count) => count <= 2)).toBe(true)
+    expect(new Set(authors).size).toBe(authors.length)
+    expect(first.filter((item) => item.exploration)).toHaveLength(1)
+  })
+
+  it("caps unfiled papers like any topic", () => {
+    const page = buildFeedPage([
+      feedItem("unfiled-0", undefined, 10),
+      feedItem("unfiled-1", undefined, 9),
+      feedItem("unfiled-2", undefined, 8),
+      feedItem("filed", "AI", 1),
+    ])
+
+    expect(ids(page).filter((id) => id.startsWith("unfiled")))
+      .toHaveLength(2)
+  })
+
+  it("exempts the requested topic from the per-topic cap on topic feeds", () => {
+    const items = EffectArray.makeBy(
+      5,
+      (index) => feedItem(`physics-${index}`, "Physics", 10 - index),
+    )
+
+    expect(buildFeedPage(items, { requestedTopic: "Physics" }))
+      .toHaveLength(5)
+  })
 
   it("refills an exhausted page from the top 3% of ranked repeats", () => {
     const fresh = [
@@ -465,87 +551,22 @@ describe("paper recommendation", () => {
       feedItem("repeat-3", "Economics", 1),
       feedItem("repeat-4", "Psychology", 1),
       feedItem("repeat-5", "Psychology", 1),
-      ...fillerItems("outside", 194, "Climate"),
+      ...EffectArray.makeBy(
+        194,
+        (index) => feedItem(`outside-${index}`, "Climate", 0),
+      ),
     ]
 
-    const page = buildFeedPage(fresh, null, 10, [], repeats)
-    const ids = page.items.map((item) => item.paper.id)
-    const again = page.items.filter((item) => item.again)
+    const page = buildFeedPage(fresh, { repeats })
 
-    expect(page.items).toHaveLength(10)
-    expect(new Set(ids).size).toBe(10)
-    expect(again.map((item) => item.paper.id)).toEqual([
+    expect(page).toHaveLength(10)
+    expect(new Set(ids(page)).size).toBe(10)
+    expect(ids(page.filter((item) => item.again))).toEqual([
       "repeat-0",
       "repeat-1",
       "repeat-2",
       "repeat-3",
     ])
-    expect(ids).not.toContain("outside-44")
-    expect(
-      [
-        ...page
-          .items
-          .reduce((counts, item) => {
-            const topic = item.paper.topics[0]
-            return topic === undefined
-              ? counts
-              : counts.set(topic, (counts.get(topic) ?? 0) + 1)
-          }, new Map<string, number>())
-          .values(),
-      ]
-        .every((count) => count <= 2),
-    )
-      .toBe(true)
-  })
-
-  it("exempts the requested topic from the per-topic cap on topic feeds", () => {
-    const items = [
-      feedItem("physics-0", "Physics", 10),
-      feedItem("physics-1", "Physics", 9),
-      feedItem("physics-2", "Physics", 8),
-      feedItem("physics-3", "Physics", 7),
-      feedItem("physics-4", "Physics", 6),
-    ]
-
-    const page = buildFeedPage(items, null, 10, [], [], "Physics")
-
-    expect(page.items.map((item) => item.paper.id)).toEqual([
-      "physics-0",
-      "physics-1",
-      "physics-2",
-      "physics-3",
-      "physics-4",
-    ])
-  })
-
-  it("breaks score ties by paper id so equal pools rank identically", () => {
-    const papers = [
-      paperFixture("c-tie", "same abstract"),
-      paperFixture("a-tie", "same abstract"),
-      paperFixture("b-tie", "same abstract"),
-    ]
-
-    const first = buildFeedItems(
-      { profile: null, reactions: [] },
-      papers,
-      "All",
-      "recommended",
-    )
-    const second = buildFeedItems(
-      { profile: null, reactions: [] },
-      papers,
-      "All",
-      "recommended",
-    )
-
-    expect(first.map((item) => item.paper.id)).toEqual([
-      "a-tie",
-      "b-tie",
-      "c-tie",
-    ])
-    expect(second.map((item) => item.paper.id)).toEqual(
-      first.map((item) => item.paper.id),
-    )
   })
 
   it("never refills an exhausted slot from a repeat outside the top 3%", () => {
@@ -555,16 +576,41 @@ describe("paper recommendation", () => {
       feedItem("fresh-2", "Physics", 8),
     ]
     const repeats = [
-      ...fillerItems("blocked", 6, "AI"),
-      ...fillerItems("outside", 194, "Health"),
+      ...EffectArray.makeBy(
+        6,
+        (index) => feedItem(`blocked-${index}`, "AI", 0),
+      ),
+      ...EffectArray.makeBy(
+        194,
+        (index) => feedItem(`outside-${index}`, "Health", 0),
+      ),
     ]
 
-    const page = buildFeedPage(fresh, null, 10, [], repeats)
-
-    expect(page.items.map((item) => item.paper.id)).toEqual([
+    // The six repeats inside the top 3% are capped out by topic, and the
+    // Health ones that would fit lie outside it: the page stays short.
+    expect([...ids(buildFeedPage(fresh, { repeats }))].sort()).toEqual([
       "fresh-0",
       "fresh-1",
       "fresh-2",
     ])
+  })
+
+  it("deals a short list across topics instead of from the top field", () => {
+    const ranked = [
+      feedItem("ai-0", "AI", 10),
+      feedItem("ai-1", "AI", 9),
+      feedItem("ai-2", "AI", 8),
+      feedItem("health-0", "Health", 7),
+      feedItem("physics-0", "Physics", 6),
+      feedItem("health-1", "Health", 5),
+    ]
+
+    expect(ids(spreadAcrossTopics(ranked, 4))).toEqual([
+      "ai-0",
+      "health-0",
+      "physics-0",
+      "ai-1",
+    ])
+    expect(spreadAcrossTopics(ranked, 20)).toHaveLength(6)
   })
 })

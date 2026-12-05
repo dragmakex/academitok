@@ -1,23 +1,93 @@
 import {
-  type FeedSort,
   type Paper,
   type PaperSite,
-  type Topic,
   type TopicFilter,
   unknownAuthors,
 } from "@/api/paper-schema"
-import { conceptTopics, matchedTopics } from "@/lib/research-topics"
+import { topicFilter, topicsOf } from "@/lib/openalex-taxonomy"
 import { createSourceGuard } from "@/lib/source-guard"
 
 const baseUrl = "https://api.openalex.org/works"
-const cacheTtlMs = 24 * 60 * 60 * 1_000
-const catalogCache = new Map<
-  string,
-  {
-    readonly expiresAt: number
-    readonly promise: Promise<ReadonlyArray<Paper>>
+const dayMs = 24 * 60 * 60 * 1_000
+
+/**
+ * Works per upstream page. A page is one request of roughly a second and a few
+ * megabytes; a hundred papers keep a reader swiping for ten pages before the
+ * catalog has to go deeper.
+ */
+const pageSize = 100
+
+/** OpenAlex serves the first 10,000 results of a query to numbered paging. */
+const lastPage = 10_000 / pageSize
+
+/** The only fields of a work the catalog reads; everything else stays upstream. */
+const workFields = [
+  "id",
+  "doi",
+  "title",
+  "authorships",
+  "keywords",
+  "abstract_inverted_index",
+  "publication_year",
+  "publication_date",
+  "primary_location",
+  "best_oa_location",
+  "open_access",
+  "cited_by_count",
+  "primary_topic",
+  "topics",
+]
+  .join(",")
+
+/** Works the feed can print: English research papers that carry an abstract. */
+const printableWorks =
+  "is_paratext:false,language:en,has_abstract:true,type:article|preprint"
+
+/**
+ * The orders a topic's works can be walked in. Each is a long, stable sequence
+ * the catalog pages through, so a topic does not run out:
+ * - `acclaimed`: the most-cited works of the last three years.
+ * - `rising`: the most-cited works of the last twelve months, which is what
+ *   the literature itself is picking up right now.
+ * - `newest`: everything published up to today, newest first.
+ * - `most-cited`: the most-cited works of all time.
+ */
+export type CatalogOrder = "acclaimed" | "rising" | "newest" | "most-cited"
+
+const streams: Readonly<
+  Record<CatalogOrder, {
+    readonly sort: string
+    /** Only works published this recently; all of them when absent. */
+    readonly windowMs?: number
+  }>
+> = {
+  acclaimed: { sort: "cited_by_count:desc", windowMs: 3 * 365 * dayMs },
+  rising: { sort: "cited_by_count:desc", windowMs: 365 * dayMs },
+  newest: { sort: "publication_date:desc" },
+  "most-cited": { sort: "cited_by_count:desc" },
+}
+
+/**
+ * Names the publication days a stream covers at a given moment. The pool
+ * reads a stream back through the same days it was fetched for.
+ * @param order - Stream order.
+ * @param now - Current time.
+ * @returns First day, when the stream has a window, and last day: today,
+ * because the source lists works dated years ahead.
+ */
+export function streamDays(order: CatalogOrder, now: number): {
+  readonly since: string | undefined
+  readonly until: string
+} {
+  const { windowMs } = streams[order]
+  return {
+    since: windowMs === undefined
+      ? undefined
+      : new Date(now - windowMs).toISOString().slice(0, 10),
+    until: new Date(now).toISOString().slice(0, 10),
   }
->()
+}
+
 let openAlexRequestQueue: Promise<void> = Promise.resolve()
 
 const catalogGuard = createSourceGuard((milliseconds) =>
@@ -25,34 +95,6 @@ const catalogGuard = createSourceGuard((milliseconds) =>
     setTimeout(resolve, milliseconds)
   })
 )
-
-const topicSearchTerms: Record<TopicFilter, string> = {
-  All: "research discovery scholarly paper",
-  AI: "artificial intelligence machine learning",
-  Biology: "biology genomics protein",
-  Climate: "climate sustainability carbon",
-  Education: "education learning pedagogy",
-  Economics: "economics markets policy",
-  Health: "health medicine clinical",
-  Physics: "physics quantum materials",
-  Psychology: "psychology cognition behavior",
-  Robotics: "robotics autonomous systems",
-  Anthropology: "anthropology",
-  Archaeology: "archaeology",
-  Astronomy: "astronomy",
-  Chemistry: "chemistry",
-  "Computer Science": "computer science",
-  Ecology: "ecology",
-  Engineering: "engineering",
-  Geology: "geology",
-  History: "historical research",
-  Linguistics: "linguistics",
-  Mathematics: "mathematics",
-  Neuroscience: "neuroscience",
-  Philosophy: "philosophy",
-  "Political Science": "political science",
-  Sociology: "sociology",
-}
 
 type OpenAlexLabel = {
   readonly display_name?: string | null
@@ -74,21 +116,29 @@ type OpenAlexLocation = {
     | null
 }
 
+/** One node of the work's place in the taxonomy: its subfield and field. */
+type OpenAlexClassification = {
+  readonly subfield?: { readonly id?: string | null } | null
+  readonly field?: { readonly id?: string | null } | null
+}
+
 type OpenAlexWork = {
   readonly id?: string
   readonly doi?: string | null
   readonly title?: string
   readonly authorships?: ReadonlyArray<OpenAlexAuthor>
-  readonly concepts?: ReadonlyArray<OpenAlexLabel>
   readonly keywords?: ReadonlyArray<OpenAlexLabel>
   readonly abstract_inverted_index?: Record<string, ReadonlyArray<number>>
   readonly publication_year?: number
+  readonly publication_date?: string | null
   readonly primary_location?: OpenAlexLocation | null
   readonly best_oa_location?: OpenAlexLocation | null
   readonly open_access?: {
     readonly is_oa?: boolean
   }
   readonly cited_by_count?: number
+  readonly primary_topic?: OpenAlexClassification | null
+  readonly topics?: ReadonlyArray<OpenAlexClassification> | null
 }
 
 type OpenAlexResponse = {
@@ -115,28 +165,6 @@ export function indexToText(
     .sort((left, right) => left.position - right.position)
     .map((item) => item.word)
     .join(" ")
-}
-
-/**
- * Maps text onto research topics, falling back to the source concepts and then to
- * Education (SPEC §17.2).
- * @param title - Paper title.
- * @param abstract - Paper abstract.
- * @param concepts - Concept display names from the source.
- * @returns Matching topics, or the Education fallback.
- */
-export function detectTopics(
-  title: string,
-  abstract: string,
-  concepts: ReadonlyArray<string> = [],
-): ReadonlyArray<Topic> {
-  const matches = matchedTopics(title, abstract)
-  if (matches.length > 0) {
-    return matches
-  }
-
-  const conceptMatches = conceptTopics(concepts)
-  return conceptMatches.length > 0 ? conceptMatches : ["Education"]
 }
 
 /**
@@ -223,8 +251,10 @@ function resolveSourceUrl(work: OpenAlexWork): string | undefined {
     ?? workUrl(work.primary_location?.landing_page_url)
     ?? workUrl(work.id)
 }
+
 /**
- * Converts an OpenAlex work.
+ * Converts an OpenAlex work, filing it under the topics its own
+ * classification names.
  * @param work - Source work.
  * @returns Paper metadata or null when incomplete.
  */
@@ -244,6 +274,7 @@ function mapWorkToPaper(work: OpenAlexWork): Paper | null {
     .slice(0, 6)
   const venue = work.primary_location?.source
   const externalUrl = resolveSourceUrl(work)
+  const publishedOn = work.publication_date ?? ""
 
   return {
     id: work.id
@@ -253,11 +284,12 @@ function mapWorkToPaper(work: OpenAlexWork): Paper | null {
     abstract,
     summary: abstract.length > 220 ? `${abstract.slice(0, 217)}...` : abstract,
     year: work.publication_year,
+    publishedOn: /^\d{4}-\d{2}-\d{2}$/.test(publishedOn)
+      ? publishedOn
+      : undefined,
     venue: venue?.display_name?.trim() || "OpenAlex",
     establishedJournal: venue?.type === "journal" && venue.is_core === true,
-    topics: [
-      ...detectTopics(title, abstract, displayNames(work.concepts)),
-    ],
+    topics: [...topicsOf(work.primary_topic, work.topics ?? [])],
     tags: [...new Set(displayNames(work.keywords))].slice(0, maxSourceTags),
     access: work.open_access?.is_oa === true ? "open" : "institution",
     citations: work.cited_by_count ?? 0,
@@ -322,34 +354,52 @@ export function collapseTitleDuplicates(
   })
 }
 
-/** Works the feed can print: English research papers that carry an abstract. */
-const printableWorks =
-  "is_paratext:false,language:en,has_abstract:true,type:article|preprint"
-
-/** Trending only considers works published inside this window. */
-const trendingWindowMs = 365 * 24 * 60 * 60 * 1_000
-
-type CatalogFetch = {
+export type CatalogPage = {
   readonly papers: ReadonlyArray<Paper>
-  /** True when this call issued the upstream request instead of reusing one. */
-  readonly fresh: boolean
+  /** True when the stream has no page after this one. */
+  readonly exhausted: boolean
 }
 
 /**
  * Fetches one bounded OpenAlex page while serializing requests to the host and
  * holding the retry schedule and circuit breaker from `sourceGuard`.
- * @param query - OpenAlex `search`, `sort` and `filter` parameters.
+ * @param topic - Requested topic, or `All` for every field.
+ * @param order - Which stream of the topic to walk.
+ * @param page - One-based page number.
  * @param now - Boundary-supplied current time.
- * @returns Paper metadata.
+ * @returns The page's papers and whether the stream ends with it.
  */
-async function requestOpenAlexPapers(
-  query: Readonly<Record<string, string>>,
+async function requestOpenAlexPage(
+  topic: TopicFilter,
+  order: CatalogOrder,
+  page: number,
   now: number,
-): Promise<ReadonlyArray<Paper>> {
-  const params = new URLSearchParams({ ...query, per_page: "50", page: "1" })
-  const mailto = process.env.OPENALEX_MAILTO
-  if (mailto !== undefined && mailto.length > 0) {
-    params.set("mailto", mailto)
+): Promise<CatalogPage> {
+  const { since, until } = streamDays(order, now)
+  const params = new URLSearchParams({
+    sort: streams[order].sort,
+    filter: [
+      printableWorks,
+      `to_publication_date:${until}`,
+      ...(since === undefined ? [] : [`from_publication_date:${since}`]),
+      ...(topic === "All" ? [] : [topicFilter(topic)]),
+    ]
+      .join(","),
+    page: String(page),
+    per_page: String(pageSize),
+    select: workFields,
+  })
+  // Without a key every request shares one small daily budget with the whole
+  // network address; a free key gives the deployment its own.
+  for (
+    const [name, value] of [
+      ["mailto", process.env.OPENALEX_MAILTO],
+      ["api_key", process.env.OPENALEX_API_KEY],
+    ] as const
+  ) {
+    if (value !== undefined && value.length > 0) {
+      params.set(name, value)
+    }
   }
 
   const request = openAlexRequestQueue.then(() =>
@@ -367,83 +417,46 @@ async function requestOpenAlexPapers(
     () => undefined,
   )
   const response = await request
-  const json = await response.json() as OpenAlexResponse
+  const works = (await response.json() as OpenAlexResponse).results ?? []
 
-  return collapseTitleDuplicates(
-    (json.results ?? [])
-      .map(mapWorkToPaper)
-      .filter((paper): paper is Paper => paper !== null),
-  )
+  return {
+    papers: collapseTitleDuplicates(
+      works.map(mapWorkToPaper).filter((paper) => paper !== null),
+    ),
+    exhausted: works.length < pageSize || page >= lastPage,
+  }
 }
 
+/** Requests already on the wire, so concurrent readers share one fetch. */
+const pagesInFlight = new Map<string, Promise<CatalogPage>>()
+
 /**
- * Serves one catalog query from the 24-hour cache, fetching it when absent.
- * A failed request is forgotten so the next call retries.
- * @param key - Cache key for the query.
- * @param query - OpenAlex parameters.
+ * Fetches one page of a topic's stream. Nothing is cached here: the caller
+ * stores the papers and how deep it has read, and asks again only to go deeper
+ * or to refresh the head. Pages are numbered rather than walked by cursor
+ * because numbered paging needs no API key; it reaches the first 10,000 works
+ * of a stream.
+ * @param topic - Requested topic, or `All` for every field.
+ * @param order - Which stream of the topic to walk.
+ * @param page - One-based page number; 1 is the head.
  * @param now - Boundary-supplied current time.
- * @returns Papers, and whether this call fetched them.
+ * @returns The page's papers and whether the stream ends with it.
  */
-function fetchCatalog(
-  key: string,
-  query: Readonly<Record<string, string>>,
+export function fetchCatalogPage(
+  topic: TopicFilter,
+  order: CatalogOrder,
+  page: number,
   now: number,
-): Promise<CatalogFetch> {
-  const cached = catalogCache.get(key)
-  if (cached !== undefined && cached.expiresAt > now) {
-    return cached.promise.then((papers) => ({ papers, fresh: false }))
+): Promise<CatalogPage> {
+  const key = `${topic}\n${order}\n${page}`
+  const flying = pagesInFlight.get(key)
+  if (flying !== undefined) {
+    return flying
   }
 
-  const promise = requestOpenAlexPapers(query, now).catch(
-    (error: unknown) => {
-      catalogCache.delete(key)
-      throw error
-    },
+  const fetched = requestOpenAlexPage(topic, order, page, now).finally(() =>
+    pagesInFlight.delete(key)
   )
-  catalogCache.set(key, { expiresAt: now + cacheTtlMs, promise })
-  return promise.then((papers) => ({ papers, fresh: true }))
-}
-
-/**
- * Fetches cached OpenAlex metadata without concurrent requests to the host.
- * @param topic - Requested topic.
- * @param sort - Requested ordering.
- * @param now - Boundary-supplied current time.
- * @returns Paper metadata.
- */
-export function fetchOpenAlexPapers(
-  topic: TopicFilter,
-  sort: FeedSort,
-  now: number,
-): Promise<ReadonlyArray<Paper>> {
-  return fetchCatalog(
-    `${topic}:${sort}`,
-    {
-      search: topicSearchTerms[topic],
-      sort: sort === "citations"
-        ? "cited_by_count:desc"
-        : "publication_date:desc",
-      filter: printableWorks,
-    },
-    now,
-  )
-    .then(({ papers }) => papers)
-}
-
-/**
- * Fetches the most-cited works published in the last twelve months, across
- * every field: what the literature itself is picking up right now.
- * @param now - Boundary-supplied current time.
- * @returns Papers by citation count, and whether this call fetched them.
- */
-export function fetchTrendingPapers(now: number): Promise<CatalogFetch> {
-  const since = new Date(now - trendingWindowMs).toISOString().slice(0, 10)
-  return fetchCatalog(
-    "trending",
-    {
-      sort: "cited_by_count:desc",
-      filter: `${printableWorks},from_publication_date:${since}`,
-    },
-    now,
-  )
+  pagesInFlight.set(key, fetched)
+  return fetched
 }

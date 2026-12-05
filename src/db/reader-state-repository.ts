@@ -9,6 +9,15 @@ import {
   type TrackPaperViewInput,
 } from "@/api/paper-schema"
 import {
+  candidatePapers,
+  type CatalogStream,
+  loadCatalogStreams,
+  paperRows,
+  type PoolWindow,
+  saveCatalogStream,
+  storedPaper,
+} from "@/db/paper-pool"
+import {
   feedSessionsTable,
   impressionsTable,
   papersTable,
@@ -18,7 +27,7 @@ import {
 } from "@/db/schema"
 import { ReaderId } from "@/lib/reader-id"
 import { PGlite } from "@electric-sql/pglite"
-import { and, asc, desc, eq, gte, inArray, isNull, lt, ne } from "drizzle-orm"
+import { and, desc, eq, gte, inArray, isNull, lt, ne } from "drizzle-orm"
 import { drizzle as drizzlePglite } from "drizzle-orm/pglite"
 import { drizzle as drizzlePostgres } from "drizzle-orm/postgres-js"
 import * as Config from "effect/Config"
@@ -81,9 +90,13 @@ type ReaderStateRepositoryShape = {
   readonly papersByIds: (
     ids: ReadonlyArray<string>,
   ) => Effect.Effect<ReadonlyArray<Paper>>
-  readonly recentPapers: (
-    now: Date,
+  /** The papers one reader can still be offered: the best of each topic. */
+  readonly candidatePapers: (
+    window: PoolWindow,
   ) => Effect.Effect<ReadonlyArray<Paper>>
+  /** How far the catalog has read every stream it has fetched from. */
+  readonly catalogStreams: Effect.Effect<ReadonlyArray<CatalogStream>>
+  readonly saveCatalogStream: (stream: CatalogStream) => Effect.Effect<void>
   readonly savedByReaders: (paperId: string) => Effect.Effect<number>
   readonly openedByReaders: (paperId: string) => Effect.Effect<number>
   readonly likedByReaders: (paperId: string) => Effect.Effect<number>
@@ -155,7 +168,11 @@ type StateStorage = {
   readonly papersByIds: (
     ids: ReadonlyArray<string>,
   ) => Promise<ReadonlyArray<Paper>>
-  readonly recentPapers: (since: Date) => Promise<ReadonlyArray<Paper>>
+  readonly candidatePapers: (
+    window: PoolWindow,
+  ) => Promise<ReadonlyArray<Paper>>
+  readonly catalogStreams: () => Promise<ReadonlyArray<CatalogStream>>
+  readonly saveCatalogStream: (stream: CatalogStream) => Promise<void>
   readonly savedByReaders: (paperId: string) => Promise<number>
   readonly openedByReaders: (paperId: string) => Promise<number>
   readonly likedByReaders: (paperId: string) => Promise<number>
@@ -181,9 +198,6 @@ const defaultReaderId = "singleton"
 const feedSessionTtlMs = 24 * 60 * 60 * 1000
 /** Impressions are retained this long (SPEC §6); reactions are kept forever. */
 const impressionTtlMs = 90 * 24 * 60 * 60 * 1000
-/** Pool rows older than this are refreshed from the source (SPEC §6). */
-const poolTtlMs = 24 * 60 * 60 * 1000
-
 /**
  * Retention boundary for impressions.
  * @param now - Current time.
@@ -191,14 +205,6 @@ const poolTtlMs = 24 * 60 * 60 * 1000
  */
 export const impressionCutoff = (now: Date): Date =>
   new Date(now.getTime() - impressionTtlMs)
-
-/**
- * Freshness boundary for the stored paper pool.
- * @param now - Current time.
- * @returns Earliest fetch instant a pooled paper is still fresh enough.
- */
-export const poolCutoff = (now: Date): Date =>
-  new Date(now.getTime() - poolTtlMs)
 
 const createReaderStateTablesSql = `
   CREATE TABLE IF NOT EXISTS reader_state (
@@ -212,6 +218,7 @@ const createReaderStateTablesSql = `
     abstract text NOT NULL,
     summary text NOT NULL DEFAULT '',
     year integer NOT NULL,
+    published_on date,
     venue text NOT NULL,
     established_journal boolean NOT NULL DEFAULT false,
     authors jsonb NOT NULL,
@@ -224,7 +231,9 @@ const createReaderStateTablesSql = `
     external_url text,
     is_open_access boolean NOT NULL,
     allowed_institutions jsonb,
-    fetched_at timestamptz NOT NULL
+    fetched_at timestamptz NOT NULL,
+    primary_topic text NOT NULL
+      GENERATED ALWAYS AS (coalesce(topics->>0, '')) STORED
   );
   ALTER TABLE papers ADD COLUMN IF NOT EXISTS summary text NOT NULL DEFAULT '';
   ALTER TABLE papers ADD COLUMN IF NOT EXISTS read_minutes integer NOT NULL DEFAULT 0;
@@ -325,7 +334,40 @@ const createReaderStateTablesSql = `
   CREATE INDEX IF NOT EXISTS reactions_paper_kind_created_idx
     ON reactions (paper_id, kind, created_at);
   CREATE INDEX IF NOT EXISTS papers_fetched_at_idx
-    ON papers (fetched_at)
+    ON papers (fetched_at);
+  -- The pool used to be one keyword search per topic, refetched daily: rows
+  -- filed under whatever topic word their text happened to contain, many of
+  -- them dated in the future. The catalog now reads each topic's stream from
+  -- the source's taxonomy and keeps what it reads, so the old rows would be
+  -- offered forever. Once, drop every row no reader has seen or reacted to
+  -- (saved shelves and histories still need the rest) and unfile what stays:
+  -- a kept paper is refiled when a stream returns it.
+  DO $$ BEGIN
+    IF to_regclass('catalog_streams') IS NULL THEN
+      DELETE FROM papers
+      WHERE id NOT IN (
+        SELECT paper_id FROM reactions
+        UNION
+        SELECT paper_id FROM impressions
+      );
+      UPDATE papers SET topics = '[]'::jsonb WHERE source = 'openalex';
+    END IF;
+  END $$;
+  CREATE TABLE IF NOT EXISTS catalog_streams (
+    topic text NOT NULL,
+    ordering text NOT NULL,
+    pages integer NOT NULL,
+    exhausted boolean NOT NULL,
+    head_fetched_at timestamptz NOT NULL,
+    PRIMARY KEY (topic, ordering)
+  );
+  ALTER TABLE papers ADD COLUMN IF NOT EXISTS primary_topic text NOT NULL
+    GENERATED ALWAYS AS (coalesce(topics->>0, '')) STORED;
+  ALTER TABLE papers ADD COLUMN IF NOT EXISTS published_on date;
+  CREATE INDEX IF NOT EXISTS papers_topic_citations_idx
+    ON papers (primary_topic, citations DESC, id);
+  CREATE INDEX IF NOT EXISTS papers_topic_latest_idx
+    ON papers (primary_topic, published_on DESC, citations DESC, id)
 `
 
 const liveDatabaseConfig = Effect.gen(function*() {
@@ -542,62 +584,6 @@ function onboardingRows(
 }
 
 /**
- * Converts papers from the resolved catalog into pool rows.
- * @param papers - Resolved papers.
- * @param fetchedAt - Shared fetch timestamp.
- * @returns Rows for the local pool.
- */
-function paperRows(papers: ReadonlyArray<Paper>, fetchedAt: Date) {
-  return papers.map((paper) => ({
-    id: paper.id,
-    title: paper.title,
-    abstract: paper.abstract,
-    summary: paper.summary,
-    year: paper.year,
-    venue: paper.venue,
-    establishedJournal: paper.establishedJournal,
-    authors: paper.authors,
-    topics: paper.topics,
-    tags: paper.tags,
-    citations: paper.citations,
-    readMinutes: paper.readMinutes,
-    site: paper.site,
-    source: paper.source,
-    externalUrl: paper.externalUrl ?? null,
-    isOpenAccess: paper.access === "open",
-    allowedInstitutions: paper.allowedInstitutions ?? null,
-    fetchedAt,
-  }))
-}
-
-/**
- * Rebuilds a paper from its pool row.
- * @param row - Stored pool row.
- * @returns Paper metadata.
- */
-function storedPaper(row: typeof papersTable.$inferSelect): Paper {
-  return {
-    id: row.id,
-    title: row.title,
-    authors: row.authors,
-    abstract: row.abstract,
-    summary: row.summary,
-    year: row.year,
-    venue: row.venue,
-    establishedJournal: row.establishedJournal,
-    topics: row.topics,
-    tags: row.tags,
-    access: row.isOpenAccess ? "open" : "institution",
-    allowedInstitutions: row.allowedInstitutions ?? undefined,
-    citations: row.citations,
-    readMinutes: row.readMinutes,
-    site: row.site,
-    source: row.source,
-    externalUrl: row.externalUrl ?? undefined,
-  }
-}
-
-/**
  * Counts readers whose newest filing of a paper is still active.
  * @param rows - Bookmark rows for one paper, newest first.
  * @returns Number of readers holding an active filing.
@@ -730,10 +716,19 @@ function makeRepositoryService(storage: StateStorage) {
           await ensureMigrated()
           return storage.papersByIds(ids)
         }),
-      recentPapers: (now) =>
+      candidatePapers: (window) =>
         Effect.promise(async () => {
           await ensureMigrated()
-          return storage.recentPapers(poolCutoff(now))
+          return storage.candidatePapers(window)
+        }),
+      catalogStreams: Effect.promise(async () => {
+        await ensureMigrated()
+        return storage.catalogStreams()
+      }),
+      saveCatalogStream: (stream) =>
+        Effect.promise(async () => {
+          await ensureMigrated()
+          await storage.saveCatalogStream(stream)
         }),
       // Deliberately not reader-scoped: the count spans every reader's filings.
       savedByReaders: (paperId) =>
@@ -948,14 +943,9 @@ function makePostgresRepository(databaseUrl: string) {
             .where(inArray(papersTable.id, ids))
           return rows.map(storedPaper)
         },
-        recentPapers: async (since) => {
-          const rows = await db
-            .select()
-            .from(papersTable)
-            .where(gte(papersTable.fetchedAt, since))
-            .orderBy(desc(papersTable.fetchedAt), asc(papersTable.id))
-          return rows.map(storedPaper)
-        },
+        candidatePapers: (window) => candidatePapers(db, window),
+        catalogStreams: () => loadCatalogStreams(db),
+        saveCatalogStream: (stream) => saveCatalogStream(db, stream),
         onboard: async (input, createdAt, readerId) => {
           await db.transaction(async (tx) => {
             await tx
@@ -1506,14 +1496,9 @@ function makePgliteRepository(dataDir: string | undefined) {
             .where(inArray(papersTable.id, ids))
           return rows.map(storedPaper)
         },
-        recentPapers: async (since) => {
-          const rows = await db
-            .select()
-            .from(papersTable)
-            .where(gte(papersTable.fetchedAt, since))
-            .orderBy(desc(papersTable.fetchedAt), asc(papersTable.id))
-          return rows.map(storedPaper)
-        },
+        candidatePapers: (window) => candidatePapers(db, window),
+        catalogStreams: () => loadCatalogStreams(db),
+        saveCatalogStream: (stream) => saveCatalogStream(db, stream),
         onboard: async (input, createdAt, readerId) => {
           await db.transaction(async (tx) => {
             await tx

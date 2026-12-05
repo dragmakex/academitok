@@ -3,12 +3,17 @@ import type {
   PaperSite,
   PaperSource,
   Topic,
+  TopicFilter,
 } from "@/api/paper-schema"
+import type { CatalogOrder } from "@/lib/openalex"
+import { sql } from "drizzle-orm"
 import {
   boolean,
+  date,
   integer,
   jsonb,
   pgTable,
+  primaryKey,
   text,
   timestamp,
 } from "drizzle-orm/pg-core"
@@ -19,10 +24,16 @@ export const papersTable = pgTable("papers", {
   abstract: text("abstract").notNull(),
   summary: text("summary").notNull(),
   year: integer("year").notNull(),
+  /** Publication day; null for a row stored before the catalog kept it. */
+  publishedOn: date("published_on", { mode: "string" }),
   venue: text("venue").notNull(),
   establishedJournal: boolean("established_journal").notNull().default(false),
   authors: jsonb("authors").$type<ReadonlyArray<string>>().notNull(),
   topics: jsonb("topics").$type<ReadonlyArray<Topic>>().notNull(),
+  /** First topic, the one a slide prints; empty for a work no topic claims. */
+  primaryTopic: text("primary_topic")
+    .generatedAlwaysAs(sql`coalesce(topics->>0, '')`)
+    .notNull(),
   tags: jsonb("tags").$type<ReadonlyArray<string>>().notNull().default([]),
   citations: integer("citations").notNull(),
   readMinutes: integer("read_minutes").notNull(),
@@ -38,6 +49,23 @@ export const papersTable = pgTable("papers", {
   })
     .notNull(),
 })
+
+/** How far the catalog has read each stream of each topic (SPEC §7). */
+export const catalogStreamsTable = pgTable(
+  "catalog_streams",
+  {
+    topic: text("topic").$type<TopicFilter>().notNull(),
+    ordering: text("ordering").$type<CatalogOrder>().notNull(),
+    pages: integer("pages").notNull(),
+    exhausted: boolean("exhausted").notNull(),
+    headFetchedAt: timestamp("head_fetched_at", {
+      mode: "date",
+      withTimezone: true,
+    })
+      .notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.topic, table.ordering] })],
+)
 
 export const impressionsTable = pgTable("impressions", {
   id: text("id").primaryKey(),

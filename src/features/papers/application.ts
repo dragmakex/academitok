@@ -1,211 +1,271 @@
 import {
+  type FeedItem,
   type FeedRequest,
   type OnboardProfileInput,
-  type Paper,
   type ReactToPaperInput,
   type SaveProfileInput,
-  type TopicFilter,
   type TrackPaperViewsInput,
 } from "@/api/paper-schema"
 import { curatedPapers } from "@/data/papers"
 import { ReaderStateRepository } from "@/db/reader-state-repository"
+import { feedPageSize, sourceCandidates } from "@/features/papers/catalog"
 import { formatBibtex } from "@/features/papers/citation"
 import {
   buildFeedItems,
   buildFeedPage,
+  decodeFeedCursor,
+  encodeFeedCursor,
+  followedTopics,
+  hiddenPaperIds,
   recentPaperIds,
   savedPaperIds,
+  sequencePaperIds,
+  spreadAcrossTopics,
 } from "@/features/papers/recommendation"
-import { leadWithTrending } from "@/features/papers/trending"
-import { fetchOpenAlexPapers, fetchTrendingPapers } from "@/lib/openalex"
+import { splitTrending } from "@/features/papers/trending"
 import { ReaderId } from "@/lib/reader-id"
 import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
 
-/** Pool coverage needed before a page is served without an upstream request. */
-const poolPageThreshold = 10 * 3
-
 /** Reader activity older than this no longer puts a paper in the trending lead. */
 const trendingHeatWindowMs = 7 * 24 * 60 * 60 * 1_000
 
-/**
- * Resolves live metadata with an offline fallback, preferring the stored pool.
- * @param topic - Requested topic.
- * @param sort - Requested ordering.
- * @returns Catalog papers and the origin they were resolved from.
- */
-function resolveCatalog(
-  topic: TopicFilter,
-  sort: FeedRequest["query"]["sort"],
-) {
-  return Effect
-    .gen(function*() {
-      const repository = yield* ReaderStateRepository
-      const now = yield* Clock.currentTimeMillis
-      const pooled = (yield* repository.recentPapers(new Date(now))).filter(
-        (paper) => topic === "All" || paper.topics.includes(topic),
-      )
-      if (pooled.length >= poolPageThreshold) {
-        return { papers: pooled, origin: "pool" as const }
-      }
-
-      return yield* Effect
-        .tryPromise({
-          try: () => fetchOpenAlexPapers(topic, sort, now),
-          catch: () => new Error("OpenAlex catalog request failed"),
-        })
-        .pipe(
-          Effect.tap((papers) => repository.savePapers(papers)),
-          Effect.map((papers) => ({ papers, origin: "live" as const })),
-          Effect.catch(() =>
-            Effect.succeed({ papers: curatedPapers, origin: "seed" as const })
-          ),
-        )
-    })
-}
+/** Clippings a new reader is shown to choose from. */
+const onboardingPicks = 15
 
 /**
- * Resolves what the trending edition leads with: the most-cited works of the
- * last twelve months and every pooled paper a reader reacted to this week. A
- * fresh fetch is written to the pool so each paper has a permalink and can be
- * saved. With the source down, reader activity alone leads.
+ * Served papers a session remembers. Anything older has either been viewed,
+ * and is then held back by the repeat window, or scrolled out of reach.
  */
-const resolveTrending = Effect.gen(function*() {
-  const repository = yield* ReaderStateRepository
-  const now = yield* Clock.currentTimeMillis
-  const reactions = yield* repository.reactionsSince(
-    new Date(now - trendingHeatWindowMs),
-  )
-  const cited = yield* Effect
-    .tryPromise({
-      try: () => fetchTrendingPapers(now),
-      catch: () => new Error("OpenAlex trending request failed"),
-    })
-    .pipe(
-      Effect.tap(({ fresh, papers }) =>
-        fresh ? repository.savePapers(papers) : Effect.void
+const sessionMemory = 400
+
+/**
+ * Resolves papers by id from the pool, falling back to the seed edition for
+ * the clippings an offline feed served.
+ * @param ids - Paper ids.
+ * @returns The papers that are known, in no particular order.
+ */
+const knownPapers = (ids: ReadonlyArray<string>) =>
+  Effect.gen(function*() {
+    const repository = yield* ReaderStateRepository
+    const pooled = yield* repository.papersByIds(ids)
+    const found = new Set(pooled.map((paper) => paper.id))
+    return [
+      ...pooled,
+      ...curatedPapers.filter((paper) =>
+        ids.includes(paper.id) && !found.has(paper.id)
       ),
-      Effect.map(({ papers }) => papers),
-      Effect.catch(() => Effect.succeed<ReadonlyArray<Paper>>([])),
-    )
-  const known = new Set(cited.map((paper) => paper.id))
-  const reactedTo = yield* repository.papersByIds(
-    [...new Set(reactions.map((reaction) => reaction.paperId))].filter(
-      (id) => !known.has(id),
-    ),
-  )
+    ]
+  })
 
-  return { cited, reactedTo, reactions }
-})
+/**
+ * Attaches what other readers did with the papers on a page.
+ * @param items - The page.
+ * @returns The page, its exploration count, and how many other readers filed
+ * and liked each paper.
+ */
+const withAudience = (items: ReadonlyArray<FeedItem>) =>
+  Effect.gen(function*() {
+    const repository = yield* ReaderStateRepository
+    const readerId = yield* ReaderId
+    const ids = items.map((item) => item.paper.id)
+    return {
+      items,
+      exploration: items.filter((item) => item.exploration).length,
+      alsoKeptBy: yield* repository.filedByOthers(ids, readerId),
+      alsoLikedBy: yield* repository.likedByOthers(ids, readerId),
+    }
+  })
 
+/**
+ * Builds one feed page, in the stages of X's For You pipeline:
+ *
+ * 1. Query hydration: the reader's action sequence and the papers in it.
+ * 2. Candidate sourcing (`catalog.ts`): followed topics deep, the rest wide.
+ * 3. Filtering: nothing dismissed, read in the last fourteen days, already
+ * served this session, or off the chosen topic.
+ * 4. Scoring: predicted engagement, author diversity, out-of-network discount.
+ * 5. Selection: the best ten that keep the page diverse.
+ * 6. Side effects: the session remembers what it served.
+ * @param request - Topic, edition order, cursor and session.
+ * @returns The page and the reader it was built for.
+ */
 export const getPaperFeedSnapshot = (request: FeedRequest) =>
   Effect
     .gen(function*() {
       const repository = yield* ReaderStateRepository
-      const readerId = yield* ReaderId
       const state = yield* repository.load
       const now = yield* Clock.currentTimeMillis
-      const { papers, origin } = yield* resolveCatalog(
-        request.query.topic,
-        request.query.sort,
-      )
-      // The trending edition is the reader's own feed with a trending lead,
-      // so it pages, dedupes and diversifies exactly like the front page.
-      const trending = request.query.sort === "trending"
-        ? yield* resolveTrending
-        : undefined
-      const feed = buildFeedItems(
-        state,
-        trending === undefined ? papers : [
-          ...new Map(
-            [...papers, ...trending.cited, ...trending.reactedTo].map((
-              paper,
-            ) => [paper.id, paper]),
+      const { sort, topic } = request.query
+      const history = yield* knownPapers(sequencePaperIds(state))
+
+      // What every page says about the reader it was built for.
+      const reader = {
+        profile: state.profile,
+        selectedTopic: topic,
+        selectedSort: sort,
+      }
+
+      // A shared edition is served as it was shared: no sourcing, no paging.
+      if (request.edition !== undefined) {
+        const shared = new Map(
+          buildFeedItems(
+            state,
+            yield* knownPapers(request.edition),
+            "All",
+            "recommended",
+            history,
+            now,
           )
-            .values(),
-        ],
-        request.query.topic,
-        request.query.sort,
-      )
-      const ranked = trending === undefined ? feed : leadWithTrending(
-        feed,
-        new Set(trending.cited.map((paper) => paper.id)),
-        trending.reactions,
-        new Date(now).getUTCFullYear(),
-      )
-      const onboarding = state.profile === null
-      const sessionSeen: ReadonlyArray<string> = request.sessionId === undefined
-        ? []
-        : yield* repository.loadFeedSession(request.sessionId)
-      const onboardingSignals = state.reactions.filter((reaction) =>
-        reaction.kind === "onboard-keep"
-        || reaction.kind === "onboard-reject"
-      )
-      const viewCount = state
-        .reactions
-        .filter((reaction) => reaction.kind === "view")
-        .length
-      const skipped = state.profile?.interests.length === 0
-        && onboardingSignals.length === 0
-      const candidates = skipped && viewCount < 20
-        ? ranked.map((item) => ({ ...item, exploration: true }))
-        : ranked
-      const recent = recentPaperIds(state.reactions, now)
-      const fresh = candidates.filter((item) => !recent.has(item.paper.id))
-      const repeats = ranked.filter((item) => recent.has(item.paper.id))
-      const edition = request.edition
-      const pinned = edition === undefined ? undefined : new Map(
-        ranked.map((item) => [item.paper.id, item] as const),
-      )
-      const page = edition === undefined || pinned === undefined
-        ? onboarding
-          ? { items: candidates.slice(0, 15), nextCursor: null }
-          : buildFeedPage(
-            fresh,
-            request.cursor,
-            10,
-            sessionSeen,
-            repeats,
-            request.query.topic === "All" ? undefined : request.query.topic,
-          )
-        : {
-          items: edition.flatMap((id) => {
-            const item = pinned.get(id)
+            .map((item) => [item.paper.id, item] as const),
+        )
+        return {
+          ...reader,
+          ...(yield* withAudience(request.edition.flatMap((id) => {
+            const item = shared.get(id)
             return item === undefined ? [] : [item]
-          }),
+          }))),
+          origin: "pool" as const,
+          pinned: true,
           nextCursor: null,
         }
-      if (
-        edition === undefined && request.sessionId !== undefined && !onboarding
-      ) {
+      }
+
+      const served = new Set([
+        ...(request.sessionId === undefined
+          ? []
+          : yield* repository.loadFeedSession(request.sessionId)),
+        ...decodeFeedCursor(request.cursor),
+      ])
+      const recent = recentPaperIds(state.reactions, now)
+      const excluded = new Set([
+        ...hiddenPaperIds(state),
+        ...recent,
+        ...served,
+      ])
+
+      const sourced = yield* sourceCandidates({
+        topic,
+        sort,
+        followed: followedTopics(state, history, now),
+        excluded: [...excluded],
+        landing: request.cursor === null,
+        now,
+      })
+      // With the source down and nothing pooled, the seed edition still
+      // prints. A reader who has merely read everything gets no such refill.
+      const papers = sourced.held
+        ? sourced.papers
+        : curatedPapers.filter((paper) => !excluded.has(paper.id))
+
+      // The trending edition is the reader's own feed led by what is being
+      // picked up: by the literature (the rising stream) and by readers here.
+      const today = new Date(now).toISOString().slice(0, 10)
+      const heat = sort === "trending"
+        ? yield* repository.reactionsSince(new Date(now - trendingHeatWindowMs))
+        : []
+      const sourcedIds = new Set(papers.map((paper) => paper.id))
+      const heated = (yield* repository.papersByIds(
+        [...new Set(heat.map((reaction) => reaction.paperId))].filter((id) =>
+          !sourcedIds.has(id) && !excluded.has(id)
+        ),
+      ))
+        .filter((paper) =>
+          paper.publishedOn !== undefined && paper.publishedOn <= today
+        )
+
+      const scored = buildFeedItems(
+        state,
+        [...papers, ...heated],
+        topic,
+        sort,
+        history,
+        now,
+      )
+      const onboarding = state.profile === null
+      // A reader who skipped the picks has told the feed nothing yet: until
+      // they have looked at twenty papers, every slot is exploration.
+      const unknownTaste = state.profile?.interests.length === 0
+        && !state.reactions.some((reaction) =>
+          reaction.kind === "onboard-keep"
+          || reaction.kind === "onboard-reject"
+        )
+        && state
+            .reactions
+            .filter((reaction) => reaction.kind === "view")
+            .length < 20
+      const feed = unknownTaste
+        ? scored.map((item) => ({ ...item, exploration: true }))
+        : scored
+      const edition = sort === "trending"
+        ? splitTrending(
+          feed,
+          sourced.rising,
+          heat,
+          new Date(now).getUTCFullYear(),
+        )
+        : { lead: [], rest: feed }
+
+      // Only a reader who has run the pool dry is shown a paper again.
+      const repeats = onboarding || feed.length >= feedPageSize
+        ? []
+        : buildFeedItems(
+          state,
+          yield* knownPapers([...recent].filter((id) => !served.has(id))),
+          topic,
+          sort,
+          history,
+          now,
+        )
+      const pageOptions = {
+        limit: feedPageSize,
+        requestedTopic: topic === "All" ? undefined : topic,
+        ordered: sort === "latest" || sort === "citations",
+      }
+      const items = onboarding
+        ? spreadAcrossTopics(
+          [...edition.lead, ...edition.rest],
+          onboardingPicks,
+        )
+        : buildFeedPage(edition.rest, {
+          ...pageOptions,
+          placed: buildFeedPage(edition.lead, pageOptions),
+          repeats,
+        })
+
+      // A page with papers on it always points on: the next request sources
+      // again and reads the catalog deeper if it has to. Only an empty page,
+      // with nothing left to offer and nothing arriving, ends the feed.
+      //
+      // The client asks for each cursor once, so no two pages may share one.
+      // A session remembers what it served; its cursor only has to name the
+      // page it follows. Without a session the cursor is the memory.
+      const pageIds = items.map((item) => item.paper.id)
+      const nowServed = [...served, ...pageIds]
+      const nextCursor = onboarding || items.length === 0
+        ? null
+        : encodeFeedCursor(
+          request.sessionId === undefined ? nowServed : pageIds,
+        )
+      if (request.sessionId !== undefined && !onboarding) {
         yield* repository.saveFeedSession(
           request.sessionId,
-          [
-            ...new Set([
-              ...sessionSeen,
-              ...page.items.map((item) => item.paper.id),
-            ]),
-          ],
-          page.nextCursor,
+          nowServed.slice(-sessionMemory),
+          nextCursor,
         )
       }
 
-      const pageIds = page.items.map((item) => item.paper.id)
-      const alsoKeptBy = yield* repository.filedByOthers(pageIds, readerId)
-      const alsoLikedBy = yield* repository.likedByOthers(pageIds, readerId)
-
       return {
-        origin,
-        pinned: edition !== undefined,
-        alsoKeptBy,
-        alsoLikedBy,
-        profile: state.profile,
-        selectedTopic: request.query.topic,
-        selectedSort: request.query.sort,
-        items: page.items,
-        nextCursor: page.nextCursor,
-        exploration: page.items.filter((item) => item.exploration).length,
+        ...reader,
+        ...(yield* withAudience(items)),
+        origin: !sourced.held
+          ? "seed" as const
+          : sourced.fetched
+          ? "live" as const
+          : "pool" as const,
+        pinned: false,
+        nextCursor,
       }
     })
     .pipe(Effect.withSpan("feed.next"))
@@ -215,16 +275,8 @@ export const getSavedPapers = Effect
     const repository = yield* ReaderStateRepository
     const state = yield* repository.load
     const savedIds = savedPaperIds(state)
-    if (savedIds.length === 0) {
-      return { items: [], nextCursor: null, exploration: 0 }
-    }
-
-    const { papers: catalog } = yield* resolveCatalog("All", "latest")
-    const pooled = yield* repository.papersByIds(
-      savedIds.filter((id) => !catalog.some((paper) => paper.id === id)),
-    )
     const items = new Map(
-      buildFeedItems(state, [...catalog, ...pooled], "All", "latest").map(
+      buildFeedItems(state, yield* knownPapers(savedIds), "All", "latest").map(
         (item) => [item.paper.id, item] as const,
       ),
     )
@@ -248,17 +300,10 @@ export const getSavedBibtex = Effect
   .pipe(Effect.withSpan("saved.bibtex"))
 
 export const getPaperById = (id: string) =>
-  Effect
-    .gen(function*() {
-      const repository = yield* ReaderStateRepository
-      const [pooled] = yield* repository.papersByIds([id])
-      if (pooled !== undefined) {
-        return pooled
-      }
-
-      return curatedPapers.find((paper) => paper.id === id) ?? null
-    })
-    .pipe(Effect.withSpan("paper.byId"))
+  knownPapers([id]).pipe(
+    Effect.map(([paper]) => paper ?? null),
+    Effect.withSpan("paper.byId"),
+  )
 
 export const getPaperBibtex = (id: string) =>
   Effect

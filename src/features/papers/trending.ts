@@ -42,48 +42,53 @@ function readerHeat(
   return heat
 }
 
+/** The trending edition's two parts. */
+export type TrendingEdition = {
+  /** Papers being picked up, fastest first, scored by how fast. */
+  readonly lead: ReadonlyArray<FeedItem>
+  /** Everything else, in the reader's own order and with their own scores. */
+  readonly rest: ReadonlyArray<FeedItem>
+}
+
 /**
- * Reorders a ranked feed into the trending edition. Papers being picked up
- * lead it, fastest first: citations per year in print plus what readers liked,
+ * Splits a ranked feed into the trending edition. Papers being picked up lead
+ * it, fastest first: citations per year in print plus what readers liked,
  * saved and opened inside the window, both log-damped so one runaway count
- * cannot own the edition. Everything else follows in the feed's own order, so
- * a reader who swipes past the lead simply arrives in their regular feed.
+ * cannot own the edition. Everything else keeps the feed's own order, so a
+ * reader who swipes past the lead simply arrives in their regular feed.
  *
- * The page builder ranks by `score`, so each lead item's score is lifted above
- * the highest score in the rest of the feed.
+ * The two parts are scored on different scales and are never ranked against
+ * each other: a page is filled from the lead first.
  * @param items - The reader's ranked feed.
- * @param cited - Ids of the most-cited recent works, which always lead.
+ * @param rising - Ids of the most-cited recent works, which always lead.
  * @param reactions - Every reader's recent reactions, newest first.
  * @param currentYear - Year the edition is printed in.
- * @returns The same items, trending lead first.
+ * @returns The lead and the rest.
  */
-export function leadWithTrending(
+export function splitTrending(
   items: ReadonlyArray<FeedItem>,
-  cited: ReadonlySet<string>,
+  rising: ReadonlySet<string>,
   reactions: ReadonlyArray<ReaderReaction>,
   currentYear: number,
-): ReadonlyArray<FeedItem> {
+): TrendingEdition {
   const heat = readerHeat(reactions)
   const lead: Array<FeedItem> = []
   const rest: Array<FeedItem> = []
   for (const item of items) {
-    const trending = cited.has(item.paper.id) || heat.has(item.paper.id)
-    ;(trending ? lead : rest).push(item)
-  }
-
-  const ceiling = rest.reduce((top, item) => Math.max(top, item.score), 0) + 1
-  const ranked = lead.map((item) => {
-    const yearsInPrint = Math.max(1, currentYear - item.paper.year + 1)
-    return {
-      ...item,
-      score: ceiling
-        + Math.log10(1 + item.paper.citations / yearsInPrint)
-        + Math.log10(1 + (heat.get(item.paper.id) ?? 0)),
+    if (!rising.has(item.paper.id) && !heat.has(item.paper.id)) {
+      rest.push(item)
+      continue
     }
-  })
-  ranked.sort((left, right) =>
+    const yearsInPrint = Math.max(1, currentYear - item.paper.year + 1)
+    lead.push({
+      ...item,
+      score: Math.log10(1 + item.paper.citations / yearsInPrint)
+        + Math.log10(1 + (heat.get(item.paper.id) ?? 0)),
+    })
+  }
+  lead.sort((left, right) =>
     right.score - left.score || (left.paper.id < right.paper.id ? -1 : 1)
   )
 
-  return [...ranked, ...rest]
+  return { lead, rest }
 }
