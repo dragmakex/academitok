@@ -9,16 +9,63 @@
 import { ReaderStateRepository } from "@/db/reader-state-repository"
 import { canonicalReaderId } from "@/features/auth/application"
 import {
+  claimReader,
   defaultReaderId,
   newReaderId,
   ReaderId,
+  readerIdCookieName,
   readerIdFromCookieHeader,
+  sessionReaderCookie,
 } from "@/lib/reader-id"
 import * as Effect from "effect/Effect"
 import { Headers } from "effect/http"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import { RpcMiddleware } from "effect/rpc"
+
+/**
+ * Gives a browser that reaches the RPC endpoint without a reader cookie one
+ * before its request is handled, and sends it back with the response.
+ *
+ * Pages mint the cookie when they render, but a reader can get here without
+ * one: by clearing their cookies in an open tab, or from a page that had no
+ * reason to know them. Without this their every call would act as a new
+ * stranger: nothing they did would reach the ranker, and no page they were
+ * served would be remembered. With it the feed is theirs again from the next
+ * call, under an id with no past.
+ * @param handler - The RPC web handler.
+ * @returns The handler, minting a reader cookie for requests that lack one.
+ */
+export const withReaderCookie = (
+  handler: (request: Request) => Promise<Response>,
+) =>
+async (request: Request): Promise<Response> => {
+  const carried = request.headers.get("cookie") ?? undefined
+  const { minted, readerId } = claimReader(carried)
+  if (!minted) {
+    return handler(request)
+  }
+
+  const headers = new globalThis.Headers(request.headers)
+  headers.set(
+    "cookie",
+    [
+      // A malformed reader cookie is dropped, not merely outvoted.
+      ...(carried ?? "")
+        .split(";")
+        .map((part) => part.trim())
+        .filter((part) =>
+          part !== "" && !part.startsWith(`${readerIdCookieName}=`)
+        ),
+      `${readerIdCookieName}=${readerId}`,
+    ]
+      .join("; "),
+  )
+  const response = await handler(new Request(request, { headers }))
+  const answered = new Response(response.body, response)
+  answered.headers.append("set-cookie", sessionReaderCookie(readerId))
+  return answered
+}
 
 type RpcMiddlewareOptions = Parameters<RpcMiddleware.Any>[1]
 
