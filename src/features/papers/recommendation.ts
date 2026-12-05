@@ -1,3 +1,19 @@
+/**
+ * The ranker. It follows the stages of X's For You pipeline
+ * (xai-org/x-algorithm): the reader's action sequence is hydrated, candidates
+ * are scored by the engagement the reader is predicted to give them, the
+ * scores are adjusted for author diversity and for papers outside the topics
+ * the reader follows, and a page is selected. Sourcing and filtering live in
+ * `application.ts`; everything here is pure.
+ *
+ * X predicts a probability per action with a transformer and sums them with
+ * fixed weights. There is no trained model here, so the prediction is a
+ * similarity-weighted average of what this reader actually did with similar
+ * papers, shrunk toward a prior set by the paper's standing. As in X, the
+ * weights price a predicted propensity, never a raw count: a topic shown fifty
+ * times and liked twice predicts less than one shown twice and liked twice.
+ */
+
 import type {
   FeedCursor,
   FeedItem,
@@ -8,28 +24,60 @@ import type {
   Topic,
   TopicFilter,
 } from "@/api/paper-schema"
-import {
-  dwellSignal,
-  engagementWeights,
-  reactionSignal,
-} from "@/features/papers/engagement"
+import { dwellSignal, engagementWeights } from "@/features/papers/engagement"
 
-/** Papers viewed inside this window are repeats (SPEC §8.1 step 5). */
+/** Papers viewed inside this window are repeats (SPEC §8.1). */
 const repeatWindowMs = 14 * 86_400_000
 
-/** Share of the ranked list eligible to refill an exhausted page. */
+/** Share of the ranked repeats eligible to refill an exhausted page. */
 const repeatShare = 0.03
 
 /**
- * Identifies toggle reactions.
- * @param kind - Reaction kind.
- * @returns Whether the reaction toggles.
+ * Papers of the reader's history the value model reads, newest first: X's
+ * `recent_views_sequence_length`.
  */
-function isToggleReactionKind(
-  kind: ReaderState["reactions"][number]["kind"],
-): kind is "like" | "bookmark" | "hide" {
-  return kind === "like" || kind === "bookmark" || kind === "hide"
-}
+const sequenceLength = 256
+
+/** What the prior is worth, counted in fully similar past impressions. */
+const priorStrength = 2
+
+/** Engagement value expected of a paper of average standing. */
+const priorValue = 1
+
+/**
+ * How two papers are judged alike. The shares are those the topic, content
+ * and author terms carried in the ranker this model replaced.
+ */
+const kernelShares = { topics: 0.4, content: 0.4, byline: 0.2 } as const
+
+/** Terms kept per abstract vector; the rest carry little of the cosine. */
+const vectorTerms = 24
+
+/**
+ * Papers outside the topics a reader chose keep this share of their score, as
+ * X discounts posts from accounts the viewer does not follow.
+ */
+const outOfNetworkFactor = 0.75
+
+/**
+ * X's author-diversity scorer: the k-th paper by an author already ranked
+ * above keeps `(1 - floor) * decay^k + floor` of its score. X ships the
+ * parameters in configuration it has not published; these are the values its
+ * own tests use.
+ */
+const authorDiversity = { decay: 0.5, floor: 0.25 } as const
+
+/** Predictions below zero are squeezed under this, as X's score offset does. */
+const negativeScoreCeiling = 0.001
+
+/** An impression worth at least this means the reader engaged with the paper. */
+const engagedValue = engagementWeights.openSite
+
+/** Topics a reader is treated as following when the feed sources candidates. */
+const followedTopicCount = 3
+
+/** Paper ids a cursor carries when no session holds them. */
+const cursorIdLimit = 100
 
 /**
  * Scores publication recency.
@@ -50,26 +98,59 @@ function citationBoost(citations: number): number {
 }
 
 /**
- * Resolves source entitlement.
- * @param institution - Reader institution.
+ * Rates a paper's standing before anything is known about the reader:
+ * recency, citations and whether the reader can open it. It scales the prior,
+ * so standing orders a cold feed and yields to the reader's record.
  * @param paper - Candidate paper.
- * @returns Whether access is available.
+ * @param accessible - Whether the reader can open the source.
+ * @returns Multiplier on the prior value, about 1 for an average paper.
  */
-function institutionCanAccess(
-  institution: Institution,
-  paper: Paper,
-): boolean {
-  return paper.access === "open"
-    || paper.allowedInstitutions?.includes(institution) === true
+function standing(paper: Paper, accessible: boolean): number {
+  const access = paper.access === "open" ? 0.8 : accessible ? 0.3 : -0.6
+  return Math.max(
+    0.2,
+    0.4
+      + (recencyBoost(paper.year) + citationBoost(paper.citations) + access)
+        / 8,
+  )
 }
 
 /**
- * Tokenizes an abstract into normalized terms.
- * @param abstract - Paper abstract.
+ * Tokenizes text into normalized terms.
+ * @param text - An abstract or a title.
  * @returns Lowercase word tokens.
  */
-function abstractTerms(abstract: string): ReadonlyArray<string> {
-  return abstract.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []
+function terms(text: string): ReadonlyArray<string> {
+  return text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []
+}
+
+/** An abstract's words and how often each occurs. */
+type TermCounts = {
+  readonly counts: ReadonlyMap<string, number>
+  readonly total: number
+}
+
+// An abstract is tokenized once per paper, however many rankings read it.
+const termCountsByPaper = new WeakMap<Paper, TermCounts>()
+
+/**
+ * Counts the words of a paper's abstract.
+ * @param paper - Paper metadata.
+ * @returns Occurrences by word, and the abstract's length in words.
+ */
+function termCounts(paper: Paper): TermCounts {
+  const known = termCountsByPaper.get(paper)
+  if (known !== undefined) {
+    return known
+  }
+  const words = terms(paper.abstract)
+  const counts = new Map<string, number>()
+  for (const word of words) {
+    counts.set(word, (counts.get(word) ?? 0) + 1)
+  }
+  const counted = { counts, total: words.length }
+  termCountsByPaper.set(paper, counted)
+  return counted
 }
 
 /**
@@ -82,7 +163,7 @@ function inverseDocumentFrequencies(
 ): ReadonlyMap<string, number> {
   const documentFrequency = new Map<string, number>()
   for (const paper of papers) {
-    for (const term of new Set(abstractTerms(paper.abstract))) {
+    for (const term of termCounts(paper).counts.keys()) {
       documentFrequency.set(term, (documentFrequency.get(term) ?? 0) + 1)
     }
   }
@@ -96,75 +177,37 @@ function inverseDocumentFrequencies(
 }
 
 /**
- * Builds a unit-length TF-IDF vector.
- * @param abstract - Paper abstract.
+ * Builds a unit-length TF-IDF vector from an abstract's heaviest terms.
+ * @param paper - Paper metadata.
  * @param idf - Corpus inverse document frequencies.
  * @returns Sparse normalized vector.
  */
 function abstractVector(
-  abstract: string,
+  paper: Paper,
   idf: ReadonlyMap<string, number>,
 ): ReadonlyMap<string, number> {
-  const terms = abstractTerms(abstract)
-  const counts = new Map<string, number>()
-  for (const term of terms) {
-    counts.set(term, (counts.get(term) ?? 0) + 1)
-  }
-  const weighted = new Map(
-    [...counts].map(([term, count]) => [
-      term,
-      count / Math.max(1, terms.length) * (idf.get(term) ?? 0),
-    ]),
-  )
-  const magnitude = vectorMagnitude(weighted)
-  return magnitude === 0
-    ? weighted
-    : new Map([...weighted].map(([term, weight]) => [term, weight / magnitude]))
-}
+  const { counts, total } = termCounts(paper)
+  const heaviest = [...counts]
+    .map(([word, count]) =>
+      [word, count / total * (idf.get(word) ?? 0)] as const
+    )
+    .sort((left, right) => right[1] - left[1] || (left[0] < right[0] ? -1 : 1))
+    .slice(0, vectorTerms)
 
-/**
- * Computes a sparse vector's magnitude without an argument-size limit.
- * @param vector - Sparse vector.
- * @returns Euclidean magnitude.
- */
-function vectorMagnitude(vector: ReadonlyMap<string, number>): number {
   let squaredSum = 0
-  for (const weight of vector.values()) {
+  for (const [, weight] of heaviest) {
     squaredSum += weight * weight
   }
-  return Math.sqrt(squaredSum)
+  const magnitude = Math.sqrt(squaredSum)
+  return new Map(
+    magnitude === 0
+      ? heaviest
+      : heaviest.map(([word, weight]) => [word, weight / magnitude]),
+  )
 }
 
 /**
- * Builds the average TF-IDF vector of liked and saved papers.
- * @param papers - Corpus papers.
- * @param paperIds - Active liked and saved paper IDs.
- * @returns Sparse content centroid.
- */
-export function buildContentCentroid(
-  papers: ReadonlyArray<Paper>,
-  paperIds: ReadonlySet<string>,
-): ReadonlyMap<string, number> {
-  const sourcePapers = papers.filter((paper) => paperIds.has(paper.id))
-  if (sourcePapers.length === 0) {
-    return new Map()
-  }
-
-  const idf = inverseDocumentFrequencies(papers)
-  const centroid = new Map<string, number>()
-  for (const paper of sourcePapers) {
-    for (const [term, weight] of abstractVector(paper.abstract, idf)) {
-      centroid.set(
-        term,
-        (centroid.get(term) ?? 0) + weight / sourcePapers.length,
-      )
-    }
-  }
-  return centroid
-}
-
-/**
- * Computes cosine similarity between sparse vectors.
+ * Computes cosine similarity between unit-length sparse vectors.
  * @param left - First vector.
  * @param right - Second vector.
  * @returns Similarity from zero to one.
@@ -177,11 +220,26 @@ function cosineSimilarity(
   for (const [term, weight] of left) {
     dotProduct += weight * (right.get(term) ?? 0)
   }
-  const leftMagnitude = vectorMagnitude(left)
-  const rightMagnitude = vectorMagnitude(right)
-  return leftMagnitude === 0 || rightMagnitude === 0
-    ? 0
-    : dotProduct / (leftMagnitude * rightMagnitude)
+  return Math.min(1, dotProduct)
+}
+
+/**
+ * Computes Jaccard similarity between two sets.
+ * @param left - First set.
+ * @param right - Second set.
+ * @returns Similarity from zero to one; two empty sets are identical.
+ */
+function jaccard<A>(left: ReadonlySet<A>, right: ReadonlySet<A>): number {
+  if (left.size === 0 && right.size === 0) {
+    return 1
+  }
+  let shared = 0
+  for (const member of left) {
+    if (right.has(member)) {
+      shared++
+    }
+  }
+  return shared / (left.size + right.size - shared)
 }
 
 /**
@@ -220,6 +278,15 @@ function activeState(state: ReaderState) {
 }
 
 /**
+ * Lists the papers a reader has dismissed.
+ * @param state - Reader state.
+ * @returns Paper IDs with an active hide or an onboarding rejection.
+ */
+export function hiddenPaperIds(state: ReaderState): ReadonlySet<string> {
+  return activeState(state).hidden
+}
+
+/**
  * Lists saved papers, most recently saved first.
  * @param state - Reader state.
  * @returns Paper IDs with an active bookmark reaction.
@@ -244,315 +311,429 @@ export function savedPaperIds(state: ReaderState): ReadonlyArray<string> {
 }
 
 /**
- * Counts engagement signals, summing dwell strength rather than its count.
- * @param state - Reader state.
- * @returns Signal totals by paper.
+ * Lists the papers of the reader's action sequence, newest first: the ones
+ * whose metadata the ranker needs to learn from what the reader did.
+ * @param state - Reader state, events newest first.
+ * @returns At most `sequenceLength` distinct paper ids.
  */
-function paperSignals(state: ReaderState) {
-  const views = new Map<string, number>()
-  const dwells = new Map<string, number>()
-  const opens = new Map<string, number>()
+export function sequencePaperIds(state: ReaderState): ReadonlyArray<string> {
+  const ids = new Set<string>()
+  for (const reaction of state.reactions) {
+    ids.add(reaction.paperId)
+    if (ids.size === sequenceLength) {
+      break
+    }
+  }
+  return [...ids]
+}
+
+/** One paper the reader was shown, and what they did with it. */
+type Impression = {
+  readonly paper: Paper
+  /** Realized engagement, priced on the engagement ladder. */
+  readonly value: number
+  /** How much the impression still counts: recent ones count in full. */
+  readonly weight: number
+}
+
+/**
+ * Folds the reader's events into one impression per paper. A like, a save, an
+ * opened source and time spent each add their ladder price; a dismissal
+ * replaces them all with its own.
+ * @param state - Reader state, events newest first.
+ * @param history - Metadata of the papers the reader acted on.
+ * @param now - Current time.
+ * @returns Impressions, newest first.
+ */
+function actionSequence(
+  state: ReaderState,
+  history: ReadonlyArray<Paper>,
+  now: number,
+): ReadonlyArray<Impression> {
+  const papers = new Map(history.map((paper) => [paper.id, paper] as const))
+  const active = activeState(state)
+  const latest = new Map<string, number>()
+  const dwell = new Map<string, number>()
+  const opened = new Set<string>()
 
   for (const reaction of state.reactions) {
-    if (!reaction.active) {
-      continue
+    if (!latest.has(reaction.paperId)) {
+      if (latest.size === sequenceLength) {
+        continue
+      }
+      latest.set(reaction.paperId, reaction.timestamp)
     }
-
     if (reaction.kind === "dwell") {
-      dwells.set(
+      dwell.set(
         reaction.paperId,
-        (dwells.get(reaction.paperId) ?? 0)
-          + dwellSignal(reaction.dwellMs ?? 0),
+        (dwell.get(reaction.paperId) ?? 0) + dwellSignal(reaction.dwellMs ?? 0),
       )
-      continue
     }
-
-    const target = reaction.kind === "view"
-      ? views
-      : reaction.kind === "open-site"
-      ? opens
-      : undefined
-
-    if (target !== undefined) {
-      target.set(reaction.paperId, (target.get(reaction.paperId) ?? 0) + 1)
+    if (reaction.kind === "open-site") {
+      opened.add(reaction.paperId)
     }
   }
 
-  return { dwells, opens, views }
-}
-
-/**
- * Computes time-decayed topic affinity.
- * @param state - Reader state.
- * @param papers - Candidate papers.
- * @returns Topic weights.
- */
-function topicWeights(
-  state: ReaderState,
-  papers: ReadonlyArray<Paper>,
-): Map<Topic, number> {
-  const weights = new Map<Topic, number>()
-  const byId = new Map(papers.map((paper) => [paper.id, paper] as const))
-  const resolvedToggles = new Set<string>()
-  const now = Date.now()
-
-  for (const reaction of state.reactions) {
-    // A dislike is a verdict on one paper, not on its topic: hide and reject
-    // scores are large by design, so letting them into a topic bucket would
-    // bury an entire field after one skip.
-    if (reaction.kind === "hide" || reaction.kind === "onboard-reject") {
-      continue
-    }
-    if (isToggleReactionKind(reaction.kind)) {
-      const key = `${reaction.kind}:${reaction.paperId}`
-      if (resolvedToggles.has(key)) {
-        continue
-      }
-      resolvedToggles.add(key)
-      if (!reaction.active) {
-        continue
-      }
-    }
-
-    const paper = byId.get(reaction.paperId)
+  return [...latest].flatMap(([paperId, timestamp]) => {
+    const paper = papers.get(paperId)
     if (paper === undefined) {
-      continue
+      return []
     }
+    const value = active.hidden.has(paperId)
+      ? engagementWeights.hide
+      : engagementWeights.view
+        + (active.liked.has(paperId) ? engagementWeights.like : 0)
+        + (active.bookmarked.has(paperId) ? engagementWeights.bookmark : 0)
+        + (active.onboardingKept.has(paperId)
+          ? engagementWeights.onboardKeep
+          : 0)
+        + (opened.has(paperId) ? engagementWeights.openSite : 0)
+        + Math.min(dwell.get(paperId) ?? 0, engagementWeights.readThrough * 2)
+    const ageDays = Math.max(1, (now - timestamp) / 86_400_000)
 
-    const ageDays = Math.max(1, (now - reaction.timestamp) / 86_400_000)
-    const decay = 1 / Math.min(12, ageDays)
-    const signalWeight = reaction.kind === "dwell"
-      ? dwellSignal(reaction.dwellMs ?? 0)
-      : reactionSignal(reaction.kind)
-    const weight = signalWeight * decay / Math.max(1, paper.topics.length)
-
-    for (const topic of paper.topics) {
-      weights.set(topic, (weights.get(topic) ?? 0) + weight)
-    }
-  }
-
-  return weights
+    return [{
+      paper,
+      value: Math.max(engagementWeights.hide, value),
+      weight: 1 / Math.min(12, ageDays),
+    }]
+  })
 }
 
 /**
- * Computes time-decayed author and venue affinity from active likes and saves.
- * @param state - Reader state.
- * @param papers - Candidate papers.
- * @returns Author and venue weights.
+ * A reader's history folded through the similarity kernel, so that scoring a
+ * candidate costs the same however long the history is.
+ *
+ * The kernel judges two papers alike by the topics they share (Jaccard), by
+ * the wording of their abstracts (cosine), and by their byline: a shared
+ * author, or failing that the same venue, at half. Each part is a sum over
+ * impressions, so the sums are taken once, here, and not once per candidate.
  */
-function authorVenueWeights(
-  state: ReaderState,
-  papers: ReadonlyArray<Paper>,
-) {
-  const authors = new Map<string, number>()
-  const venues = new Map<string, number>()
-  const byId = new Map(papers.map((paper) => [paper.id, paper] as const))
-  const resolved = new Set<string>()
-  const now = Date.now()
-
-  for (const reaction of state.reactions) {
-    if (reaction.kind !== "like" && reaction.kind !== "bookmark") {
-      continue
-    }
-    const key = `${reaction.kind}:${reaction.paperId}`
-    if (resolved.has(key)) {
-      continue
-    }
-    resolved.add(key)
-    if (!reaction.active) {
-      continue
-    }
-
-    const paper = byId.get(reaction.paperId)
-    if (paper === undefined) {
-      continue
-    }
-    const ageDays = Math.max(1, (now - reaction.timestamp) / 86_400_000)
-    const weight = reactionSignal(reaction.kind)
-      / Math.min(12, ageDays)
-    for (const author of paper.authors) {
-      authors.set(author, (authors.get(author) ?? 0) + weight)
-    }
-    venues.set(paper.venue, (venues.get(paper.venue) ?? 0) + weight)
-  }
-
-  return { authors, venues }
+type FoldedHistory = {
+  /** Impressions grouped by topic set, with their summed weight and value. */
+  readonly topicGroups: ReadonlyArray<{
+    readonly topics: ReadonlySet<Topic>
+    mass: number
+    value: number
+  }>
+  /** Sum of every impression's abstract vector, by weight. */
+  readonly massVector: ReadonlyMap<string, number>
+  /** The same sum, by weight times value. */
+  readonly valueVector: ReadonlyMap<string, number>
+  readonly byAuthor: ReadonlyMap<string, ReadonlyArray<Impression>>
+  readonly byVenue: ReadonlyMap<string, ReadonlyArray<Impression>>
 }
 
 /**
- * Scores the candidate pool.
- * @param state - Reader state.
+ * Folds a reader's impressions through the similarity kernel.
+ * @param sequence - The reader's impressions.
+ * @param idf - Inverse document frequencies of the corpus being ranked.
+ * @returns The sums a candidate is scored against.
+ */
+function foldHistory(
+  sequence: ReadonlyArray<Impression>,
+  idf: ReadonlyMap<string, number>,
+): FoldedHistory {
+  const topicGroups = new Map<
+    string,
+    FoldedHistory["topicGroups"][number]
+  >()
+  const massVector = new Map<string, number>()
+  const valueVector = new Map<string, number>()
+  const byAuthor = new Map<string, Array<Impression>>()
+  const byVenue = new Map<string, Array<Impression>>()
+
+  for (const impression of sequence) {
+    const { paper, value, weight } = impression
+    const signature = [...paper.topics].sort().join("\n")
+    const group = topicGroups.get(signature)
+    if (group === undefined) {
+      topicGroups.set(signature, {
+        topics: new Set(paper.topics),
+        mass: weight,
+        value: weight * value,
+      })
+    } else {
+      group.mass += weight
+      group.value += weight * value
+    }
+    for (const [term, share] of abstractVector(paper, idf)) {
+      massVector.set(term, (massVector.get(term) ?? 0) + weight * share)
+      valueVector.set(
+        term,
+        (valueVector.get(term) ?? 0) + weight * value * share,
+      )
+    }
+    for (const author of new Set(paper.authors)) {
+      byAuthor.set(author, [...(byAuthor.get(author) ?? []), impression])
+    }
+    byVenue.set(paper.venue, [...(byVenue.get(paper.venue) ?? []), impression])
+  }
+
+  return {
+    topicGroups: [...topicGroups.values()],
+    massVector,
+    valueVector,
+    byAuthor,
+    byVenue,
+  }
+}
+
+/**
+ * Sums what a reader's history says about one candidate.
+ * @param paper - Candidate paper.
+ * @param vector - The candidate's abstract vector.
+ * @param history - The reader's folded history.
+ * @returns `mass`, how much of the history resembles the candidate, and
+ * `evidence`, the same sum with each impression counted at its value.
+ */
+function evidenceFor(
+  paper: Paper,
+  vector: ReadonlyMap<string, number>,
+  history: FoldedHistory,
+): { readonly mass: number; readonly evidence: number } {
+  let mass = 0
+  let evidence = 0
+
+  const topics = new Set(paper.topics)
+  for (const group of history.topicGroups) {
+    const alike = kernelShares.topics * jaccard(topics, group.topics)
+    mass += alike * group.mass
+    evidence += alike * group.value
+  }
+
+  for (const [term, share] of vector) {
+    const alike = kernelShares.content * share
+    mass += alike * (history.massVector.get(term) ?? 0)
+    evidence += alike * (history.valueVector.get(term) ?? 0)
+  }
+
+  const sameAuthor = new Set<Impression>()
+  for (const author of paper.authors) {
+    for (const impression of history.byAuthor.get(author) ?? []) {
+      sameAuthor.add(impression)
+    }
+  }
+  for (const impression of sameAuthor) {
+    mass += kernelShares.byline * impression.weight
+    evidence += kernelShares.byline * impression.weight * impression.value
+  }
+  for (const impression of history.byVenue.get(paper.venue) ?? []) {
+    if (!sameAuthor.has(impression)) {
+      const alike = kernelShares.byline / 2 * impression.weight
+      mass += alike
+      evidence += alike * impression.value
+    }
+  }
+
+  return { mass, evidence }
+}
+
+/**
+ * Names the topics a reader follows: the ones they chose, then the ones their
+ * engagement points to. The feed sources extra candidates from these, as X
+ * sources in-network posts from the accounts a viewer follows.
+ * @param state - Reader state, events newest first.
+ * @param history - Metadata of the papers the reader acted on.
+ * @param now - Current time.
+ * @returns At most three topics, strongest first.
+ */
+export function followedTopics(
+  state: ReaderState,
+  history: ReadonlyArray<Paper>,
+  now: number,
+): ReadonlyArray<Topic> {
+  const strength = new Map<Topic, number>()
+  for (const impression of actionSequence(state, history, now)) {
+    const [topic] = impression.paper.topics
+    if (impression.value >= engagedValue && topic !== undefined) {
+      strength.set(
+        topic,
+        (strength.get(topic) ?? 0) + impression.weight * impression.value,
+      )
+    }
+  }
+  const learned = [...strength]
+    .sort((left, right) => right[1] - left[1] || (left[0] < right[0] ? -1 : 1))
+    .map(([topic]) => topic)
+
+  return [...new Set([...(state.profile?.interests ?? []), ...learned])]
+    .slice(0, followedTopicCount)
+}
+
+/**
+ * Orders items by score, breaking ties by paper id so equal scores rank
+ * identically on every request instead of falling back to scan order.
+ * @param left - First item.
+ * @param right - Second item.
+ * @returns Comparator result.
+ */
+function byScore(left: FeedItem, right: FeedItem): number {
+  return right.score - left.score
+    || (left.paper.id === right.paper.id
+      ? 0
+      : left.paper.id < right.paper.id
+      ? -1
+      : 1)
+}
+
+/**
+ * Attenuates repeated authors down a ranking, as X's author-diversity scorer
+ * does, so one prolific group cannot hold the top of the feed.
+ * @param ranked - Items, best first.
+ * @returns The items re-ranked after attenuation.
+ */
+function diversifyAuthors(
+  ranked: ReadonlyArray<FeedItem>,
+): Array<FeedItem> {
+  const appearances = new Map<string, number>()
+  return ranked
+    .map((item) => {
+      let earlier = 0
+      for (const author of item.paper.authors) {
+        earlier = Math.max(earlier, appearances.get(author) ?? 0)
+        appearances.set(author, (appearances.get(author) ?? 0) + 1)
+      }
+      return earlier === 0 ? item : {
+        ...item,
+        score: item.score
+          * ((1 - authorDiversity.floor) * authorDiversity.decay ** earlier
+            + authorDiversity.floor),
+      }
+    })
+    .sort(byScore)
+}
+
+/**
+ * Scores candidates for one reader.
+ *
+ * Each score is the engagement the reader is predicted to give the paper: the
+ * average of what they did with the papers of their history, weighted by how
+ * alike each one is to the candidate and how recent it was, and shrunk toward
+ * a prior set by the candidate's standing. With no history every paper scores
+ * its standing. A prediction below zero is squeezed into
+ * `(0, negativeScoreCeiling)` in order, so every score is positive and a
+ * multiplier can only lower it (X's `offset_score`). Papers outside the topics
+ * the reader chose are then discounted, and repeated authors attenuated.
+ * @param state - Reader state, events newest first.
  * @param papers - Candidate papers.
- * @param selectedTopic - Requested topic.
+ * @param selectedTopic - Requested topic; only papers filed under it first.
  * @param sort - Requested ordering.
- * @returns Ranked items.
+ * @param history - Metadata of the papers the reader acted on. Defaults to the
+ * candidates, for callers that rank a list holding its own history.
+ * @param now - Current time.
+ * @returns Items in the requested order, without dismissed papers.
  */
 export function buildFeedItems(
   state: ReaderState,
   papers: ReadonlyArray<Paper>,
   selectedTopic: TopicFilter,
   sort: FeedSort,
+  history: ReadonlyArray<Paper> = papers,
+  now: number = Date.now(),
 ): ReadonlyArray<FeedItem> {
-  const profile = state.profile
-  const institution = profile?.institution ?? "Guest"
-  const interests = new Set(profile?.interests ?? [])
-  const weights = topicWeights(state, papers)
-  const authorVenue = authorVenueWeights(state, papers)
+  const institution: Institution = state.profile?.institution ?? "Guest"
+  const chosen = new Set(state.profile?.interests ?? [])
   const active = activeState(state)
-  const signals = paperSignals(state)
-  const idf = inverseDocumentFrequencies(papers)
-  const contentCentroid = buildContentCentroid(
-    papers,
-    new Set([
-      ...active.liked,
-      ...active.bookmarked,
-      ...active.onboardingKept,
-    ]),
-  )
+  const sequence = actionSequence(state, history, now)
+  const idf = inverseDocumentFrequencies([
+    ...papers,
+    ...sequence.map((impression) => impression.paper),
+  ])
+  const folded = foldHistory(sequence, idf)
 
   const items = papers
     .filter((paper) =>
-      selectedTopic === "All" || paper.topics.includes(selectedTopic)
+      !active.hidden.has(paper.id)
+      && (selectedTopic === "All" || paper.topics[0] === selectedTopic)
     )
     .map((paper) => {
-      const accessible = institutionCanAccess(institution, paper)
-      const matchedTopics = paper.topics.filter((topic) => interests.has(topic))
-      const viewCount = signals.views.get(paper.id) ?? 0
-      const dwellTotal = signals.dwells.get(paper.id) ?? 0
-      const openCount = signals.opens.get(paper.id) ?? 0
-      const learnedBoost = paper.topics.reduce(
-        (sum, topic) => sum + (weights.get(topic) ?? 0),
-        0,
+      const accessible = paper.access === "open"
+        || paper.allowedInstitutions?.includes(institution) === true
+      const { evidence, mass } = evidenceFor(
+        paper,
+        abstractVector(paper, idf),
+        folded,
       )
-      const contentAffinity = cosineSimilarity(
-        contentCentroid,
-        abstractVector(paper.abstract, idf),
-      )
-      const authorAffinity = paper.authors.reduce(
-        (sum, author) => sum + (authorVenue.authors.get(author) ?? 0),
-        0,
-      ) / Math.max(1, paper.authors.length)
-      const authorVenueAffinity = (
-        authorAffinity + (authorVenue.venues.get(paper.venue) ?? 0)
-      ) / 2
-      const topicAffinity = matchedTopics.length * 2.6 + learnedBoost
-      const score = topicAffinity
-        + 0.9 * contentAffinity
-        + 0.5 * authorVenueAffinity
-        + (paper.access === "open" ? 0.8 : accessible ? 0.3 : -0.6)
-        + (active.liked.has(paper.id) ? engagementWeights.like : 0)
-        + (active.bookmarked.has(paper.id) ? engagementWeights.bookmark : 0)
-        + Math.min(viewCount, 3) * engagementWeights.view
-        + Math.min(dwellTotal, engagementWeights.readThrough * 2)
-        + Math.min(openCount, 2) * engagementWeights.openSite
-        + recencyBoost(paper.year)
-        + citationBoost(paper.citations)
+      const predicted = (
+        priorStrength * priorValue * standing(paper, accessible) + evidence
+      ) / (priorStrength + mass)
+      const offset = predicted < 0
+        ? (predicted - engagementWeights.hide)
+          / -engagementWeights.hide
+          * negativeScoreCeiling
+        : predicted + negativeScoreCeiling
+      const inNetwork = chosen.size === 0
+        || paper.topics.some((topic) => chosen.has(topic))
 
       return {
         paper,
-        score,
+        score: offset * (inNetwork ? 1 : outOfNetworkFactor),
         accessible,
         liked: active.liked.has(paper.id),
         bookmarked: active.bookmarked.has(paper.id),
-        hidden: active.hidden.has(paper.id),
+        hidden: false,
         exploration: false,
         again: false,
       } satisfies FeedItem
     })
-    .filter((item) => !item.hidden)
 
   if (sort === "latest") {
-    return [...items].sort(
+    // A paper the source did not date sorts as the first day of its year.
+    return items.sort(
       (left, right) =>
-        right.paper.year - left.paper.year
+        (right.paper.publishedOn ?? String(right.paper.year)).localeCompare(
+          left.paper.publishedOn ?? String(left.paper.year),
+        )
         || right.paper.citations - left.paper.citations
-        || byId(left, right),
+        || byScore(left, right),
     )
   }
 
   if (sort === "citations") {
-    return [...items].sort(
+    return items.sort(
       (left, right) =>
         right.paper.citations - left.paper.citations
         || right.paper.year - left.paper.year
-        || byId(left, right),
+        || byScore(left, right),
     )
   }
 
-  return [...items].sort((left, right) =>
-    right.score - left.score || byId(left, right)
-  )
+  return diversifyAuthors(items.sort(byScore))
 }
 
 /**
- * Breaks score ties by paper id so equal-score pools rank identically on every
- * request instead of falling back to database scan order.
- * @param left - First item.
- * @param right - Second item.
- * @returns Comparator result.
+ * Deals ranked items out one topic at a time, best of each first, so a short
+ * list shows the breadth of the pool rather than its most cited field.
+ * @param items - Ranked items.
+ * @param limit - Items wanted.
+ * @returns At most `limit` items, alternating primary topics.
  */
-function byId(left: FeedItem, right: FeedItem): number {
-  return left.paper.id === right.paper.id
-    ? 0
-    : left.paper.id < right.paper.id
-    ? -1
-    : 1
-}
-
-/**
- * Normalizes title tokens.
- * @param title - Paper title.
- * @returns Unique normalized words.
- */
-function titleWords(title: string): ReadonlySet<string> {
-  return new Set(title.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [])
-}
-
-/**
- * Computes title Jaccard similarity.
- * @param left - First title.
- * @param right - Second title.
- * @returns Similarity from zero to one.
- */
-function titleSimilarity(left: string, right: string): number {
-  const leftWords = titleWords(left)
-  const rightWords = titleWords(right)
-  const union = new Set([...leftWords, ...rightWords])
-  if (union.size === 0) {
-    return 1
-  }
-  let intersection = 0
-  for (const word of leftWords) {
-    if (rightWords.has(word)) {
-      intersection++
+export function spreadAcrossTopics(
+  items: ReadonlyArray<FeedItem>,
+  limit: number,
+): ReadonlyArray<FeedItem> {
+  const byTopic = new Map<Topic | undefined, Array<FeedItem>>()
+  for (const item of items) {
+    const [topic] = item.paper.topics
+    const queue = byTopic.get(topic)
+    if (queue === undefined) {
+      byTopic.set(topic, [item])
+    } else {
+      queue.push(item)
     }
   }
-  return intersection / union.size
-}
 
-/**
- * Computes topic-set Jaccard similarity.
- * @param left - First paper's topics.
- * @param right - Second paper's topics.
- * @returns Similarity from zero to one.
- */
-function topicSimilarity(
-  left: ReadonlyArray<Topic>,
-  right: ReadonlyArray<Topic>,
-): number {
-  const leftTopics = new Set(left)
-  const rightTopics = new Set(right)
-  const union = new Set([...leftTopics, ...rightTopics])
-  if (union.size === 0) {
-    return 1
-  }
-  let intersection = 0
-  for (const topic of leftTopics) {
-    if (rightTopics.has(topic)) {
-      intersection++
+  const wanted = Math.min(limit, items.length)
+  const dealt: Array<FeedItem> = []
+  for (let round = 0; dealt.length < wanted; round++) {
+    for (const queue of byTopic.values()) {
+      const item = queue[round]
+      if (item !== undefined && dealt.length < wanted) {
+        dealt.push(item)
+      }
     }
   }
-  return intersection / union.size
+  return dealt
 }
 
 /**
@@ -575,190 +756,250 @@ export function recentPaperIds(
 }
 
 /**
- * Decodes the opaque cursor.
- * @param cursor - Encoded cursor.
- * @returns Previously emitted paper IDs.
+ * Encodes the page cursor: the papers the next request must not be served
+ * again. A request without a session (the first server-rendered page) passes
+ * everything served so far, bounded; a session, which remembers that on the
+ * server, passes the page just served, which is enough to tell one cursor
+ * from the next.
+ * @param served - Papers the cursor carries, oldest first.
+ * @returns Opaque cursor.
  */
-function decodeCursor(cursor: FeedCursor | null): ReadonlyArray<string> {
+export function encodeFeedCursor(served: ReadonlyArray<string>): FeedCursor {
+  return encodeURIComponent(JSON.stringify(served.slice(-cursorIdLimit)))
+}
+
+/**
+ * Decodes the page cursor. A cursor is client-held, so anything malformed is
+ * read as empty: a bad cursor must never fail a page.
+ * @param cursor - Encoded cursor.
+ * @returns Paper IDs the cursor carries.
+ */
+export function decodeFeedCursor(
+  cursor: FeedCursor | null,
+): ReadonlyArray<string> {
   if (cursor === null) {
     return []
   }
   try {
     const value: unknown = JSON.parse(decodeURIComponent(cursor))
-    return Array.isArray(value) && value.every((id) => typeof id === "string")
-      ? value
+    return Array.isArray(value)
+      ? value.filter((id): id is string => typeof id === "string")
       : []
   } catch {
     return []
   }
 }
 
-/**
- * Checks page diversity constraints.
- * @param item - Candidate item.
- * @param selected - Current page.
- * @param topicCounts - Primary-topic counts.
- * @param requestedTopic - Active topic filter; its papers bypass the topic cap.
- * @returns Whether the candidate can be added.
- */
-function canAdd(
-  item: FeedItem,
-  selected: ReadonlyArray<FeedItem>,
-  topicCounts: ReadonlyMap<Topic, number>,
-  requestedTopic?: Topic,
-): boolean {
-  const primaryTopic = item.paper.topics[0]
-  const capped = requestedTopic === undefined || primaryTopic !== requestedTopic
-  if (
-    capped
-    && primaryTopic !== undefined
-    && (topicCounts.get(primaryTopic) ?? 0) >= 2
-  ) {
-    return false
-  }
-  const authors = new Set(selected.flatMap((entry) => entry.paper.authors))
-  return !item.paper.authors.some((author) => authors.has(author))
-    && !selected.some((entry) =>
-      titleSimilarity(entry.paper.title, item.paper.title) > 0.9
-    )
+type PageOptions = {
+  /** Maximum page size; 10 by default. */
+  readonly limit?: number | undefined
+  /**
+   * Items already on the page. They stay first and count toward its limit and
+   * its diversity rules, so a page can be filled from one ranking and then
+   * another without the two being scored against each other.
+   */
+  readonly placed?: ReadonlyArray<FeedItem> | undefined
+  /** Recently read items that may refill a page the candidates cannot fill. */
+  readonly repeats?: ReadonlyArray<FeedItem> | undefined
+  /** Active topic filter; its papers bypass the topic cap. */
+  readonly requestedTopic?: Topic | undefined
+  /**
+   * Keep the items' own order (an explicit edition order such as "latest")
+   * instead of selecting by score with a diversity rerank.
+   */
+  readonly ordered?: boolean | undefined
 }
 
 /**
  * Selects one diverse page.
- * @param items - Ranked candidates.
- * @param cursor - Session cursor.
- * @param limit - Maximum page size.
- * @param sessionSeen - Paper IDs the server already emitted for this session.
- * @param repeats - Recently read items that may refill an exhausted page.
- * @param requestedTopic - Active topic filter; its papers bypass the topic cap.
- * @returns Page items and next cursor.
+ *
+ * By default it picks by score with a maximal-marginal-relevance rerank,
+ * giving up a little score for less similarity between neighbours, and
+ * reserves one slot for exploration. Every page holds at most two papers per
+ * primary topic and one per author, and no near-duplicate titles.
+ * @param candidates - Ranked papers the reader may be shown.
+ * @param options - Page size, placed items, repeats, topic filter, ordering.
+ * @returns The page's items, placed ones first.
  */
 export function buildFeedPage(
-  items: ReadonlyArray<FeedItem>,
-  cursor: FeedCursor | null,
-  limit = 10,
-  sessionSeen: ReadonlyArray<string> = [],
-  repeats: ReadonlyArray<FeedItem> = [],
-  requestedTopic?: Topic,
-): {
-  readonly items: ReadonlyArray<FeedItem>
-  readonly nextCursor: FeedCursor | null
-} {
-  const priorIds = [...new Set([...sessionSeen, ...decodeCursor(cursor)])]
-  const seen = new Set(priorIds)
-  const candidates = items.filter((item) => !seen.has(item.paper.id))
+  candidates: ReadonlyArray<FeedItem>,
+  options: PageOptions = {},
+): ReadonlyArray<FeedItem> {
+  const {
+    limit = 10,
+    ordered = false,
+    placed = [],
+    repeats = [],
+    requestedTopic,
+  } = options
   const selected: Array<FeedItem> = []
-  const topicCounts = new Map<Topic, number>()
-  const explorationStart = Math.ceil(candidates.length * 0.4)
-  const idf = inverseDocumentFrequencies(
-    candidates.map((candidate) => candidate.paper),
-  )
-  const vectors = new Map(
-    candidates.map((candidate) => [
-      candidate.paper.id,
-      abstractVector(candidate.paper.abstract, idf),
-    ]),
-  )
+  const chosen = new Set<FeedItem>()
+  const authors = new Set<string>()
+  const titles: Array<ReadonlySet<string>> = []
+  const topicCounts = new Map<Topic | undefined, number>()
+  const titleWords = new Map<FeedItem, ReadonlySet<string>>()
 
-  const add = (item: FeedItem) => {
-    selected.push(item)
-    const topic = item.paper.topics[0]
-    if (topic !== undefined) {
-      topicCounts.set(topic, (topicCounts.get(topic) ?? 0) + 1)
+  /**
+   * Reads a candidate's title as a word set, once.
+   * @param item - Candidate item.
+   * @returns Unique normalized title words.
+   */
+  const wordsOf = (item: FeedItem): ReadonlySet<string> => {
+    const known = titleWords.get(item)
+    if (known !== undefined) {
+      return known
     }
+    const words = new Set(terms(item.paper.title))
+    titleWords.set(item, words)
+    return words
   }
 
   /**
-   * Picks the highest-MMR candidate the page can still hold.
-   * @returns The best remaining candidate, or undefined when none fits.
+   * Checks the page's diversity rules.
+   * @param item - Candidate item.
+   * @returns Whether the page can still hold it.
    */
-  const pickMmrBest = (): FeedItem | undefined => {
-    let best: FeedItem | undefined
-    let bestMmr = Number.NEGATIVE_INFINITY
+  const fits = (item: FeedItem): boolean => {
+    const [topic] = item.paper.topics
+    if (
+      (topic === undefined || topic !== requestedTopic)
+      && (topicCounts.get(topic) ?? 0) >= 2
+    ) {
+      return false
+    }
+    if (item.paper.authors.some((author) => authors.has(author))) {
+      return false
+    }
+    const words = wordsOf(item)
+    return !titles.some((title) => jaccard(title, words) > 0.9)
+  }
 
+  /**
+   * Puts an item on the page.
+   * @param item - Item as it is served.
+   * @param source - The candidate it was made from.
+   */
+  const add = (item: FeedItem, source: FeedItem = item) => {
+    selected.push(item)
+    chosen.add(source)
+    titles.push(wordsOf(source))
+    for (const author of item.paper.authors) {
+      authors.add(author)
+    }
+    const [topic] = item.paper.topics
+    topicCounts.set(topic, (topicCounts.get(topic) ?? 0) + 1)
+  }
+
+  for (const item of placed) {
+    add(item)
+  }
+
+  if (ordered) {
     for (const candidate of candidates) {
-      if (
-        selected.includes(candidate)
-        || !canAdd(candidate, selected, topicCounts, requestedTopic)
-      ) {
-        continue
+      if (selected.length >= limit) {
+        break
       }
-      let maxSimilarity = 0
-      for (const chosen of selected) {
-        const similarity = 0.5 * cosineSimilarity(
-              vectors.get(candidate.paper.id) ?? new Map(),
-              vectors.get(chosen.paper.id) ?? new Map(),
-            ) + 0.5 * topicSimilarity(
-              candidate.paper.topics,
-              chosen.paper.topics,
-            )
-        maxSimilarity = Math.max(maxSimilarity, similarity)
-      }
-      const mmr = 0.7 * candidate.score - 0.3 * maxSimilarity
-      if (mmr > bestMmr) {
-        best = candidate
-        bestMmr = mmr
+      if (fits(candidate)) {
+        add(candidate)
       }
     }
-    return best
-  }
+  } else {
+    const idf = inverseDocumentFrequencies(
+      [...placed, ...candidates].map((candidate) => candidate.paper),
+    )
+    const profiles = new Map(
+      [...placed, ...candidates].map((candidate) =>
+        [candidate, {
+          topics: new Set(candidate.paper.topics),
+          vector: abstractVector(candidate.paper, idf),
+        }] as const
+      ),
+    )
+    // Relevance is the score as a share of the best score on offer, so the
+    // rerank trades the same fraction of it whatever scale scores are on.
+    const topScore = candidates.reduce(
+      (top, candidate) => Math.max(top, candidate.score),
+      0,
+    ) || 1
 
-  const explorationCandidate = candidates
-    .slice(explorationStart)
-    .find((item) => canAdd(item, selected, topicCounts, requestedTopic))
-  const exploitationLimit = limit - (explorationCandidate === undefined ? 0 : 1)
+    /**
+     * Picks the highest-MMR candidate the page can still hold.
+     * @returns The best remaining candidate, or undefined when none fits.
+     */
+    const pickMmrBest = (): FeedItem | undefined => {
+      let best: FeedItem | undefined
+      let bestMmr = Number.NEGATIVE_INFINITY
 
-  while (selected.length < exploitationLimit) {
-    const best = pickMmrBest()
-    if (best === undefined) {
-      break
+      for (const candidate of candidates) {
+        if (chosen.has(candidate) || !fits(candidate)) {
+          continue
+        }
+        const profile = profiles.get(candidate)
+        let maxSimilarity = 0
+        for (const picked of chosen) {
+          const other = profiles.get(picked)
+          if (profile === undefined || other === undefined) {
+            continue
+          }
+          maxSimilarity = Math.max(
+            maxSimilarity,
+            0.5 * cosineSimilarity(profile.vector, other.vector)
+              + 0.5 * jaccard(profile.topics, other.topics),
+          )
+        }
+        const mmr = 0.7 * candidate.score / topScore - 0.3 * maxSimilarity
+        if (mmr > bestMmr) {
+          best = candidate
+          bestMmr = mmr
+        }
+      }
+      return best
     }
-    add(best)
-  }
 
-  let explorationAppended = false
-  if (
-    explorationCandidate !== undefined
-    && selected.length < limit
-    && canAdd(explorationCandidate, selected, topicCounts, requestedTopic)
-  ) {
-    add({ ...explorationCandidate, exploration: true })
-    explorationAppended = true
-  }
+    // One exploration slot a page, whichever ranking it came from.
+    const explorationCandidate = placed.some((item) => item.exploration)
+      ? undefined
+      : candidates.slice(Math.ceil(candidates.length * 0.4)).find(fits)
+    const exploitationLimit = limit
+      - (explorationCandidate === undefined ? 0 : 1)
 
-  // A capped-out exploration slot must not ship a short page while unreserved
-  // candidates remain: backfill one more exploitation pick.
-  if (!explorationAppended && selected.length < limit) {
-    const best = pickMmrBest()
-    if (best !== undefined) {
+    while (selected.length < exploitationLimit) {
+      const best = pickMmrBest()
+      if (best === undefined) {
+        break
+      }
       add(best)
+    }
+
+    if (
+      explorationCandidate !== undefined
+      && selected.length < limit
+      && !chosen.has(explorationCandidate)
+      && fits(explorationCandidate)
+    ) {
+      add({ ...explorationCandidate, exploration: true }, explorationCandidate)
+    }
+
+    // A capped-out exploration slot must not ship a short page while
+    // unreserved candidates remain: backfill one more exploitation pick.
+    if (selected.length < limit) {
+      const best = pickMmrBest()
+      if (best !== undefined) {
+        add(best)
+      }
     }
   }
 
   for (
-    const repeat of repeats.slice(
-      0,
-      Math.ceil(repeats.length * repeatShare),
-    )
+    const repeat of repeats.slice(0, Math.ceil(repeats.length * repeatShare))
   ) {
     if (selected.length >= limit) {
       break
     }
-    if (!canAdd(repeat, selected, topicCounts, requestedTopic)) {
-      continue
+    if (fits(repeat)) {
+      add({ ...repeat, again: true }, repeat)
     }
-    add({ ...repeat, again: true })
   }
 
-  const selectedIds = selected.map((item) => item.paper.id)
-  const allSeen = [...priorIds, ...selectedIds]
-  const hasMore = candidates.some((item) =>
-    !selectedIds.includes(item.paper.id)
-  )
-  return {
-    items: selected,
-    nextCursor: hasMore && selected.length > 0
-      ? encodeURIComponent(JSON.stringify(allSeen))
-      : null,
-  }
+  return selected
 }

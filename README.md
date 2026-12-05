@@ -21,10 +21,12 @@ The feed learns from impressions, dwell time, likes, saves, hides, and source op
 
 ## Where the papers come from
 
-The catalog is **OpenAlex metadata**: title, abstract, authors, venue, year, citation count,
-open-access status and the publisher/DOI landing page. Requests are cached in the local catalog pool
-for 24 hours, and a frozen seed edition keeps the deck readable when the source is unavailable.
-AcademiTok stores and serves metadata only — no PDFs and no full text.
+The catalog is **OpenAlex metadata**: title, abstract, authors, venue, publication date, citation
+count, open-access status and the publisher/DOI landing page. Each of the 24 topics is fetched from
+its own place in OpenAlex's taxonomy and kept in a local pool that only grows: when a reader has
+nearly run through a topic, the catalog reads that topic one page deeper, so no topic's feed
+ends. A frozen seed edition keeps the deck readable when the source is unavailable. AcademiTok
+stores and serves metadata only — no PDFs and no full text.
 
 The whole clipping is the outbound link. When a reader taps **Read the paper**, they land on the
 publisher or DOI page and use whatever access their institution, library or the publisher already
@@ -44,7 +46,7 @@ bun run dev
 
 Open <http://localhost:3000>. Reader state is persisted under `data/pglite-reader-state` by default.
 
-Set `OPENALEX_MAILTO` in `.env` to identify catalog requests to OpenAlex's polite pool. PostHog, Sentry, and OpenTelemetry settings are optional; see the guides under [`docs/guides/`](./docs/guides/).
+Set `OPENALEX_MAILTO` in `.env` to identify catalog requests to OpenAlex, and `OPENALEX_API_KEY` (free, from openalex.org) to give the deployment its own daily request budget instead of the one shared by its network address. PostHog, Sentry, and OpenTelemetry settings are optional; see the guides under [`docs/guides/`](./docs/guides/).
 
 ## Verification
 
