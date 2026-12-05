@@ -91,6 +91,8 @@ export const Paper = Schema.Struct({
   abstract: Schema.NonEmptyString,
   summary: Schema.NonEmptyString,
   year: Schema.Number,
+  /** Day the work was published, `YYYY-MM-DD`, when the source dates it. */
+  publishedOn: Schema.optional(Schema.String),
   venue: Schema.NonEmptyString,
   /**
    * The venue is a journal in the CWTS core set (OpenAlex `source.is_core`):

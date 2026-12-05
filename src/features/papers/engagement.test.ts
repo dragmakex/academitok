@@ -1,40 +1,41 @@
-import {
-  dwellSignal,
-  engagementWeights,
-  reactionSignal,
-} from "@/features/papers/engagement"
+import { dwellSignal, engagementWeights } from "@/features/papers/engagement"
 import { describe, expect, it } from "vitest"
 
 describe("engagement ladder", () => {
   it("prices a like above a save, a source open, a dwell, and a view", () => {
-    expect(reactionSignal("like")).toBeGreaterThan(reactionSignal("bookmark"))
-    expect(reactionSignal("bookmark")).toBeGreaterThan(
-      reactionSignal("open-site"),
+    expect(engagementWeights.like).toBeGreaterThan(engagementWeights.bookmark)
+    expect(engagementWeights.bookmark).toBeGreaterThan(
+      engagementWeights.openSite,
     )
-    expect(reactionSignal("open-site")).toBeGreaterThan(
-      engagementWeights.dwell,
-    )
-    expect(engagementWeights.dwell).toBeGreaterThan(reactionSignal("view"))
+    expect(engagementWeights.openSite).toBeGreaterThan(engagementWeights.dwell)
+    expect(engagementWeights.dwell).toBeGreaterThan(engagementWeights.view)
+    expect(engagementWeights.view).toBeGreaterThan(0)
+  })
+
+  it("prices a dismissal below a skip, and a skip below nothing", () => {
+    expect(engagementWeights.hide).toBeLessThan(engagementWeights.skip)
     expect(engagementWeights.skip).toBeLessThan(0)
-    expect(reactionSignal("view")).toBeGreaterThan(0)
   })
 
-  it("prices a dislike below every positive signal", () => {
-    expect(reactionSignal("hide")).toBeLessThan(engagementWeights.skip)
-    expect(reactionSignal("onboard-reject")).toBeLessThan(
-      engagementWeights.skip,
-    )
+  it("keeps X's ratios between a like, an open, a dwell and a skip", () => {
+    const perLike = engagementWeights.like / 0.708
+
+    expect(engagementWeights.openSite).toBeCloseTo(0.2 * perLike, 1)
+    expect(engagementWeights.dwell).toBeCloseTo(0.05 * perLike, 1)
+    expect(engagementWeights.dwellSecond).toBeCloseTo(0.0075 * perLike, 1)
+    expect(engagementWeights.skip).toBeCloseTo(-0.02 * perLike, 1)
   })
 
-  it("counts a long read above a like, but on-page time below an open", () => {
+  it("counts a long read at the source above a like, and on-page time below one", () => {
     const awayRead = dwellSignal(5 * 60_000)
     const longOnPage = dwellSignal(45_000)
     const glance = dwellSignal(9_000)
 
-    expect(awayRead).toBeGreaterThan(reactionSignal("like"))
+    expect(awayRead).toBeGreaterThan(engagementWeights.like)
     expect(awayRead).toBeGreaterThan(dwellSignal(60_000))
     expect(dwellSignal(5 * 60_000)).toBeGreaterThan(dwellSignal(90_000))
-    expect(longOnPage).toBeLessThan(reactionSignal("open-site"))
+    expect(longOnPage).toBeLessThan(engagementWeights.like)
+    expect(longOnPage).toBeGreaterThan(engagementWeights.openSite)
     expect(glance).toBeGreaterThan(engagementWeights.skip)
     expect(glance).toBeLessThan(longOnPage)
   })
