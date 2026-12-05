@@ -20,7 +20,8 @@ When `NODE_ENV=production`, `src/lib/server-env.ts` (invoked by Nitro's boot plu
 | `NODE_ENV`                  | Yes (`production`)  | Enables `Secure` cookies, strict env checks, and disables PGlite fallback |
 | `DATABASE_URL`              | Yes                 | PostgreSQL URI (wired automatically by `docker-compose.yml`)              |
 | `AUTH_ORIGINS`              | Yes                 | Comma-separated bare origins allowed in sign-in magic links               |
-| `OPENALEX_MAILTO`           | Yes                 | Email identifying requests in OpenAlex's polite pool                      |
+| `OPENALEX_MAILTO`           | Yes                 | Email identifying catalog requests to OpenAlex                            |
+| `OPENALEX_API_KEY`          | Recommended         | Free key; gives the deployment its own daily OpenAlex budget              |
 | `RESEND_API_KEY`            | Yes                 | Resend API key for sign-in email delivery                                 |
 | `MAIL_FROM`                 | Yes                 | Sender identity containing a valid email address                          |
 | `SENTRY_DSN`                | Optional            | Valid `http(s)://` DSN for error reporting                                |
