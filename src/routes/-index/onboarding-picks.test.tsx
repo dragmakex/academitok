@@ -4,7 +4,7 @@ import { OnboardingPicks } from "@/routes/-index/app"
 import "@/styles.css"
 import { expect, test, vi } from "vitest"
 import { render } from "vitest-browser-react"
-import { page } from "vitest/browser"
+import { page, userEvent } from "vitest/browser"
 
 const candidates: ReadonlyArray<FeedItem> = curatedPapers.slice(0, 15).map(
   (paper) => ({
@@ -24,6 +24,7 @@ test("onboarding keeps all candidates in one scrollable list and unlocks Print e
   await render(
     <OnboardingPicks candidates={candidates} onSubmit={onSubmit} />,
   )
+  await page.getByRole("button", { name: "Continue" }).click()
 
   const printButton = page.getByRole("button", { name: "Print edition" })
   await expect.element(printButton).toBeDisabled()
@@ -61,6 +62,27 @@ test("onboarding keeps all candidates in one scrollable list and unlocks Print e
   })
 })
 
+test("onboarding opens on the introduction and Escape hands over to the picks", async () => {
+  await render(
+    <OnboardingPicks candidates={candidates} onSubmit={vi.fn()} />,
+  )
+
+  const intro = page.getByRole("dialog", { name: "Welcome to AcademiTok" })
+  await expect.element(intro).toBeVisible()
+  await expect
+    .element(page.getByRole("button", { name: "Continue" }))
+    .toHaveFocus()
+
+  await userEvent.keyboard("{Escape}")
+
+  await expect.element(intro).not.toBeInTheDocument()
+  const keep = page.getByRole("button", {
+    name: `Keep ${candidates[0]!.paper.title}`,
+  })
+  await keep.click()
+  await expect.element(keep).toHaveAttribute("aria-pressed", "true")
+})
+
 test("onboarding works across iPhone 5 (320x568), mobile, desktop, and 4K TV (3840x2160)", async () => {
   const viewports: ReadonlyArray<readonly [number, number]> = [
     [320, 568],
@@ -76,6 +98,20 @@ test("onboarding works across iPhone 5 (320x568), mobile, desktop, and 4K TV (38
 
     for (const [width, height] of viewports) {
       await page.viewport(width, height)
+
+      // The introduction fits whole, its one action in reach, on every screen.
+      const introBox = page
+        .getByRole("dialog", { name: "Welcome to AcademiTok" })
+        .element()
+        .getBoundingClientRect()
+      const continueBox = page
+        .getByRole("button", { name: "Continue" })
+        .element()
+        .getBoundingClientRect()
+      expect(introBox.top).toBeGreaterThanOrEqual(0)
+      expect(introBox.right).toBeLessThanOrEqual(width + 1)
+      expect(continueBox.bottom).toBeLessThanOrEqual(height + 1)
+      expect(continueBox.height).toBeGreaterThanOrEqual(44)
 
       const list = document.querySelector("[aria-label=\"Candidate papers\"]")
       if (!(list instanceof HTMLElement)) {

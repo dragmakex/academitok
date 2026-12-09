@@ -12,6 +12,7 @@ import { EmptyState } from "@/design-system/components/EmptyState"
 import { ErrorState } from "@/design-system/components/ErrorState"
 import { FeedDeck } from "@/design-system/components/FeedDeck"
 import { FeedStateSlide } from "@/design-system/components/FeedStateSlide"
+import { IntroSheet } from "@/design-system/components/IntroSheet"
 import { LinkButton } from "@/design-system/components/LinkButton"
 import type { MastheadMenu } from "@/design-system/components/Masthead"
 import { Notice, type NoticeAction } from "@/design-system/components/Notice"
@@ -54,6 +55,20 @@ const sorts: ReadonlyArray<FeedQuery["sort"]> = [
   "latest",
   "citations",
 ]
+const introPoints = [
+  {
+    title: "One paper per screen",
+    description: "Swipe through open-access research, set like a newspaper.",
+  },
+  {
+    title: "Like, save or hide",
+    description: "Or open the source to read the paper in full.",
+  },
+  {
+    title: "It learns as you read",
+    description: "What you react to and linger on tunes your edition.",
+  },
+] as const
 
 type VisiblePaperSlideProps = {
   readonly active: boolean
@@ -283,7 +298,8 @@ type OnboardingPicksProps = {
 }
 
 /**
- * Collects cold-start paper picks in one vertically scrollable broadsheet list.
+ * Opens on a one-card introduction, then collects cold-start paper picks in
+ * one vertically scrollable broadsheet list.
  * @param root0 - Onboarding props.
  * @param root0.candidates - Candidate papers.
  * @param root0.edition - Edition name printed under the nameplate.
@@ -298,6 +314,7 @@ export function OnboardingPicks(
     Readonly<Record<string, "keep" | "discard">>
   >({})
   const [submitting, setSubmitting] = useState(false)
+  const [introOpen, setIntroOpen] = useState(true)
 
   const pool = candidates.slice(0, 15)
   const keptPaperIds = pool
@@ -323,65 +340,77 @@ export function OnboardingPicks(
   }
 
   return (
-    <FeedDeck snap={false} edition={edition} menu={menu}>
-      <OnboardingSheet
-        header={
-          <Stack gap="2xs">
-            <Inline gap="s" align="between" wrap>
-              <Text tone="label" as="span">
-                Set your front page
+    <>
+      <IntroSheet
+        open={introOpen}
+        kicker="How it works"
+        title="Welcome to AcademiTok"
+        items={introPoints}
+        actionLabel="Continue"
+        onAction={() => setIntroOpen(false)}
+      />
+      <FeedDeck snap={false} edition={edition} menu={menu}>
+        <OnboardingSheet
+          header={
+            <Stack gap="2xs">
+              <Inline gap="s" align="between" wrap>
+                <Text tone="label" as="span">
+                  Set your front page
+                </Text>
+                <Text tone="label" as="span">
+                  {ready
+                    ? `${keptCount} kept · Ready`
+                    : `${keptCount} of 5 kept`}
+                </Text>
+              </Inline>
+              <Text tone="muted">
+                Keep at least five papers to tune your first edition. Scroll the
+                list and stamp Keep or Skip.
               </Text>
-              <Text tone="label" as="span">
-                {ready ? `${keptCount} kept · Ready` : `${keptCount} of 5 kept`}
-              </Text>
+            </Stack>
+          }
+          footer={
+            <Inline gap="s" align="between">
+              <Button
+                variant="secondary"
+                disabled={submitting}
+                onClick={skipAll}
+              >
+                Skip this
+              </Button>
+              <Button
+                disabled={!ready}
+                loading={submitting}
+                onClick={print}
+              >
+                Print edition
+              </Button>
             </Inline>
-            <Text tone="muted">
-              Keep at least five papers to tune your first edition. Scroll the
-              list and stamp Keep or Skip.
-            </Text>
+          }
+        >
+          <Stack gap="s">
+            {pool.map((item) => (
+              <PaperPick
+                key={item.paper.id}
+                topic={item.paper.topics[0] ?? "Research"}
+                title={item.paper.title}
+                decision={decisions[item.paper.id]}
+                onKeep={() =>
+                  setDecisions((current) => ({
+                    ...current,
+                    [item.paper.id]: "keep",
+                  }))}
+                onSkip={() =>
+                  setDecisions((current) => ({
+                    ...current,
+                    [item.paper.id]: "discard",
+                  }))}
+              />
+            ))}
           </Stack>
-        }
-        footer={
-          <Inline gap="s" align="between">
-            <Button
-              variant="secondary"
-              disabled={submitting}
-              onClick={skipAll}
-            >
-              Skip this
-            </Button>
-            <Button
-              disabled={!ready}
-              loading={submitting}
-              onClick={print}
-            >
-              Print edition
-            </Button>
-          </Inline>
-        }
-      >
-        <Stack gap="s">
-          {pool.map((item) => (
-            <PaperPick
-              key={item.paper.id}
-              topic={item.paper.topics[0] ?? "Research"}
-              title={item.paper.title}
-              decision={decisions[item.paper.id]}
-              onKeep={() =>
-                setDecisions((current) => ({
-                  ...current,
-                  [item.paper.id]: "keep",
-                }))}
-              onSkip={() =>
-                setDecisions((current) => ({
-                  ...current,
-                  [item.paper.id]: "discard",
-                }))}
-            />
-          ))}
-        </Stack>
-      </OnboardingSheet>
-    </FeedDeck>
+        </OnboardingSheet>
+      </FeedDeck>
+    </>
   )
 }
 

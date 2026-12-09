@@ -39,9 +39,9 @@ from the smallest feature you need the reader to feel.
 Text columns inside a link are legal and useful: `md:columns-2` on a paragraph
 inside `<a>` gives a real broadsheet measure without splitting the anchor.
 
-Onboarding in this app is three pages of five picks and only submits on the third
-page's "Print edition" button — browser automation that clicks "Next" twice and
-stops sits forever on the gate.
+Onboarding opens on a "Welcome to AcademiTok" dialog that covers the picks, then one
+scrollable list of 15; "Print edition" unlocks at five keeps — browser automation must
+press "Continue" (or Escape) first, or every Keep click lands on the dialog.
 Swiss AI vision, probed with a 96x96 red/blue PNG against `/v1/chat/completions`:
 `CSCS-Inference/google/gemma-4-31B-it`, `RCP-AIaaS/zai-org/GLM-5.3-Flash`,
 `CSCS-Inference/Qwen/Qwen3.8-27B-FP8`, `CSCS-Inference/Qwen/Qwen3.8-Flash-Next-FP8` and
