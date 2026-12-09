@@ -253,17 +253,28 @@ function resolveSourceUrl(work: OpenAlexWork): string | undefined {
 }
 
 /**
+ * Fewest words an abstract may have. For some Science and Nature works the
+ * source's abstract is the editor's one-sentence teaser ("Research is needed
+ * to estimate how jobs may be affected." for "GPTs are GPTs"), which prints as
+ * an all but empty clipping. A teaser is not an abstract; the shortest real
+ * ones, such as a 30-word JAMA summary, clear this bar.
+ */
+export const minAbstractWords = 25
+
+/**
  * Converts an OpenAlex work, filing it under the topics its own
  * classification names.
  * @param work - Source work.
- * @returns Paper metadata or null when incomplete.
+ * @returns Paper metadata, or null when incomplete or its abstract is a
+ * teaser.
  */
 function mapWorkToPaper(work: OpenAlexWork): Paper | null {
   const title = work.title?.trim() ?? ""
   const abstract = indexToText(work.abstract_inverted_index).trim()
   if (
-    title.length === 0 || abstract.length === 0 || work
-        .publication_year === undefined
+    title.length === 0
+    || abstract.split(/\s+/).length < minAbstractWords
+    || work.publication_year === undefined
   ) {
     return null
   }
