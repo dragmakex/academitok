@@ -55,7 +55,8 @@ vi.mock("./api/$", () => ({
   serverRuntime: {
     runPromise: vi.fn().mockResolvedValue({
       profile: null,
-      selectedTopic: "All",
+      selectedTopics: [],
+      selectedTags: [],
       selectedSort: "recommended",
       stats: {
         total: 0,

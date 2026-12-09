@@ -11,7 +11,9 @@ type PaperPickProps = {
 
 /**
  * Renders one paper candidate as a framed newspaper clipping with Keep / Skip
- * stamps of equal width, aligned down the list, for onboarding selection.
+ * stamps of equal width, aligned down the list, for onboarding selection. The
+ * two stamps behave alike: pressed, Keep prints blue and Skip prints red, and
+ * the clipping's frame takes the same ink.
  *
  * @param props - Paper pick props.
  * @param props.topic - Primary topic kicker.
@@ -36,9 +38,9 @@ export function PaperPick({
       className={cx(
         "border border-l-[0.1875rem] bg-paper px-s py-s transition-colors duration-100 sm:px-l sm:py-m",
         kept
-          ? "border-ink border-l-ink"
+          ? "border-ink-blue border-l-ink-blue"
           : discarded
-          ? "border-rule-soft border-l-paper opacity-65"
+          ? "border-ink-red border-l-ink-red"
           : "border-rule-soft border-l-rule-soft",
       )}
     >
@@ -58,7 +60,7 @@ export function PaperPick({
         >
           <Button
             block
-            variant="secondary"
+            variant="blue"
             aria-label={`Keep ${title}`}
             aria-pressed={kept}
             onClick={onKeep}
@@ -67,7 +69,7 @@ export function PaperPick({
           </Button>
           <Button
             block
-            variant="quiet"
+            variant="red"
             aria-label={`Skip ${title}`}
             aria-pressed={discarded}
             onClick={onSkip}

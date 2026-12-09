@@ -195,7 +195,6 @@ function PaperPermalinkRoute() {
         bibtexHref={paperBibtexHref(paper.id)}
         citation={formatCitation(paper)}
         citations={paper.citations}
-        establishedJournal={paper.establishedJournal}
         externalUrl={paper.externalUrl}
         hiddenByReaders={hiddenByReaders}
         likedByReaders={likedByReaders}

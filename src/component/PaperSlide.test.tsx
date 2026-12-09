@@ -6,12 +6,14 @@ import { page } from "vitest/browser"
 
 const actions = {
   onLike: vi.fn(),
+  onDoubleTap: vi.fn(),
   onBookmark: vi.fn(),
   onShare: vi.fn(),
   onHide: vi.fn(),
   onOpenSite: vi.fn(),
   onPrevious: vi.fn(),
   onNext: vi.fn(),
+  onTag: vi.fn(),
 }
 
 test("compact clipping renders a list row with an unsave action", async () => {
@@ -23,7 +25,6 @@ test("compact clipping renders a list row with an unsave action", async () => {
       title="Saved Clipping"
       authors="Ada Lovelace"
       venue="Journal of Kept Papers"
-      establishedJournal={false}
       year={2026}
       abstract="A kept abstract supplied by the metadata source."
       accessLabel="Open access"
@@ -58,7 +59,6 @@ test("compact clipping headlines link to its permalink", () => {
       title="Saved Clipping"
       authors="Ada Lovelace"
       venue="Journal of Kept Papers"
-      establishedJournal={false}
       year={2026}
       abstract="A kept abstract supplied by the metadata source."
       accessLabel="Open access"
@@ -80,7 +80,7 @@ test("compact clipping headlines link to its permalink", () => {
   expect(html).toContain(">Remove</button>")
 })
 
-test("a saved row prints its venue's standing and its tags", () => {
+test("a saved row prints its venue by name and its tags", () => {
   const html = renderToStaticMarkup(
     <PaperSlide
       variant="compact"
@@ -88,7 +88,6 @@ test("a saved row prints its venue's standing and its tags", () => {
       title="Trending Clipping"
       authors="Ada Lovelace"
       venue="Nature"
-      establishedJournal={true}
       year={2026}
       abstract="A trending abstract supplied by the metadata source."
       accessLabel="Open access"
@@ -102,9 +101,12 @@ test("a saved row prints its venue's standing and its tags", () => {
     />,
   )
 
-  expect(html).toContain("Established journal")
-  expect(html).toContain(">reasoning</li>")
-  expect(html).toContain(">verification</li>")
+  expect(html).toContain("Nature · 2026")
+  expect(html).not.toContain("Established journal")
+  expect(html).toContain(">reasoning</span>")
+  expect(html).toContain(">verification</span>")
+  // The shelf prints tags; only the deck narrows by them.
+  expect(html).not.toContain("Show papers tagged")
 })
 
 test("the deck slide is one paper, one screen, one way out", async () => {
@@ -114,7 +116,6 @@ test("the deck slide is one paper, one screen, one way out", async () => {
       title="Transparent Scientific Discovery"
       byline="Ada Lovelace and Charles Babbage · 2026"
       venue="arXiv"
-      establishedJournal={false}
       abstract="A real abstract supplied by the metadata source."
       citations={42}
       readMinutes={6}
@@ -139,13 +140,15 @@ test("the deck slide is one paper, one screen, one way out", async () => {
   expect(html).toContain("Ada Lovelace and Charles Babbage · 2026")
   expect(html).toContain("A real abstract supplied by the metadata source.")
 
-  // The whole sheet is the source link; nothing else competes with it.
+  // The "Read the paper" link is the one way out; the sheet itself is not a
+  // link, so a tap on the abstract never leaves the deck.
   expect(html).toContain("href=\"https://example.com/paper\"")
   expect(html).toContain("rel=\"noopener noreferrer\"")
   expect(html.match(/href="https:\/\//g)).toHaveLength(1)
+  expect(html).toContain(">Read the paper →</a>")
+  expect(html).toContain(">arXiv</p>")
 
-  // Every piece of furniture the redesign removed stays removed, and a
-  // preprint server earns neither a venue line nor a stamp.
+  // Every piece of furniture the redesign removed stays removed.
   for (
     const dropped of [
       "Why this",
@@ -156,7 +159,6 @@ test("the deck slide is one paper, one screen, one way out", async () => {
       "Evening edition",
       "The record",
       "OpenAlex",
-      "arXiv",
       "Established journal",
       "Tags",
     ]
@@ -165,14 +167,13 @@ test("the deck slide is one paper, one screen, one way out", async () => {
   }
 })
 
-test("the deck slide stamps an established journal and prints its tags", () => {
+test("the deck slide names its journal plainly and prints its tags as pills", () => {
   const html = renderToStaticMarkup(
     <PaperSlide
       id="paper-1"
       title="Transparent Scientific Discovery"
       byline="Ada Lovelace, Charles Babbage et al. · 2026"
       venue="Nature"
-      establishedJournal={true}
       abstract="A real abstract supplied by the metadata source."
       citations={42}
       readMinutes={6}
@@ -188,11 +189,12 @@ test("the deck slide stamps an established journal and prints its tags", () => {
     />,
   )
 
-  expect(html).toContain("Established journal</span>Nature")
+  expect(html).toContain(">Nature</p>")
+  expect(html).not.toContain("Established journal")
   expect(html).toContain("aria-label=\"Tags\"")
-  expect(html).toContain(">Health</li>")
-  expect(html).toContain(">clinical triage</li>")
-  // Stamp and tags sit inside the sheet: still one way out.
+  expect(html).toContain("aria-label=\"Show papers tagged Health\"")
+  expect(html).toContain(">clinical triage</span>")
+  // Tags are buttons inside the sheet: still one way out.
   expect(html.match(/href="https:\/\//g)).toHaveLength(1)
 })
 
@@ -203,7 +205,6 @@ test("a clipping without a source link offers no way out", () => {
       title="Transparent Scientific Discovery"
       byline="Ada Lovelace · 2026"
       venue="arXiv"
-      establishedJournal={false}
       abstract="A real abstract supplied by the metadata source."
       citations={42}
       readMinutes={6}
@@ -230,7 +231,6 @@ test("the deck slide toggles like and save without leaving the page", async () =
       title="Transparent Scientific Discovery"
       byline="Ada Lovelace and Charles Babbage · 2026"
       venue="arXiv"
-      establishedJournal={false}
       abstract="A real abstract supplied by the metadata source."
       citations={42}
       readMinutes={6}
@@ -269,7 +269,6 @@ test("the slide keeps sharing and navigation inside the reading column", async (
       title="Transparent Scientific Discovery"
       byline="Ada Lovelace and Charles Babbage · 2026"
       venue="arXiv"
-      establishedJournal={false}
       abstract="A real abstract supplied by the metadata source."
       citations={42}
       readMinutes={6}
@@ -291,4 +290,129 @@ test("the slide keeps sharing and navigation inside the reading column", async (
   await page.getByRole("button", { name: "Next paper" }).click()
   expect(actions.onNext).toHaveBeenCalledOnce()
   expect(document.querySelector("article footer")).toBeNull()
+})
+
+/**
+ * Renders a deck slide with fresh handlers for one gesture test.
+ * @returns The handlers the slide was given.
+ */
+const renderDeckSlide = async () => {
+  const handlers = {
+    ...actions,
+    onDoubleTap: vi.fn(),
+    onLike: vi.fn(),
+    onOpenSite: vi.fn(),
+    onTag: vi.fn(),
+  }
+  await render(
+    <PaperSlide
+      id="paper-1"
+      title="Transparent Scientific Discovery"
+      byline="Ada Lovelace · 2026"
+      venue="Nature"
+      abstract="A real abstract supplied by the metadata source."
+      citations={42}
+      readMinutes={6}
+      topics={["AI"]}
+      tags={["clinical triage"]}
+      liked={false}
+      bookmarked={false}
+      externalUrl="https://example.com/paper"
+      actions={handlers}
+      position={1}
+      total={10}
+      skeleton={false}
+    />,
+  )
+  return handlers
+}
+
+/**
+ * Dispatches one finger's touch at a point on an element.
+ * @param target - Element the finger lands on.
+ * @param type - Touch phase.
+ * @param x - Viewport x.
+ * @param y - Viewport y.
+ */
+const touch = (
+  target: Element,
+  type: "touchstart" | "touchend",
+  x: number,
+  y: number,
+) => {
+  const point = new Touch({
+    identifier: 1,
+    target,
+    clientX: x,
+    clientY: y,
+  })
+  target.dispatchEvent(
+    new TouchEvent(type, {
+      bubbles: true,
+      cancelable: true,
+      touches: type === "touchstart" ? [point] : [],
+      changedTouches: [point],
+    }),
+  )
+}
+
+test("a double click on the sheet likes, a double click on a control does not", async () => {
+  const handlers = await renderDeckSlide()
+
+  await page
+    .getByText("A real abstract supplied by the metadata source.")
+    .dblClick()
+  expect(handlers.onDoubleTap).toHaveBeenCalledOnce()
+
+  await page.getByRole("button", { name: "Share paper" }).dblClick()
+  expect(handlers.onDoubleTap).toHaveBeenCalledOnce()
+})
+
+test("a tag pressed on the sheet narrows the deck to it", async () => {
+  const handlers = await renderDeckSlide()
+
+  await page
+    .getByRole("button", { name: "Show papers tagged clinical triage" })
+    .click()
+  expect(handlers.onTag).toHaveBeenCalledExactlyOnceWith("clinical triage")
+})
+
+test("a swipe to the left opens the source; a vertical drag does not", async () => {
+  const opened = vi.spyOn(window, "open").mockReturnValue(null)
+  const handlers = await renderDeckSlide()
+  const sheet = page
+    .getByText("A real abstract supplied by the metadata source.")
+    .element()
+
+  touch(sheet, "touchstart", 300, 300)
+  touch(sheet, "touchend", 300, 120)
+  expect(opened).not.toHaveBeenCalled()
+
+  touch(sheet, "touchstart", 300, 300)
+  touch(sheet, "touchend", 180, 290)
+  expect(opened).toHaveBeenCalledExactlyOnceWith(
+    "https://example.com/paper",
+    "_blank",
+    "noopener,noreferrer",
+  )
+  expect(handlers.onOpenSite).toHaveBeenCalledOnce()
+  opened.mockRestore()
+})
+
+test("two quick taps on the sheet like; two slow taps do not", async () => {
+  const handlers = await renderDeckSlide()
+  const sheet = page
+    .getByText("A real abstract supplied by the metadata source.")
+    .element()
+
+  touch(sheet, "touchstart", 200, 200)
+  touch(sheet, "touchend", 200, 200)
+  await new Promise((resolve) => setTimeout(resolve, 400))
+  touch(sheet, "touchstart", 200, 200)
+  touch(sheet, "touchend", 200, 200)
+  expect(handlers.onDoubleTap).not.toHaveBeenCalled()
+
+  touch(sheet, "touchstart", 200, 200)
+  touch(sheet, "touchend", 202, 201)
+  expect(handlers.onDoubleTap).toHaveBeenCalledOnce()
 })

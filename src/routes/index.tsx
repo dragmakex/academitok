@@ -1,4 +1,4 @@
-import { EditionIds } from "@/api/paper-schema"
+import { EditionIds, frontPageQuery } from "@/api/paper-schema"
 import { getPaperFeedSnapshot } from "@/features/papers/application"
 import { HydrationBoundary } from "@/lib/atom-hydration"
 import { dehydrate } from "@/lib/atom-utils"
@@ -46,7 +46,7 @@ const getPaperFeed = createServerFn({ method: "GET" })
     const snapshot = await serverRuntime.runPromise(
       withRequestReader(
         getPaperFeedSnapshot({
-          query: { topic: "All", sort: "recommended" },
+          query: frontPageQuery,
           cursor: null,
           edition: data.edition,
         }),

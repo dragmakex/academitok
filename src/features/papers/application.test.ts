@@ -1,6 +1,7 @@
 // @vitest-environment node
 
-import type { FeedRequest } from "@/api/paper-schema"
+import { SignInRequired } from "@/api/auth-schema"
+import type { FeedRequest, ReactToPaperInput } from "@/api/paper-schema"
 import { curatedPapers } from "@/data/papers"
 import { ReaderStateRepository } from "@/db/reader-state-repository"
 import {
@@ -8,6 +9,7 @@ import {
   getPaperFeedSnapshot,
   getSavedBibtex,
   getSavedPapers,
+  reactToPaper,
 } from "@/features/papers/application"
 import { recordReaderReaction } from "@/features/papers/reactions"
 import { defaultReaderId, ReaderId } from "@/lib/reader-id"
@@ -22,7 +24,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 const directories: Array<string> = []
 
 const requestFor = (sessionId: string): FeedRequest => ({
-  query: { topic: "All", sort: "recommended" },
+  query: { topics: [], tags: [], sort: "recommended" },
   cursor: null,
   sessionId,
 })
@@ -253,7 +255,7 @@ describe("papers application", () => {
             skipped: true,
           })
           const page = yield* getPaperFeedSnapshot({
-            query: { topic: "All", sort: "recommended" },
+            query: { topics: [], tags: [], sort: "recommended" },
             cursor: null,
             sessionId: "edition-a",
             edition: [...ids, "missing-paper"],
@@ -328,6 +330,78 @@ describe("papers application", () => {
     expect(afterSave.items[0]?.bookmarked).toBe(true)
     expect(afterUnsave.items).toHaveLength(0)
     expect(empty.items).toHaveLength(0)
+  })
+
+  it("asks for an account to like or save, never to take one back or to hide", async () => {
+    const dataDir = await mkdtemp(join(tmpdir(), "academitok-sign-in-gate-"))
+    directories.push(dataDir)
+    const now = new Date()
+
+    // A reaction that must be refused: its error, or a defect if it is taken.
+    const refused = (input: ReactToPaperInput) =>
+      reactToPaper(input).pipe(Effect.flip, Effect.orDie)
+
+    const outcome = await runFeed(
+      dataDir,
+      Effect.gen(function*() {
+        const repository = yield* ReaderStateRepository
+        // A like given before the rule, which the reader may still take back.
+        yield* repository.react({ paperId: "earlier", kind: "like" })
+        const anonymous = {
+          like: yield* refused({ paperId: "paper-a", kind: "like" }),
+          save: yield* refused({ paperId: "paper-a", kind: "bookmark" }),
+          unlike: yield* Effect.orDie(
+            reactToPaper({ paperId: "earlier", kind: "like" }),
+          ),
+          relike: yield* refused({ paperId: "earlier", kind: "like" }),
+          hide: yield* Effect.orDie(
+            reactToPaper({ paperId: "paper-a", kind: "hide" }),
+          ),
+        }
+        yield* Effect.promise(() =>
+          repository.accounts.requestLink({
+            email: "ada@example.org",
+            readerId: defaultReaderId,
+            tokenHash: "gate-token",
+            now,
+            expiresAt: new Date(now.getTime() + 60_000),
+          })
+        )
+        yield* Effect.promise(() =>
+          repository.accounts.consumeLink({
+            tokenHash: "gate-token",
+            readerId: defaultReaderId,
+            now,
+          })
+        )
+        return {
+          anonymous,
+          signedIn: yield* Effect.orDie(
+            reactToPaper({ paperId: "paper-a", kind: "like" }),
+          ),
+        }
+      }),
+    )
+
+    expect(outcome.anonymous.like).toEqual(new SignInRequired({ kind: "like" }))
+    expect(outcome.anonymous.save).toEqual(
+      new SignInRequired({ kind: "bookmark" }),
+    )
+    expect(outcome.anonymous.unlike).toEqual({
+      paperId: "earlier",
+      kind: "like",
+      active: false,
+    })
+    // Taken back, it is a new like again.
+    expect(outcome.anonymous.relike).toEqual(
+      new SignInRequired({ kind: "like" }),
+    )
+    expect(outcome.anonymous.hide.active).toBe(true)
+    expect(outcome.signedIn).toEqual({
+      paperId: "paper-a",
+      kind: "like",
+      active: true,
+    })
   })
 
   it("exports the saved set as stable BibTeX", async () => {

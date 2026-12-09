@@ -3,9 +3,10 @@
 /*
  * Broadsheet print tokens.
  *
- * The interface is an ink-on-white newspaper: no colour, no tints, no
- * gradients, no radii, no shadows. Depth comes from rule weight only —
- * 1px hairline inside a module, 2px at module boundaries.
+ * The interface is an ink-on-white newspaper: no tints, no gradients, no
+ * shadows. Depth comes from rule weight only — 1px hairline inside a module,
+ * 2px at module boundaries. Two spot inks mark what a reader gave a paper:
+ * red for a like (and a skipped pick), blue for a save (and a kept pick).
  */
 
 @font-face {
@@ -23,6 +24,8 @@
   --color-rule: #0b0b0b;
   --color-rule-soft: #6b6b6b;
   --color-stamp: #0b0b0b;
+  --color-ink-red: #c8102e;
+  --color-ink-blue: #1d4ed8;
   --font-display:
     "Times New Roman", Times, "Iowan Old Style", "Liberation Serif", serif;
   --font-body:
@@ -103,6 +106,19 @@
     font-variant-numeric: oldstyle-nums;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+  }
+
+  /*
+   * No scrollbar anywhere: the deck pages by swipe, wheel and keys, and a
+   * gutter of browser chrome is not newsprint. `scrollbar-width` covers
+   * Firefox and current Chromium; the pseudo-element covers Safari.
+   */
+  * {
+    scrollbar-width: none;
+  }
+
+  *::-webkit-scrollbar {
+    display: none;
   }
 
   /* Pressed states are drawn by the controls themselves, not the system flash. */

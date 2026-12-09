@@ -59,7 +59,7 @@ const like = (paperId: string) =>
   })
 
 const requestFor = (sessionId: string): FeedRequest => ({
-  query: { topic: "All", sort: "recommended" },
+  query: { topics: [], tags: [], sort: "recommended" },
   cursor: null,
   sessionId,
 })
