@@ -51,7 +51,7 @@ is what is wrong, and it is ~3 files.
 ```
 ┌──────────────────────────────────────────────┐
 │  /                     full-screen feed deck │  P0
-│  /desk               profile, topics, share │  P0 (drawer, not route)
+│  /desk         filters, saved, account, share │  P0 (drawer, not route)
 │  /saved                saved clippings       │  P2 (route)
 │  /trending             the deck, trending    │  P1 (route)
 │  /paper/$id            permalink + cite      │  P2 (route)
@@ -59,7 +59,7 @@ is what is wrong, and it is ~3 files.
 ```
 
 The desk stays an **edge drawer** (swipe in from the left, `Esc` closes) so the feed never loses
-its full-screen contract.
+its full-screen contract. Its top holds Close and nothing else; below it are four buttons (§5.6).
 
 The document itself never scrolls. The deck scrolls inside its sheet, and the printed pages
 (`/saved`, `/paper/$id`) scroll inside their own `main`, so content below the fold stays reachable
@@ -77,24 +77,26 @@ by construction — an RPC answer must never be replayed from cache — and regi
 - Deck is `100dvh`, `overflow-y: auto`, `scroll-snap-type: y mandatory`, one child per paper with
   `scroll-snap-align: start`.
 - Exactly one clipping at rest. Nothing else on screen except the rail, folio and masthead strip.
-- The nameplate never scrolls away. An edition other than the front page is named once, as an ink
-  tab under the wordmark (`Trending`); no page title, folio line or count repeats it.
+- The nameplate never scrolls away. Under it, one line holds the edition tabs (Front page ·
+  Trending) and the Filter opener; while the deck is narrowed a second line prints every condition
+  as a removable pill (§5.7). No page title, folio line or count repeats them.
 - Only the visible slide ±1 is mounted with full content; neighbours render a skeleton (windowing).
 - No paginated scrolling inside a slide. If the abstract is long, it is truncated with `…` and the
   full text lives at the source link or the P2 permalink.
 
 ### 5.2 Navigation and actions
 
-| Input                                               | Action            | Notes                                                            |
-| --------------------------------------------------- | ----------------- | ---------------------------------------------------------------- |
-| Swipe up / wheel down / `ArrowDown` / `j` / `Space` | next clipping     | `Space` respects focused element                                 |
-| Swipe down / wheel up / `ArrowUp` / `k`             | previous clipping | Re-emitting `previous` never re-arms the impression              |
-| Double-tap / `l` / rail heart                       | like              | heart fills and the stamp inverts, removable                     |
-| `s` / rail bookmark                                 | save              | notice "Saved" with View → `/saved`; again: "Removed from saved" |
-| `h` / rail eye-slash                                | hide              | removes from feed, topic affinity penalty, undo via notice (5s)  |
-| `o` / the sheet / `Enter` on link                   | open source       | new tab, `rel="noopener noreferrer"`, tracked                    |
-| `d` / nameplate menu                                | open desk drawer  | focus trap, `Esc` closes                                         |
-| `?`                                                 | shortcut sheet    | focus trap, `Esc` closes, rows read the key table                |
+| Input                                               | Action            | Notes                                                                  |
+| --------------------------------------------------- | ----------------- | ---------------------------------------------------------------------- |
+| Swipe up / wheel down / `ArrowDown` / `j` / `Space` | next clipping     | `Space` respects focused element                                       |
+| Swipe down / wheel up / `ArrowUp` / `k`             | previous clipping | Re-emitting `previous` never re-arms the impression                    |
+| Double-tap / double-click / `l` / rail heart        | like              | needs an account (§5.8); the heart prints red; a double tap only likes |
+| `s` / rail bookmark                                 | save              | needs an account (§5.8); the bookmark prints blue; no notice           |
+| `h` / rail eye-slash                                | hide              | removes from feed, topic affinity penalty, undo via notice (5s)        |
+| `o` / "Read the paper" / swipe left                 | open source       | new tab, `rel="noopener noreferrer"`, tracked; the sheet is no link    |
+| a tag pill on the sheet                             | narrow the deck   | a topic tag adds the topic, any other tag the keyword (§5.7)           |
+| `d` / nameplate menu                                | open desk drawer  | focus trap, `Esc` closes                                               |
+| `?`                                                 | shortcut sheet    | focus trap, `Esc` closes, rows read the key table                      |
 
 The rail is a band under the sheet, aligned to the text column: like, save, share and hide stamps
 at the leading edge, previous/next chevrons at the trailing edge. Notices float above it, never on
@@ -106,18 +108,21 @@ it. Deck shortcuts are off while the onboarding picks hold the screen.
 ┌─────────────────────────────────────────────────┐ full-bleed nameplate band
 │ [≡]               AcademiTok               [▥]  │ desk opener · wordmark · saved clippings
 ├─────────────────────────────────────────────────┤ heavy ink rule
+│  FRONT PAGE   TRENDING                [FILTER·2] │ edition tabs · filter opener
+│  (AI ×) (LARGE LANGUAGE MODELS ×) CLEAR          │ only while narrowed (§5.7)
+├─────────────────────────────────────────────────┤
 │  ┌───────────────────────────────────────────┐  │
 │  │ ARTIFICIAL INTELLIGENCE · 412 CIT · 6 MIN │  │ kicker, caps, 0.2em tracking
 │  │                                           │  │
 │  │ Scaling Sparse Mixture-of-Experts         │  │ display serif, ≤27ch, one screen
 │  │ Routing Without Token Collapse            │  │
 │  │ A. Author, B. Author et al. · 2025        │  │ byline: first two authors, year
-│  │ ▮ESTABLISHED JOURNAL▮ NATURE              │  │ stamp + venue, core journals only
+│  │ NATURE                                    │  │ venue, by name
 │  │                                           │  │
 │  │ abstract, fitted to the height left       │  │ body, 1.45 leading
 │  │                                           │  │
-│  │ ▯HEALTH▯ ▯SPARSE ROUTING▯ ▯MOE▯           │  │ tags, one line, never wraps
-│  │ Read the paper →                          │  │ the whole sheet is one link
+│  │ (HEALTH) (SPARSE ROUTING) (MOE)           │  │ tag pills, one line, never wraps
+│  │ Read the paper →                          │  │ the one link; swipe left does the same
 │  └───────────────────────────────────────────┘  │ sheet: one centred column, 44rem
 ├─────────────────────────────────────────────────┤
 │  ♥  ▢  ↑  ⊘                            ⌃   ⌄    │ rail: 44pt stamps like, save, share, hide; pager
@@ -131,21 +136,21 @@ is here.
 
 - **Byline** — the first two authors and the year; a longer list ends in "et al.", and a paper
   whose source lists no authors prints the year alone.
-- **Established journal** — a paper earns the stamp, and with it the venue name, only when
-  OpenAlex lists its primary venue as a journal in the CWTS core set (`source.type = journal` and
-  `source.is_core`): international, peer-reviewed, cited by other core journals. Preprint servers,
-  conferences and unlisted journals print no venue line. The stamp is a fact about the venue, not a
-  verdict on the paper, and its absence is not one either.
+- **Venue** — the journal or server the paper appeared in, printed by name under the byline
+  (`Nature`, `arXiv`): no stamp, no standing claim. The pool still records whether the venue is in
+  the CWTS core set (`established_journal`); the slide does not print it.
 - **Tags** — the topics the paper is filed under beyond the kicker, then up to five keywords the
-  source assigned; six at most, clipped to one line so they never take height from the abstract.
-  They are labels inside the sheet's single link, not controls.
-- **Source link** — a clipping without a link that addresses the work prints no "Read the paper"
-  prompt and records no open.
+  source assigned; six at most, as pills clipped to one line so they never take height from the
+  abstract. In the deck each pill is a control that narrows the deck to its tag (§5.7).
+- **Source link** — "Read the paper" and a swipe to the left are the only ways out. The sheet is
+  read, not pressed: a tap on the abstract does nothing, a double tap likes. A clipping without a
+  link that addresses the work prints no prompt, ignores the swipe and records no open.
 
-The saved shelf and the permalink print the same stamp and tags.
+The saved shelf and the permalink print the same venue and tags; there the tags are print.
 
 On a short screen (`max-height: 32rem`, a phone on its side) the headline widens to 48ch and
-clamps at three lines, and the tags and the "Read the paper" prompt drop out, so the abstract
+clamps at three lines; the kicker, the venue line, the tags and the "Read the paper" prompt drop
+out, and the filter pills under the nameplate fold into the Filter opener's count, so the abstract
 keeps its lines.
 
 ### 5.3a The field the deck is printed on
@@ -176,14 +181,19 @@ Extend `src/styles.css` `@theme`; never hardcode colour in components.
 | `--color-paper-deep` | `#ffffff`   | the ground under the field                   |
 | `--color-rule`       | `#0b0b0b`   | heavy rules                                  |
 | `--color-rule-soft`  | `#6b6b6b`   | hairlines inside a sheet                     |
-| `--color-stamp`      | `#0b0b0b`   | alias of ink; no second colour               |
-| `--radius-*`         | `0rem`      | squares only                                 |
+| `--color-stamp`      | `#0b0b0b`   | alias of ink                                 |
+| `--color-ink-red`    | `#c8102e`   | a like; a skipped onboarding pick            |
+| `--color-ink-blue`   | `#1d4ed8`   | a save; a kept onboarding pick               |
+| `--radius-*`         | `0rem`      | squares, except pills (`rounded-full`)       |
 | `--shadow-*`         | `none`      | depth comes from rule weight                 |
 | `--text-meta`        | `0.6875rem` | kickers, folio, tags, stamps: the 11px floor |
 | `--text-control`     | `0.75rem`   | every control label                          |
 | `--spacing-touch`    | `2.75rem`   | 44pt: the smallest control edge              |
 
-Monochrome is absolute: **no accent colour exists**. The retired `--color-stamp` red stays retired.
+Ink on paper, plus two spot inks with one job each: red marks what a reader liked (and a pick they
+skipped), blue what they saved (and a pick they kept). A pressed like or save is answered by its
+colour alone, never by a notice. Nothing else is coloured. No scrollbar is drawn anywhere
+(`scrollbar-width: none`, `::-webkit-scrollbar`): the deck pages by swipe, wheel and keys.
 There is no dark mode; the paper is printed once. `--font-masthead` is Chomsky (SIL OFL) and is used
 for the nameplate and nothing else; `--font-display`/`--font-body` are Times New Roman; `--font-label`
 is the system serif set in caps for kickers.
@@ -205,13 +215,37 @@ The newspaper is the look; Apple's Human Interface Guidelines are the floor unde
 - **Navigation where Apple puts it.** The deck: desk opener leading, saved clippings trailing.
   Every printed page (`/saved`, `/paper/$id`, sign-in, not found, error): a back control at the
   leading edge named for its destination ("Front page"), the page's one extra action trailing.
-- **The desk, most used first.** Topic (wrapping choice stamps), Order (For you · Latest · Most
-  cited, segmented), Sections (Trending or Front page, Saved clippings), Account, Pass it on.
-- **Pop-ups are one sheet.** The welcome card and the shortcut sheet are both `Dialog`: title row,
-  scrolling body, pinned footer, focus trapped, Escape closes.
+- **The desk is four buttons.** Filters, Saved clippings, Sign in (or Sign out, the address under
+  it) and Share AcademiTok, which opens the share sheet or copies the link. Close is the only thing
+  above them. Order and topics live in the filter sheet; Trending is a tab under the nameplate.
+- **Pop-ups are one sheet.** The welcome card, the filter sheet, the sign-in sheet and the shortcut
+  sheet are all `Dialog`: title row, scrolling body, pinned footer, focus trapped, Escape closes.
 - **Undo over confirm.** Hide and remove act at once and offer Undo in a notice.
 - **Every screen.** 320×568 upright and on its side up to a 4K TV; safe-area insets respected;
   `src/component/Responsive.test.tsx` holds the 44pt floor and the no-sideways-scroll rule there.
+  A pill draws 32pt tall and reaches 44pt with an invisible hit area.
+
+### 5.7 Filters
+
+A deck is a `FeedQuery`: an order, any number of topics and any number of tags. A paper is in it
+when its primary topic is one of the topics (none chosen: any) and it carries one of the tags,
+compared without case (none chosen: any). The filter sheet edits a draft — Order (For you ·
+Latest · Most cited, segmented; absent on trending, whose order is the edition), Topics (24
+pills, any number), Tags (the ones picked up from clippings) — and reprints the deck once, on
+"Show papers". A tag pressed on a slide adds itself at once: a topic name as a topic, anything
+else as a keyword. While anything narrows the deck, the line under the nameplate prints it as
+pills (order, topics, tags), each removing itself, plus Clear; the Filter opener counts them.
+A narrowed deck that holds nothing says so and offers Clear filters. Filters are not remembered
+across page loads: the front page and trending always open whole.
+
+### 5.8 Likes and saves need an account
+
+A like or a save is something a reader keeps, so it is tied to an account. Without one, the heart,
+the bookmark, a double tap and `l`/`s` open the sign-in sheet ("Sign in to like papers.") instead
+of reacting. The server holds the same rule: `react` fails with `SignInRequired` for a like or save
+given by a reader with no account, and the client answers that refusal with the same sheet. A
+reader may still take back a like or save made before the rule. Hide and source opens stay open to
+everyone; they tune the feed and keep nothing.
 
 ## 6. Data model
 
@@ -292,6 +326,10 @@ only grows, one stream page at a time (§7).
   papers, so nothing dated ahead of today, or not dated at all, is offered.
 - Boot upgrades an older pool once: rows filed by keyword are dropped unless a reader has seen or
   reacted to them, and what stays is unfiled until a stream returns it.
+- **A teaser is not an abstract.** OpenAlex lists some journals' one-line editor teasers as the
+  abstract ("GPTs are GPTs" in _Science_, W4399848789: ten words, so the slide printed one
+  sentence and blank paper). A work whose reconstructed abstract is under 25 words is not
+  ingested, and boot deletes pooled teasers no reader has saved. A 30-word summary still prints.
 - Abstract reconstruction from `abstract_inverted_index` is `O(n log n)` per work; keep the existing
   helper, add a property test (reconstruct → no duplicated words, order preserved).
 
@@ -312,20 +350,22 @@ flowchart LR
   E --> F[page of 10\n+ session remembers]
 ```
 
-| X stage             | Here                                                                                                                                                          |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Query hydration     | The reader's action sequence: their last 256 papers and what they did with each (`sequencePaperIds`, `actionSequence`)                                        |
-| In-network source   | The topics a reader follows (chosen at onboarding, then learned from engagement; three at most), read 60 deep each (`followedTopics`, `catalog.ts`)           |
-| Out-of-network      | Every other topic, read for its best 12, so no field is left out and none can crowd the rest out of the candidates                                            |
-| Pre-scoring filters | Dismissed papers never return; papers read in the last 14 days and papers this session already served are excluded in the pool query; off-topic when filtered |
-| Weighted scorer     | `Σ weight × predicted action`, the value model below                                                                                                          |
-| Author diversity    | The k-th paper by an author already ranked above keeps `0.75·0.5^k + 0.25` of its score                                                                       |
-| OON scorer          | A paper outside the topics the reader chose keeps 0.75 of its score                                                                                           |
-| Selection           | Top of the ranking with an MMR rerank, the page caps and one exploration slot                                                                                 |
-| Side effects        | The session stores what it served; impressions and reactions arrive from the client                                                                           |
+| X stage             | Here                                                                                                                                                                                  |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Query hydration     | The reader's action sequence: their last 256 papers and what they did with each (`sequencePaperIds`, `actionSequence`)                                                                |
+| In-network source   | The topics a reader follows (chosen at onboarding, then learned from engagement; three at most), read 60 deep each (`followedTopics`, `catalog.ts`)                                   |
+| Out-of-network      | Every other topic, read for its best 12, so no field is left out and none can crowd the rest out of the candidates                                                                    |
+| Pre-scoring filters | Dismissed papers never return; papers read in the last 14 days and papers this session already served are excluded in the pool query; outside the chosen topics or tags when filtered |
+| Weighted scorer     | `Σ weight × predicted action`, the value model below                                                                                                                                  |
+| Author diversity    | The k-th paper by an author already ranked above keeps `0.75·0.5^k + 0.25` of its score                                                                                               |
+| OON scorer          | A paper outside the topics the reader chose keeps 0.75 of its score                                                                                                                   |
+| Selection           | Top of the ranking with an MMR rerank, the page caps and one exploration slot                                                                                                         |
+| Side effects        | The session stores what it served; impressions and reactions arrive from the client                                                                                                   |
 
-1. **Candidates** — the pool, asked only for what this reader may still be shown. A selected
-   topic reads its `acclaimed` and `rising` streams 200 deep. The unfiltered feed reads the same
+1. **Candidates** — the pool, asked only for what this reader may still be shown. Chosen
+   topics read their `acclaimed` and `rising` streams 200 deep. Chosen tags narrow every window
+   in the pool query itself (a case-insensitive match on `papers.tags`), and every topic is then
+   read 200 deep for them, so a window of N is N tagged papers. The unfiltered feed reads the same
    two streams for every topic, followed topics deeper. `latest` and `citations` read `newest` and
    `most-cited` and keep that order through the page.
 2. **Score** — X predicts a probability per action with a transformer and sums them with fixed
@@ -382,7 +422,8 @@ dismissal replaces everything else the reader did with that paper.
   itself never returns either way.
 - _Hard page caps on top of the diversity scorer._ X attenuates and lets selection sort it out.
   Here a page of 10 also holds at most two papers per primary topic and one per author, because
-  rotation is a bug in this product (§1). A topic-filtered feed is exempt from its own topic's cap.
+  rotation is a bug in this product (§1). A filtered feed is exempt from the cap for its chosen
+  topics, and a tag-filtered feed for every topic, since one keyword can live in one field.
 - _An exploration slot._ One slot per page is taken from below the top 40% of the ranking and
   logged with `exploration: true`. X has none.
 - _Followed topics, not followed accounts._ The in-network source and the out-of-network discount
@@ -414,7 +455,9 @@ what a reader can do, that it learns, and a single Continue (Escape does the sam
 stored flag: it shows whenever the picks do. Then 15 candidate papers dealt across topics, in one
 scrollable list; reader picks ≥ 5 "keep scrolling" / throws the rest away. The keeps are the first
 impressions the value model reads and the rejections are its first dismissals. Skippable ("just
-show me the front page") — then everything is exploration for the first 20 impressions.
+show me the front page") — then everything is exploration for the first 20 impressions. Keep and
+Skip are one stamp in two inks: pressed, Keep prints blue and Skip red, and the clipping's frame
+takes the same ink.
 
 ### 8.3 Explainability
 
@@ -450,7 +493,7 @@ trend(p) = log10(1 + citations(p) / yearsInPrint(p))   // yearsInPrint = max(1, 
 ```
 
 - **Lead** — the papers the pool holds from the `rising` stream: the most-cited works of the last
-  twelve months, for the selected topic or, unfiltered, for every topic (the best of each, so the
+  twelve months, for the chosen topics or, unfiltered, for every topic (the best of each, so the
   edition spans every field instead of the one field that is cited most), plus every pooled
   paper a reader liked, saved or opened in the last seven days. Ranked by `trend`, ties by paper
   id. The stream is supplied like any other (§7): its head is read again each day and it is read
@@ -465,22 +508,22 @@ trend(p) = log10(1 + citations(p) / yearsInPrint(p))   // yearsInPrint = max(1, 
 - **Same rules as the front page** — hidden papers never appear, papers read in the last 14 days
   are held back, a page holds at most two papers per primary topic and one per author, and one
   slot per page explores. The lead is therefore spread over the first pages rather than printed
-  as a strict top-N, and a topic filter narrows lead and feed alike.
+  as a strict top-N, and a filter narrows lead and feed alike.
 - **Fallback** — with nothing rising in the pool, reader activity alone leads and the rest is the
   feed.
 - The order is the only readout. No rank, score, velocity or reader count is printed.
 
 Both terms are log-damped so one runaway count cannot own the lead. The weighting between them is
-uncalibrated until there are enough readers to measure it. The desk links each edition to the
-other; on the trending edition it offers topics but no edition order, because the order is the
-edition.
+uncalibrated until there are enough readers to measure it. The tabs under the nameplate switch
+editions; on the trending edition the filter sheet offers topics and tags but no order, because
+the order is the edition.
 
 ## 9. API surface (Effect RPC, existing `domain-rpc` pattern)
 
 | Procedure         | Input                                       | Output                                      |
 | ----------------- | ------------------------------------------- | ------------------------------------------- |
-| `feed.next`       | `{topic, sort, cursor}`                     | `FeedPage {items, nextCursor, exploration}` |
-| `feed.react`      | `{paperId, kind, active, dwellMs?}`         | `{item: FeedItem}`                          |
+| `feed.next`       | `{topics, tags, sort, cursor}`              | `FeedPage {items, nextCursor, exploration}` |
+| `feed.react`      | `{paperId, kind, active, dwellMs?}`         | `{item: FeedItem}`; `SignInRequired` (§5.8) |
 | `feed.impression` | `{paperId, dwellMs, position, exploration}` | `void` (batched client-side)                |
 | `profile.save`    | `{name, institution, interests}`            | `ReaderProfile`                             |
 | `profile.onboard` | `{keptPaperIds, rejectedPaperIds}`          | `{seeded: true}`                            |
@@ -492,7 +535,7 @@ the server. `feed.next` is never called per reaction; the client keeps a 12-item
 ## 10. Client state
 
 - `feedAtom` (queue + cursor), `profileAtom`, `savedAtom` — all Effect atoms with `Atom.family`
-  keyed by `{topic, sort}`.
+  keyed by `{topics, tags, sort}`.
 - Prefetch when queue ≤ 4. Deduplicate by `paper.id` on append — the client refuses duplicates even
   if the server errs.
 - Impression: `IntersectionObserver` at `threshold: 0.6`, arm at 400ms, flush dwell on exit.
