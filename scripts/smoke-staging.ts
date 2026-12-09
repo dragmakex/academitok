@@ -98,6 +98,8 @@ async function checkBrowserJourney(): Promise<void> {
 
     const skipButton = page.getByRole("button", { name: "Skip this" })
     if (await skipButton.isVisible({ timeout: 5_000 }).catch(() => false)) {
+      // The introduction dialog opens over the picks; it goes first.
+      await page.getByRole("button", { name: "Continue" }).click()
       await skipButton.click()
     }
 

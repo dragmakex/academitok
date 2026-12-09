@@ -76,6 +76,8 @@ export const registry = {
       "Onboarding selection clipping — framed paper candidate with aligned Keep/Skip editorial stamps and three visual states",
     "components/OnboardingSheet.tsx":
       "Scrollable onboarding surface — pinned folio header, single vertically scrollable candidate list, and pinned action bar across all viewport sizes",
+    "components/IntroSheet.tsx":
+      "Welcome card — focus-trapped kicker, title, numbered points and one action that Escape also takes; opens onboarding before the picks",
     "components/PaperPage.tsx":
       "Canonical permalink surface — full broadsheet clipping with citation copy",
     "components/CopyBlock.tsx":

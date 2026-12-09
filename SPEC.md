@@ -382,10 +382,12 @@ page costs the same for a reader with 10 impressions as with 256. Revisit all of
 
 ### 8.2 Cold start
 
-Onboarding before the first page: 15 candidate papers dealt across topics, in 3 pages of 5; reader
-picks ≥ 5 "keep scrolling" / throws the rest away. The keeps are the first impressions the value
-model reads and the rejections are its first dismissals. Skippable ("just show me the front
-page") — then everything is exploration for the first 20 impressions.
+Onboarding before the first page opens on one introduction card (`IntroSheet`): what the deck is,
+what a reader can do, that it learns, and a single Continue (Escape does the same). It holds no
+stored flag: it shows whenever the picks do. Then 15 candidate papers dealt across topics, in one
+scrollable list; reader picks ≥ 5 "keep scrolling" / throws the rest away. The keeps are the first
+impressions the value model reads and the rejections are its first dismissals. Skippable ("just
+show me the front page") — then everything is exploration for the first 20 impressions.
 
 ### 8.3 Explainability
 
