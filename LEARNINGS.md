@@ -56,3 +56,11 @@ Use `.pi/vision.sh` and stop re-probing.
 - 2026-12-05: OpenAlex cursor paging (`cursor=*`) now answers 401 without an API key past the first page; numbered paging (`page=N`, up to result 10,000) needs none. Without a key all requests from one address share $0.10 a day at $0.0001 per list request (see the `x-ratelimit-*` response headers); a free key (`api_key=`) has its own $1. `select=` cuts a 100-work page from megabytes to a few hundred kilobytes.
 - 2026-12-05: Drizzle 0.45 does top-N-per-group in one typed query: `.from(sql\`jsonb_array_elements_text(...) AS wanted(topic)\`).crossJoinLateral(subquery.as("best"))`with`select({ best: best._.selectedFields })`. Pass a long id list as one JSON parameter (`id NOT IN (SELECT jsonb_array_elements_text(${json}::jsonb))`), not as an expanded`IN (...)`: a list repeated per branch runs into Postgres's 65,535-parameter limit.
 - 2026-12-05: `ALTER TABLE … ADD COLUMN IF NOT EXISTS x text GENERATED ALWAYS AS (…) STORED` works on PGlite and Postgres alike and gives a jsonb expression a plain indexable column (`papers.primary_topic`); Drizzle's `.generatedAlwaysAs(sql\`…\`)` keeps it out of inserts.
+- 2026-12-09: Tailwind 4 type tokens carry their own tracking and leading: `--text-meta`,
+  `--text-meta--letter-spacing`, `--text-meta--line-height` in `@theme` give one `text-meta` class,
+  and a later `tracking-[…]`/`leading-…` still overrides it. `@custom-variant short (@media
+  (max-height: 32rem));` gives a named `short:` variant that wins over `md:` (custom variants are
+  emitted after the built-ins). `lucide-react` icons take a rem string (`size="1.25rem"`), so they
+  scale with the root on a 4K panel like everything else.
+- 2026-12-09: Tailwind's `border-2`, `outline-2` are literal pixels; on a canvas wider than 1920px
+  the root font grows but they do not. Heavy rules and focus rings are `[0.125rem]` for that reason.

@@ -58,6 +58,19 @@
   --spacing-l: 1.5rem;
   --spacing-xl: 2rem;
   --spacing-2xl: 3rem;
+  /* Apple's minimum hit target, 44pt: every pressable control is at least this tall. */
+  --spacing-touch: 2.75rem;
+
+  /*
+   * Caps print roles. 11px is the smallest size Apple sets legible text at, so
+   * nothing on the sheet goes below `meta`; `control` labels what can be pressed.
+   */
+  --text-meta: 0.6875rem;
+  --text-meta--line-height: 1.35;
+  --text-meta--letter-spacing: 0.14em;
+  --text-control: 0.75rem;
+  --text-control--line-height: 1.2;
+  --text-control--letter-spacing: 0.14em;
 
   --radius-sm: 0rem;
   --radius-md: 0rem;
@@ -66,6 +79,9 @@
   --shadow-sm: none;
   --shadow-md: none;
 }
+
+/* Compact height: a phone on its side. The deck drops furniture before it drops the abstract. */
+@custom-variant short (@media (max-height: 32rem));
 
 @layer base {
   /*
@@ -87,6 +103,12 @@
     font-variant-numeric: oldstyle-nums;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+  }
+
+  /* Pressed states are drawn by the controls themselves, not the system flash. */
+  a,
+  button {
+    -webkit-tap-highlight-color: transparent;
   }
 
   a {

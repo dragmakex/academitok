@@ -105,8 +105,9 @@ describe("gazette shell metadata", () => {
     expect(manifest.short_name).toBe("AcademiTok")
     expect(manifest.start_url).toBe("/")
     expect(manifest.display).toBe("standalone")
-    expect(manifest.theme_color).toBe("oklch(0.18 0.012 60)")
-    expect(manifest.background_color).toBe("oklch(0.945 0.018 88)")
+    expect(manifest.theme_color).toBe("#ffffff")
+    expect(manifest.background_color).toBe("#ffffff")
+    expect(manifest.orientation).toBe("any")
     expect(JSON.stringify(manifest)).not.toContain("TanStack")
     expect(manifest.icons).toEqual([
       {
@@ -171,7 +172,7 @@ describe("gazette shell metadata", () => {
     expect(appleMeta("apple-mobile-web-app-status-bar-style")).toEqual([
       {
         name: "apple-mobile-web-app-status-bar-style",
-        content: "black-translucent",
+        content: "default",
       },
     ])
     expect(appleMeta("apple-mobile-web-app-title")).toEqual([

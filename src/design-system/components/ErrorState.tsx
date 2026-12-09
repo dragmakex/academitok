@@ -12,7 +12,8 @@ type ErrorStateProps = {
 }
 
 /**
- * Standard error-state pattern.
+ * Standard error-state pattern, laid out like `EmptyState`: a centred title,
+ * what happened, and the one action that recovers.
  *
  * Uses `role="alert"` so assistive technology immediately announces
  * the error to the user.
@@ -28,8 +29,8 @@ export function ErrorState(
   { actionLabel, description, onAction, title }: ErrorStateProps,
 ) {
   return (
-    <Card tone="danger">
-      <div role="alert">
+    <div role="alert" className="mx-auto w-full max-w-[32rem] text-center">
+      <Card tone="danger">
         <Stack gap="s" align="center">
           <Heading as="h2" tone="section">
             {title}
@@ -41,7 +42,7 @@ export function ErrorState(
             {actionLabel}
           </Button>
         </Stack>
-      </div>
-    </Card>
+      </Card>
+    </div>
   )
 }

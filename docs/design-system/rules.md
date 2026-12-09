@@ -27,7 +27,7 @@ The linter enforces this — unregistered files fail the build.
 - It **replaces a native HTML control** that app code would otherwise style directly
   (`Button`, `TextField`, `Checkbox`).
 - It **encapsulates a non-trivial visual contract** with multiple variants, states, or
-  internal structure that must stay consistent (`Tabs`, `Badge`, `StatCard`).
+  internal structure that must stay consistent (`ChoiceGroup`, `Dialog`, `Masthead`).
 - It is a **required state pattern** that every data surface must implement
   (`EmptyState`, `ErrorState`).
 - It is a **layout primitive** that cannot be expressed by composing existing primitives
@@ -69,9 +69,9 @@ The linter enforces this automatically.
 
 For interactive and semantic elements, use components from `src/design-system/**`:
 
-- `Button` instead of a styled `<button>`
+- `Button`, `LinkButton`, `IconButton` instead of a styled `<button>` or `<a>`
 - `TextField` instead of a styled `<input>`
-- `Card`, `Badge`, `Tabs`, `EmptyState`, `ErrorState` for surfaces and patterns
+- `Card`, `Dialog`, `ChoiceGroup`, `Notice`, `EmptyState`, `ErrorState` for surfaces and patterns
 
 ### 4. No className in application code
 
@@ -91,6 +91,19 @@ Use design-system wrappers.
 
 Route and feature components compose structure and data flow.
 Visual implementation belongs in the design-system layer.
+
+### 8. Meet Apple's interface floor
+
+The newspaper is the look; Apple's Human Interface Guidelines are the floor under it:
+
+- Every control is at least 44pt on both edges. Build it on `controlClass`, never by hand.
+- No text below `text-meta` (11px). Caps labels use `text-meta` or `text-control`.
+- One `primary` action per screen. A glyph-only control carries a `label`.
+- Navigation sits where Apple puts it: back and the desk at the leading edge, the screen's
+  one extra action at the trailing edge. A back control names the screen it returns to.
+- Destructive actions act at once and offer Undo; notices never cover the controls in use.
+- Every surface works from a 320×568 phone, upright and on its side, to a 4K TV: rem sizes only,
+  safe-area insets respected, `short:` drops furniture before content.
 
 ## Exceptions
 

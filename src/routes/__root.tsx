@@ -1,3 +1,8 @@
+import { EmptyState } from "@/design-system/components/EmptyState"
+import { ErrorState } from "@/design-system/components/ErrorState"
+import { LinkButton } from "@/design-system/components/LinkButton"
+import { Masthead } from "@/design-system/components/Masthead"
+import { Page } from "@/design-system/components/Page"
 import { initClient, SentryErrorBoundary } from "@/lib/client-init"
 import { loadReactGrab } from "@/lib/react-grab-loader"
 import { RegistryProvider } from "@effect/atom-react"
@@ -7,6 +12,7 @@ import { TanStackRouterDevtoolsPanel } from "@tanstack/react-router-devtools"
 import { useEffect } from "react"
 import * as React from "react"
 import appCss from "../styles.css?url"
+import { backToFrontPage } from "./-lib/navigation"
 
 export const rootHead = () => ({
   meta: [
@@ -26,16 +32,19 @@ export const rootHead = () => ({
         "A full-screen, swipe-native feed of academic papers set like a print-era broadsheet. Metadata and open-access links from OpenAlex; no PDFs, no paywall.",
     },
     {
+      // The browser chrome is printed on the same paper as the page.
       name: "theme-color",
-      content: "oklch(0.18 0.012 60)",
+      content: "#ffffff",
     },
     {
       name: "apple-mobile-web-app-capable",
       content: "yes",
     },
     {
+      // Black type on a white bar: the sheet is white, so translucent white
+      // status text would vanish into the nameplate.
       name: "apple-mobile-web-app-status-bar-style",
-      content: "black-translucent",
+      content: "default",
     },
     {
       name: "apple-mobile-web-app-title",
@@ -170,7 +179,46 @@ export const Route = createRootRoute({
   head: rootHead,
 
   shellComponent: RootDocument,
+  notFoundComponent: NotFound,
+  errorComponent: PressesStopped,
 })
+
+/**
+ * Renders the broadsheet notice for an address the edition does not print.
+ * @returns The not-found page.
+ */
+function NotFound() {
+  return (
+    <Page centered header={<Masthead back={backToFrontPage} />}>
+      <EmptyState
+        title="This page is not in the edition"
+        description="The link may be old or mistyped."
+        action={
+          <LinkButton href="/" variant="secondary">
+            Read the front page
+          </LinkButton>
+        }
+      />
+    </Page>
+  )
+}
+
+/**
+ * Renders the broadsheet notice for a screen that failed to print.
+ * @returns The error page, with a reload as its one way forward.
+ */
+function PressesStopped() {
+  return (
+    <Page centered header={<Masthead back={backToFrontPage} />}>
+      <ErrorState
+        title="The presses stopped"
+        description="This page could not be printed. Reload to try again."
+        actionLabel="Reload"
+        onAction={() => globalThis.location.reload()}
+      />
+    </Page>
+  )
+}
 
 /**
  * The root document component for the application.
@@ -197,13 +245,7 @@ function RootDocument({ children }: { children: React.ReactNode }) {
         <HeadContent />
       </head>
       <body>
-        <SentryErrorBoundary
-          fallback={
-            <div>
-              Something went wrong
-            </div>
-          }
-        >
+        <SentryErrorBoundary fallback={<PressesStopped />}>
           <RegistryProvider defaultIdleTTL={60_000}>
             {children}
           </RegistryProvider>

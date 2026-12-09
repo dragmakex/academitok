@@ -6,10 +6,10 @@
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "orientation": "portrait-primary",
+  "orientation": "any",
   "categories": ["education", "news", "productivity"],
-  "theme_color": "oklch(0.18 0.012 60)",
-  "background_color": "oklch(0.945 0.018 88)",
+  "theme_color": "#ffffff",
+  "background_color": "#ffffff",
   "icons": [
     {
       "src": "/icon-192.png",

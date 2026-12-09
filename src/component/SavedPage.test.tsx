@@ -3,17 +3,20 @@ import { expect, test, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { page } from "vitest/browser"
 
-const store = vi.hoisted(() => ({ saved: undefined as unknown }))
+const store = vi.hoisted(() => ({
+  saved: undefined as unknown,
+  toggle: vi.fn(),
+}))
 
 vi.mock("@effect/atom-react", () => ({
   useAtomValue: () => ({ _tag: "Success", value: store.saved }),
-  useAtomSet: () => () => {},
+  useAtomSet: () => store.toggle,
   useAtomRefresh: () => () => {},
 }))
 
 vi.mock("@/routes/-index/atoms", () => ({
   savedPageAtom: { _tag: "SavedPageAtom" },
-  removeSavedPaperAtom: { _tag: "RemoveSavedPaperAtom" },
+  toggleSavedPaperAtom: { _tag: "ToggleSavedPaperAtom" },
 }))
 
 const clipping = {
@@ -87,4 +90,18 @@ test("an empty morgue file hides the BibTeX export", async () => {
     .toHaveLength(
       0,
     )
+})
+
+test("removing a clipping can be undone from the notice", async () => {
+  store.saved = savedPage([clipping])
+  store.toggle.mockClear()
+  await render(<SavedPage />)
+
+  await page.getByRole("button", { name: /Remove A Kept Clipping/ }).click()
+  await expect.element(page.getByRole("status")).toHaveTextContent("Removed")
+  await page.getByRole("button", { name: "Undo" }).click()
+
+  // Remove and Undo are the same toggle on the same paper.
+  expect(store.toggle.mock.calls).toEqual([["paper-bibtex"], ["paper-bibtex"]])
+  expect(page.getByRole("button", { name: "Undo" }).elements()).toHaveLength(0)
 })

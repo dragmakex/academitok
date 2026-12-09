@@ -1,6 +1,5 @@
 import { CopyBlock } from "./CopyBlock"
 import { LinkButton } from "./LinkButton"
-import { Masthead } from "./Masthead"
 
 type PaperPageProps = {
   readonly abstract: string
@@ -27,13 +26,14 @@ type PaperPageProps = {
 }
 
 const factLabelClass =
-  "m-0 font-label text-[0.62rem] font-bold uppercase tracking-[0.16em] text-ink-muted"
+  "m-0 font-label text-meta font-bold uppercase tracking-[0.16em] text-ink-muted"
 const factValueClass = "m-0 font-body text-[0.9rem] leading-[1.3]"
-const linkClass =
-  "font-label text-[0.64rem] font-bold uppercase tracking-[0.14em] text-ink underline underline-offset-4 hover:text-ink-muted focus-visible:outline-2 focus-visible:outline-ink"
 
 /**
- * Renders the canonical broadsheet clipping for one paper.
+ * Renders the canonical broadsheet clipping for one paper: headline, byline
+ * and the one action the page exists for (read the paper), the abstract, then
+ * the record and the citation tools in the side column. The nameplate and the
+ * way back belong to the page around it.
  * @param props - Paper metadata and the prepared citation.
  * @param props.citation - Plain-text citation copied to the clipboard.
  * @param props.bibtexHref - Download URL for the clipping's BibTeX entry.
@@ -41,12 +41,10 @@ const linkClass =
  */
 export function PaperPage(props: PaperPageProps) {
   return (
-    <article className="mx-auto w-full max-w-[58rem] bg-paper text-ink">
-      <Masthead section="The archive" />
-
-      <div className="mt-l grid gap-l md:grid-cols-[minmax(0,1fr)_15rem]">
+    <article className="w-full bg-paper text-ink">
+      <div className="grid gap-l md:grid-cols-[minmax(0,1fr)_16rem] md:gap-xl">
         <div className="min-w-0">
-          <p className="m-0 border-y border-rule-soft py-2xs text-center font-label text-[0.66rem] font-bold uppercase tracking-[0.22em] text-ink">
+          <p className="m-0 border-y border-rule-soft py-2xs text-center font-label text-meta font-bold uppercase tracking-[0.22em] text-ink">
             {props.topics.join(" / ") || "Research"}
           </p>
           <h1 className="mt-s m-0 text-center font-display text-[clamp(2rem,4.6vw,3.1rem)] leading-[1.03] font-bold tracking-[-0.025em]">
@@ -58,18 +56,27 @@ export function PaperPage(props: PaperPageProps) {
           {props.tags.length === 0
             ? null
             : (
-              <p className="mt-xs m-0 text-center font-label text-[0.62rem] font-bold uppercase tracking-[0.16em] text-ink-muted">
+              <p className="mt-xs m-0 text-center font-label text-meta font-bold uppercase tracking-[0.16em] text-ink-muted">
                 {props.tags.join(" · ")}
               </p>
             )}
-          <div className="mx-auto mt-s h-px w-16 bg-ink" />
-          <p className="mt-s max-w-[62ch] mx-auto hyphens-auto text-justify font-body text-[1.0625rem] leading-[1.45]">
+          {props.externalUrl === undefined
+            ? null
+            : (
+              <div className="mt-m flex justify-center">
+                <LinkButton href={props.externalUrl} target="_blank">
+                  Read the paper
+                </LinkButton>
+              </div>
+            )}
+          <div className="mx-auto mt-m h-px w-16 bg-ink" />
+          <p className="mx-auto mt-m mb-0 max-w-[62ch] font-body text-[1.0625rem] leading-[1.5] md:hyphens-auto md:text-justify">
             {props.abstract}
           </p>
         </div>
 
-        <aside className="border-t-2 border-ink pt-s md:border-t-0 md:border-l md:border-l-rule-soft md:pl-m">
-          <p className="m-0 font-label text-[0.62rem] font-bold uppercase tracking-[0.16em]">
+        <aside className="border-t-[0.125rem] border-ink pt-s md:border-t-0 md:border-l md:border-l-rule-soft md:pl-l">
+          <p className="m-0 font-label text-meta font-bold uppercase tracking-[0.16em]">
             The record
           </p>
           <dl className="mt-xs m-0 grid grid-cols-2 gap-x-s gap-y-xs">
@@ -89,7 +96,7 @@ export function PaperPage(props: PaperPageProps) {
                 {props.venue}
                 {props.establishedJournal
                   ? (
-                    <span className="mt-2xs block font-label text-[0.62rem] font-bold uppercase tracking-[0.14em]">
+                    <span className="mt-2xs block font-label text-meta font-bold uppercase">
                       Established journal
                     </span>
                   )
@@ -186,41 +193,21 @@ export function PaperPage(props: PaperPageProps) {
             </div>
           </dl>
 
-          <div className="mt-l">
+          <div className="mt-l flex flex-col gap-s">
             <CopyBlock
               actionLabel="Copy citation"
               announcement="Citation copied to the clipboard"
               label="Cite this"
               text={props.citation}
             />
-            <div className="mt-s">
-              <LinkButton
-                href={props.bibtexHref}
-                target="_self"
-                variant="secondary"
-                download="academitok-clipping.bib"
-              >
-                Export BibTeX
-              </LinkButton>
-            </div>
-          </div>
-
-          <div className="mt-l flex flex-col gap-xs">
-            {props.externalUrl === undefined
-              ? null
-              : (
-                <a
-                  className={linkClass}
-                  href={props.externalUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  Open source
-                </a>
-              )}
-            <a className={linkClass} href="/">
-              Back to the edition
-            </a>
+            <LinkButton
+              block
+              href={props.bibtexHref}
+              variant="secondary"
+              download="academitok-clipping.bib"
+            >
+              Export BibTeX
+            </LinkButton>
           </div>
         </aside>
       </div>

@@ -65,8 +65,8 @@ The document itself never scrolls. The deck scrolls inside its sheet, and the pr
 (`/saved`, `/paper/$id`) scroll inside their own `main`, so content below the fold stays reachable
 while the deck keeps the viewport.
 
-The app is also installable: `public/manifest.json` declares scope, standalone display and
-portrait orientation, and a hand-rolled `public/sw.js` precaches the shell. The worker skips `/api/`
+The app is also installable: `public/manifest.json` declares scope, standalone display, any
+orientation and a white theme and launch colour (the paper), and a hand-rolled `public/sw.js` precaches the shell. The worker skips `/api/`
 by construction — an RPC answer must never be replayed from cache — and registration is gated on
 `import.meta.env.PROD` so no dev server can serve a stale shell.
 
@@ -85,41 +85,42 @@ by construction — an RPC answer must never be replayed from cache — and regi
 
 ### 5.2 Navigation and actions
 
-| Input                                               | Action            | Notes                                                          |
-| --------------------------------------------------- | ----------------- | -------------------------------------------------------------- |
-| Swipe up / wheel down / `ArrowDown` / `j` / `Space` | next clipping     | `Space` respects focused element                               |
-| Swipe down / wheel up / `ArrowUp` / `k`             | previous clipping | Re-emitting `previous` never re-arms the impression            |
-| Double-tap / `l` / rail heart                       | like              | vermilion stamp animation, removable                           |
-| `s` / rail bookmark                                 | save              | toast "filed in clippings"                                     |
-| `h` / rail cross                                    | hide              | removes from feed, topic affinity penalty, undo via toast (5s) |
-| `o` / rail arrow / `Enter` on link                  | open source       | new tab, `rel="noopener noreferrer"`, tracked                  |
-| `d` / rail dots                                     | open desk drawer  | focus trap, `Esc` closes                                       |
-| `?`                                                 | shortcut sheet    | focus trap, `Esc` closes, rows read the key table              |
+| Input                                               | Action            | Notes                                                            |
+| --------------------------------------------------- | ----------------- | ---------------------------------------------------------------- |
+| Swipe up / wheel down / `ArrowDown` / `j` / `Space` | next clipping     | `Space` respects focused element                                 |
+| Swipe down / wheel up / `ArrowUp` / `k`             | previous clipping | Re-emitting `previous` never re-arms the impression              |
+| Double-tap / `l` / rail heart                       | like              | heart fills and the stamp inverts, removable                     |
+| `s` / rail bookmark                                 | save              | notice "Saved" with View → `/saved`; again: "Removed from saved" |
+| `h` / rail eye-slash                                | hide              | removes from feed, topic affinity penalty, undo via notice (5s)  |
+| `o` / the sheet / `Enter` on link                   | open source       | new tab, `rel="noopener noreferrer"`, tracked                    |
+| `d` / nameplate menu                                | open desk drawer  | focus trap, `Esc` closes                                         |
+| `?`                                                 | shortcut sheet    | focus trap, `Esc` closes, rows read the key table                |
 
-Rail sits in the right margin, outside the text measure, as a vertical column of icon + micro-label.
+The rail is a band under the sheet, aligned to the text column: like, save, share and hide stamps
+at the leading edge, previous/next chevrons at the trailing edge. Notices float above it, never on
+it. Deck shortcuts are off while the onboarding picks hold the screen.
 
 ### 5.3 Slide anatomy (the clipping)
 
 ```
 ┌─────────────────────────────────────────────────┐ full-bleed nameplate band
-│                  AcademiTok                     │ blackletter, over blurred newsprint
-├─────────────────────────────────────────────────┤ 3px ink rule + hairline
+│ [≡]               AcademiTok               [▥]  │ desk opener · wordmark · saved clippings
+├─────────────────────────────────────────────────┤ heavy ink rule
 │  ┌───────────────────────────────────────────┐  │
 │  │ ARTIFICIAL INTELLIGENCE · 412 CIT · 6 MIN │  │ kicker, caps, 0.2em tracking
 │  │                                           │  │
-│  │ Scaling Sparse Mixture-of-Experts         │  │ display serif, ≤26ch, one screen
+│  │ Scaling Sparse Mixture-of-Experts         │  │ display serif, ≤27ch, one screen
 │  │ Routing Without Token Collapse            │  │
 │  │ A. Author, B. Author et al. · 2025        │  │ byline: first two authors, year
 │  │ ▮ESTABLISHED JOURNAL▮ NATURE              │  │ stamp + venue, core journals only
 │  │                                           │  │
-│  │ abstract, set in two newspaper columns    │  │ body, 1.5 leading
+│  │ abstract, fitted to the height left       │  │ body, 1.45 leading
 │  │                                           │  │
 │  │ ▯HEALTH▯ ▯SPARSE ROUTING▯ ▯MOE▯           │  │ tags, one line, never wraps
 │  │ Read the paper →                          │  │ the whole sheet is one link
-│  │ ♥  ▢  ↑                                   │  │ 44px ink stamps: like, save, share
-│  └───────────────────────────────────────────┘  │ sheet: paper on the field
+│  └───────────────────────────────────────────┘  │ sheet: one centred column, 44rem
 ├─────────────────────────────────────────────────┤
-│                     ↑ │ ↓                       │ pager band, mirrors the nameplate
+│  ♥  ▢  ↑  ⊘                            ⌃   ⌄    │ rail: 44pt stamps like, save, share, hide; pager
 └─────────────────────────────────────────────────┘
 ```
 
@@ -143,37 +144,44 @@ is here.
 
 The saved shelf and the permalink print the same stamp and tags.
 
+On a short screen (`max-height: 32rem`, a phone on its side) the headline widens to 48ch and
+clamps at three lines, and the tags and the "Read the paper" prompt drop out, so the abstract
+keeps its lines.
+
 ### 5.3a The field the deck is printed on
 
 One pre-blurred crop of the reference newspaper (`public/newsprint.webp`) fills the viewport,
 without tiling on wide screens. The masthead always spans the viewport, and the centre column reaches
-the bottom edge. Below 64rem the feed spans the same width as the masthead and the texture is shown
-only in the masthead. On these screens the reading desk opener is a cell of the
-nameplate band, left of the wordmark, so it can neither cover the wordmark nor hang over the rule
-whatever height the band takes. From 64rem up it is pinned to the left edge at mid-height, in the
-margin beside the sheet.
+the bottom edge. Below 48rem the feed spans the same width as the masthead and the texture is shown
+only in the masthead; from 48rem up the sheet is `min(92%, 52rem)` wide, so a wide screen shows
+more newspaper, not a longer line. At every width the nameplate band is three cells: the reading
+desk opener at the leading edge, the wordmark centred, the saved clippings at the trailing edge.
+The side cells are 44pt squares, so nothing can cover the wordmark or hang over the rule.
 
 Above a 1920×1080 canvas the root font size scales with the screen
 (`max(100%, min(0.8333vw, 1.4815vh))`). Every size in the design system is rem-based, icons
 included, so a 4K panel lays out exactly like a 1080p one at twice the size (a ~91px headline on a
-~2230px sheet) instead of printing a postage stamp in the middle of the wall. Below that canvas the
+~1660px sheet) instead of printing a postage stamp in the middle of the wall. Below that canvas the
 reader's own font size is untouched.
 
 ### 5.4 Newspaper identity (design tokens)
 
 Extend `src/styles.css` `@theme`; never hardcode colour in components.
 
-| Token                | Value     | Use                            |
-| -------------------- | --------- | ------------------------------ |
-| `--color-ink`        | `#0b0b0b` | headline, body, stamps         |
-| `--color-ink-muted`  | `#4f4f4f` | kicker tail, secondary lines   |
-| `--color-paper`      | `#ffffff` | sheet ground, nameplate, pager |
-| `--color-paper-deep` | `#ffffff` | the ground under the field     |
-| `--color-rule`       | `#0b0b0b` | heavy rules                    |
-| `--color-rule-soft`  | `#6b6b6b` | hairlines inside a sheet       |
-| `--color-stamp`      | `#0b0b0b` | alias of ink; no second colour |
-| `--radius-*`         | `0rem`    | squares only                   |
-| `--shadow-*`         | `none`    | depth comes from rule weight   |
+| Token                | Value       | Use                                          |
+| -------------------- | ----------- | -------------------------------------------- |
+| `--color-ink`        | `#0b0b0b`   | headline, body, stamps                       |
+| `--color-ink-muted`  | `#4f4f4f`   | kicker tail, secondary lines                 |
+| `--color-paper`      | `#ffffff`   | sheet ground, nameplate, pager               |
+| `--color-paper-deep` | `#ffffff`   | the ground under the field                   |
+| `--color-rule`       | `#0b0b0b`   | heavy rules                                  |
+| `--color-rule-soft`  | `#6b6b6b`   | hairlines inside a sheet                     |
+| `--color-stamp`      | `#0b0b0b`   | alias of ink; no second colour               |
+| `--radius-*`         | `0rem`      | squares only                                 |
+| `--shadow-*`         | `none`      | depth comes from rule weight                 |
+| `--text-meta`        | `0.6875rem` | kickers, folio, tags, stamps: the 11px floor |
+| `--text-control`     | `0.75rem`   | every control label                          |
+| `--spacing-touch`    | `2.75rem`   | 44pt: the smallest control edge              |
 
 Monochrome is absolute: **no accent colour exists**. The retired `--color-stamp` red stays retired.
 There is no dark mode; the paper is printed once. `--font-masthead` is Chomsky (SIL OFL) and is used
@@ -183,8 +191,27 @@ is the system serif set in caps for kickers.
 ### 5.5 Motion
 
 Scroll-snap does the heavy lifting. Only three animations exist: snap settle (240ms
-`cubic-bezier(.2,.8,.2,1)`), stamp press (scale .92 → 1, 180ms), toast slide (200ms). All wrapped in
-`@media (prefers-reduced-motion: reduce)` → no transform, no transition.
+`cubic-bezier(.2,.8,.2,1)`), stamp press (scale .97 while pressed, 100ms), the desk sliding in
+(200ms). All wrapped in `@media (prefers-reduced-motion: reduce)` → no transform, no transition.
+
+### 5.6 Interface standard
+
+The newspaper is the look; Apple's Human Interface Guidelines are the floor under it
+(`docs/design-system/rules.md` § 8).
+
+- **One control recipe.** Buttons, links drawn as buttons, glyph stamps and choice sets share
+  `foundation/control.ts`: 44pt on both edges, caps label, press stamp, rem focus ring, pressed
+  state from `aria-pressed`. One `primary` per screen.
+- **Navigation where Apple puts it.** The deck: desk opener leading, saved clippings trailing.
+  Every printed page (`/saved`, `/paper/$id`, sign-in, not found, error): a back control at the
+  leading edge named for its destination ("Front page"), the page's one extra action trailing.
+- **The desk, most used first.** Topic (wrapping choice stamps), Order (For you · Latest · Most
+  cited, segmented), Sections (Trending or Front page, Saved clippings), Account, Pass it on.
+- **Pop-ups are one sheet.** The welcome card and the shortcut sheet are both `Dialog`: title row,
+  scrolling body, pinned footer, focus trapped, Escape closes.
+- **Undo over confirm.** Hide and remove act at once and offer Undo in a notice.
+- **Every screen.** 320×568 upright and on its side up to a 4K TV; safe-area insets respected;
+  `src/component/Responsive.test.tsx` holds the 44pt floor and the no-sideways-scroll rule there.
 
 ## 6. Data model
 
@@ -498,6 +525,8 @@ No cover images in P0 — that is a newspaper, and it keeps the budget honest.
 - Reduced motion: no transform animations; `scroll-behavior: auto`.
 - Contrast: ink on paper ≥ 12:1; muted ink ≥ 5:1; stamp on paper ≥ 4.5:1 for text, 3:1 for graphics.
 - Zoom 200% must not clip headlines: clamp + `overflow-wrap`.
+- Targets: every control is at least 44pt on both edges; no text is set below 11px (`text-meta`).
+- Every glyph-only control carries a label, which is also its pointer tooltip.
 
 ## 13. Testing
 

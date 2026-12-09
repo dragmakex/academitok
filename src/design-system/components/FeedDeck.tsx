@@ -20,21 +20,35 @@ type FeedDeckProps = Omit<HTMLAttributes<HTMLElement>, "className"> & {
   readonly snap?: boolean | undefined
   /** Ref to the scroll container, for surfaces that reposition it (onboarding). */
   readonly scrollRef?: RefObject<HTMLDivElement | null> | undefined
+  /** Control at the trailing edge of the nameplate band. */
+  readonly trailing?: ReactNode | undefined
 }
 
 /**
- * Keeps the softened newspaper stationary behind the scrolling paper.
+ * Keeps the softened newspaper stationary behind the scrolling paper. From
+ * 48rem up the paper is one column of readable width (52rem at most, so a
+ * wide screen shows more newspaper, not a wider line), centred on the field.
  * @param props - Slides, live announcement, section attributes, snap toggle.
  * @param props.edition - Edition name printed once under the nameplate.
  * @param props.menu - Desk opener state and toggle.
  * @param props.snap - Whether the scroll container snaps one slide per viewport.
  * @param props.scrollRef - Receives the inner scroll container element.
+ * @param props.trailing - Control at the trailing edge of the nameplate.
  * @param props.ref - Forwarded deck section.
  * @returns The reading deck.
  */
 export const FeedDeck = forwardRef<HTMLElement, FeedDeckProps>(
   function FeedDeck(
-    { announcement, children, edition, menu, scrollRef, snap = true, ...props },
+    {
+      announcement,
+      children,
+      edition,
+      menu,
+      scrollRef,
+      snap = true,
+      trailing,
+      ...props
+    },
     ref,
   ) {
     return (
@@ -48,10 +62,15 @@ export const FeedDeck = forwardRef<HTMLElement, FeedDeckProps>(
         <div className="sr-only" aria-live="polite" aria-atomic="true">
           {announcement}
         </div>
-        <Masthead variant="banner" section={edition} menu={menu} />
+        <Masthead
+          variant="banner"
+          section={edition}
+          menu={menu}
+          trailing={trailing}
+        />
         <div
           ref={scrollRef}
-          className={`mx-auto min-h-0 w-full flex-1 overflow-y-auto overscroll-y-contain bg-paper pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] md:w-[min(92%,clamp(40rem,58vw,72rem))] md:border-x md:border-rule-soft ${
+          className={`mx-auto min-h-0 w-full flex-1 overflow-y-auto overscroll-y-contain bg-paper pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] md:w-[min(92%,52rem)] md:border-x md:border-rule-soft ${
             snap ? "snap-y snap-mandatory" : ""
           }`}
         >

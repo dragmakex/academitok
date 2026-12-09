@@ -1,19 +1,20 @@
 import type { Topic, TopicFilter } from "@/api/paper-schema"
-import { Card } from "@/design-system/components/Card"
+import { ChoiceGroup } from "@/design-system/components/ChoiceGroup"
 import { EmptyState } from "@/design-system/components/EmptyState"
 import { ErrorState } from "@/design-system/components/ErrorState"
 import { LinkButton } from "@/design-system/components/LinkButton"
 import { Masthead } from "@/design-system/components/Masthead"
+import { Notice, type NoticeAction } from "@/design-system/components/Notice"
 import { Page } from "@/design-system/components/Page"
 import { PageHeader } from "@/design-system/components/PageHeader"
 import { PaperSlide } from "@/design-system/components/PaperSlide"
-import { Tabs } from "@/design-system/components/Tabs"
 import { Text } from "@/design-system/components/Text"
 import { Stack } from "@/design-system/primitives/Stack"
 import { clippingTags } from "@/features/papers/labels"
 import { useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react"
-import { useState } from "react"
-import { removeSavedPaperAtom, savedPageAtom } from "../-index/atoms"
+import { useEffect, useState } from "react"
+import { savedPageAtom, toggleSavedPaperAtom } from "../-index/atoms"
+import { backToFrontPage } from "../-lib/navigation"
 
 /**
  * Renders the saved clippings list as a static broadsheet page.
@@ -25,11 +26,22 @@ export function SavedPage(
   { audience = {} }: { readonly audience?: Record<string, number> },
 ) {
   const pageAsync = useAtomValue(savedPageAtom)
-  const removeSaved = useAtomSet(removeSavedPaperAtom)
+  const toggleSaved = useAtomSet(toggleSavedPaperAtom)
   const refresh = useAtomRefresh(savedPageAtom)
   const [topic, setTopic] = useState<TopicFilter>("All")
+  const [notice, setNotice] = useState<
+    { readonly label: string; readonly action: NoticeAction } | null
+  >(null)
   const page = pageAsync._tag === "Success" ? pageAsync.value : undefined
   const topicCounts = new Map<Topic, number>()
+
+  useEffect(() => {
+    if (notice === null) {
+      return
+    }
+    const timer = window.setTimeout(() => setNotice(null), 5000)
+    return () => window.clearTimeout(timer)
+  }, [notice])
 
   for (const item of page?.items ?? []) {
     for (const topic of item.paper.topics) {
@@ -37,7 +49,7 @@ export function SavedPage(
     }
   }
 
-  const tabs: ReadonlyArray<{
+  const choices: ReadonlyArray<{
     readonly key: TopicFilter
     readonly label: string
     readonly count: number
@@ -52,35 +64,33 @@ export function SavedPage(
   const items = topic === "All"
     ? page?.items ?? []
     : (page?.items ?? []).filter((item) => item.paper.topics.includes(topic))
+  const filed = page?.items.length ?? 0
 
   return (
-    <Page>
-      <Masthead
-        left="The morgue file"
-        right={`${page?.items.length ?? 0} filed`}
-        section="Saved clippings"
-        trailing={page !== undefined && page.items.length > 0
-          ? (
-            <LinkButton
-              href="/api/saved.bib"
-              target="_self"
-              variant="secondary"
-              download="academitok-saved.bib"
-            >
-              BibTeX
-            </LinkButton>
-          )
-          : null}
-      />
+    <Page
+      header={
+        <Masthead
+          back={backToFrontPage}
+          left="The morgue file"
+          right={`${filed} filed`}
+          trailing={filed > 0
+            ? (
+              <LinkButton
+                href="/api/saved.bib"
+                variant="secondary"
+                download="academitok-saved.bib"
+              >
+                BibTeX
+              </LinkButton>
+            )
+            : undefined}
+        />
+      }
+    >
       <Stack gap="l">
         <PageHeader
           title="Saved clippings"
-          description="The morgue file: every paper you pinned while reading the edition."
-          actions={
-            <LinkButton href="/" variant="ghost">
-              Back to the edition
-            </LinkButton>
-          }
+          description="Every paper you saved while reading, ready to cite."
         />
 
         {pageAsync._tag === "Failure"
@@ -94,25 +104,28 @@ export function SavedPage(
           )
           : page === undefined
           ? (
-            <Card>
-              <Text tone="muted">
-                Reading the morgue file…
-              </Text>
-            </Card>
+            <Text tone="label">
+              Reading the morgue file…
+            </Text>
           )
           : page.items.length === 0
           ? (
             <EmptyState
               title="No clippings saved yet"
               description="Press Save in the rail of any paper and it is filed on this page."
+              action={
+                <LinkButton variant="secondary" href="/">
+                  Read the front page
+                </LinkButton>
+              }
             />
           )
           : (
             <>
-              <Tabs
-                id="saved-topic-tabs"
-                activeTab={topic}
-                items={tabs}
+              <ChoiceGroup
+                label="Filter by topic"
+                value={topic}
+                items={choices}
                 onChange={setTopic}
               />
               {items.length === 0
@@ -147,7 +160,19 @@ export function SavedPage(
                         tags={clippingTags(item.paper)}
                         externalUrl={item.paper.externalUrl}
                         filedByOthers={audience[item.paper.id] ?? 0}
-                        onUnsave={() => removeSaved(item.paper.id)}
+                        onUnsave={() => {
+                          toggleSaved(item.paper.id)
+                          setNotice({
+                            label: "Removed",
+                            action: {
+                              label: "Undo",
+                              onAction: () => {
+                                setNotice(null)
+                                toggleSaved(item.paper.id)
+                              },
+                            },
+                          })
+                        }}
                       />
                     ))}
                   </Stack>
@@ -155,6 +180,10 @@ export function SavedPage(
             </>
           )}
       </Stack>
+
+      {notice === null
+        ? null
+        : <Notice label={notice.label} action={notice.action} />}
     </Page>
   )
 }

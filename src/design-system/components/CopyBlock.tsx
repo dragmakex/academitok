@@ -1,3 +1,4 @@
+import { Button } from "@/design-system/components/Button"
 import { useState } from "react"
 
 type CopyBlockProps = {
@@ -6,9 +7,6 @@ type CopyBlockProps = {
   readonly label: string
   readonly text: string
 }
-
-const labelClass =
-  "m-0 font-label text-[0.62rem] uppercase tracking-[0.16em] text-ink-muted"
 
 /**
  * Renders a quoted plain-text block with a clipboard control.
@@ -32,16 +30,18 @@ export function CopyBlock(
   }
 
   return (
-    <div className="border border-ink px-s py-s">
-      <p className={labelClass}>
-        {label}
-      </p>
-      <p className="mt-2xs m-0 whitespace-pre-line break-words font-body text-[0.82rem] leading-[1.45]">
-        {text}
-      </p>
-      <button
-        className="mt-s min-h-9 w-full border border-ink bg-paper px-s py-xs font-label text-[0.68rem] font-bold uppercase tracking-[0.14em] text-ink cursor-pointer hover:bg-ink hover:text-paper disabled:cursor-not-allowed disabled:border-rule-soft disabled:text-ink-muted disabled:hover:bg-paper focus-visible:outline-2 focus-visible:outline-ink"
-        type="button"
+    <div className="flex flex-col gap-s border border-ink p-s">
+      <div>
+        <p className="m-0 font-label text-meta font-bold uppercase tracking-[0.16em] text-ink-muted">
+          {label}
+        </p>
+        <p className="mt-2xs m-0 whitespace-pre-line break-words font-body text-[0.875rem] leading-[1.45]">
+          {text}
+        </p>
+      </div>
+      <Button
+        block
+        variant="secondary"
         disabled={text === ""}
         onClick={copy}
       >
@@ -50,7 +50,7 @@ export function CopyBlock(
           : status === "failed"
           ? "Copy failed"
           : actionLabel}
-      </button>
+      </Button>
       <span className="sr-only" role="status" aria-live="polite">
         {status === "copied"
           ? announcement

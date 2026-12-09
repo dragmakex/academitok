@@ -8,8 +8,8 @@ const actions = {
   onLike: vi.fn(),
   onBookmark: vi.fn(),
   onShare: vi.fn(),
+  onHide: vi.fn(),
   onOpenSite: vi.fn(),
-  onOpenDesk: vi.fn(),
   onPrevious: vi.fn(),
   onNext: vi.fn(),
 }

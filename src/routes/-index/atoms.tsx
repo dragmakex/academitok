@@ -174,7 +174,11 @@ export const savedPageAtom = Object.assign(
   { remote: savedPageRemoteAtom },
 )
 
-export const removeSavedPaperAtom = runtime.fn<string>()(
+/**
+ * Flips one paper's saved state from the morgue file and reprints the list:
+ * Remove, and the Undo that follows it, are the same toggle.
+ */
+export const toggleSavedPaperAtom = runtime.fn<string>()(
   Effect.fnUntraced(function*(paperId, get) {
     const api = yield* Api
     const input = { kind: "bookmark", paperId } as const

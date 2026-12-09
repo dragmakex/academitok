@@ -11,8 +11,8 @@ import {
   dashboardSnapshotAtom,
   reactionFailureAtom,
   reactToPaperAtom,
-  removeSavedPaperAtom,
   restoreHiddenPaperAtom,
+  toggleSavedPaperAtom,
 } from "./atoms"
 
 const { rpc } = vi.hoisted(() => ({ rpc: { refuse: true, snapshots: 0 } }))
@@ -96,7 +96,7 @@ test("a refused reaction records the kind the desk never received", async () => 
   expect(registry.get(reactionFailureAtom)).toBe("like")
 
   registry.set(reactionFailureAtom, null)
-  registry.set(removeSavedPaperAtom, "p")
+  registry.set(toggleSavedPaperAtom, "p")
   await vi.waitFor(() =>
     expect(registry.get(reactionFailureAtom)).toBe("bookmark")
   )

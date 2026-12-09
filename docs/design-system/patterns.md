@@ -107,47 +107,67 @@ Use `Stack` with the appropriate gap:
 </Stack>
 ```
 
-## Row with growing content and trailing actions
+## Controls
 
-Use `Inline align="between"` with `Expand` for the growing child:
+One `primary` per screen: the action the screen exists for (Read the paper, Print edition,
+Continue). Everything else is `secondary`, `soft`, `quiet` or `ghost`. Toggles pass
+`aria-pressed` and the recipe draws the state; never style a pressed state by hand.
 
 ```tsx
-<Inline align="between" wrap>
-  <Expand>
-    <Checkbox label={…} hint="Optional helper copy" />
-  </Expand>
-  <Inline gap="xs" wrap>
-    <Button variant="ghost">Edit</Button>
-    <Button variant="danger">Delete</Button>
-  </Inline>
-</Inline>
+<Button block>Send me a link</Button>
+<LinkButton variant="secondary" href="/saved">Saved clippings</LinkButton>
+<LinkButton href={paper.url} target="_blank">Read the paper</LinkButton>
+<IconButton icon={Heart} label="Like paper" aria-pressed={liked} onClick={like} />
 ```
 
-`Checkbox` accepts plain text labels or richer label content such as a `Heading`.
-If you provide `hint`, it is linked automatically for assistive technology.
+A glyph alone never names a control: `IconButton` requires `label`, which is also its tooltip.
+Icons come from `lucide-react` at `1.25rem` (they scale with the root like everything else).
 
-## Tabs
+## One choice from a set
 
-Use a shared `id` / `tabsId` when pairing `Tabs` with `TabPanel` so ARIA linkage stays explicit and predictable:
+`ChoiceGroup` replaces tabs used as filters. Few mutually exclusive orders read as a segmented row;
+a long filter list wraps. Choosing the chosen key does nothing.
 
 ```tsx
-<Tabs id="papers" activeTab={tab} items={items} onChange={setTab} />
-<TabPanel tabsId="papers" tab="all" activeTab={tab}>
+<ChoiceGroup label="Order" layout="segmented" value={sort} items={orders} onChange={setSort} />
+<ChoiceGroup label="Filter by topic" value={topic} items={topics} onChange={setTopic} />
+```
+
+## Printed pages
+
+Every page off the deck carries the same chrome: the nameplate with a back control at the leading
+edge, named for the screen it returns to, and at most one action at the trailing edge.
+
+```tsx
+<Page
+  header={
+    <Masthead
+      back={backToFrontPage}
+      left="The morgue file"
+      trailing={exportLink}
+    />
+  }
+>
   …
-</TabPanel>
+</Page>
 ```
 
-## Inline metadata
+A single message (sign-in result, not found) is `centered`.
+
+## Pop-ups
+
+Every pop-up is a `Dialog`: title row, scrolling body, pinned footer, focus trapped, Escape closes.
+Pass `closeLabel` for a sheet the reader dismisses; omit it for one that closes by its own action.
 
 ```tsx
-<Inline gap="xs" wrap>
-  <Badge tone="success">
-    Completed
-  </Badge>
-  <Badge tone="accent">
-    Due tomorrow
-  </Badge>
-</Inline>
+<Dialog
+  open={open}
+  title="Keyboard shortcuts"
+  closeLabel="Close"
+  onClose={close}
+>
+  …
+</Dialog>
 ```
 
 ## Empty, loading, and error states
@@ -155,9 +175,9 @@ Use a shared `id` / `tabsId` when pairing `Tabs` with `TabPanel` so ARIA linkage
 Every major data surface must define all three states:
 
 ```tsx
-<EmptyState title="No items" description="Add one to get started." />
+<EmptyState title="No items" description="Add one to get started." action={…} />
 <ErrorState title="Failed" description="…" actionLabel="Retry" onAction={retry} />
-<Text tone="muted">Loading…</Text>
+<Text tone="label">Loading…</Text>
 ```
 
 ## Sidebar stacks
@@ -175,6 +195,6 @@ Just a `Stack` with wider spacing:
 
 ## Destructive actions
 
-- Use `Button variant="danger"` — visually distinct but not dominant
-- Keep in consistent locations (trailing action area)
-- Label clearly
+- Act at once and offer Undo in a `Notice` (hide a clipping, remove a saved one); do not ask first.
+- Keep the action in the same place on every row (`ghost`, after the row's other actions).
+- A notice floats above the controls it answers (`placement="rail"` on the deck), never over them.

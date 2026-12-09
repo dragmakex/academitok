@@ -4,8 +4,7 @@ import type { HTMLAttributes, ReactNode } from "react"
 const toneClass = {
   body: "text-ink font-body text-[1rem] leading-[1.45]",
   muted: "text-ink-muted font-body text-[0.95rem] leading-[1.45]",
-  label:
-    "text-ink font-label text-[0.7rem] font-bold tracking-[0.16em] uppercase",
+  label: "text-ink font-label text-meta font-bold tracking-[0.16em] uppercase",
   caption: "text-ink-muted font-body text-[0.85rem] italic leading-[1.35]",
   danger: "text-ink font-body text-[0.85rem] italic leading-[1.35]",
 } as const
