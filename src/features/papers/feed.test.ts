@@ -164,10 +164,14 @@ const readCall = (url: string): Call => {
   }
 }
 
+/** The keyword one work in ten carries, as the source spells it. */
+const rareTag = "Rare Finding"
+
 /**
  * Stands in for the source. Every stream of every topic is `depth` pages of a
  * hundred works, most cited first, each classified under the topic asked for;
- * the unfiltered stream deals its works across all topics.
+ * the unfiltered stream deals its works across all topics. One work in ten
+ * carries the rare keyword.
  * @param options - How deep each stream runs and when the source is down.
  * @param options.depth - Pages per stream.
  * @param options.down - Says whether a request should fail.
@@ -207,7 +211,15 @@ const fakeSource = (
               ),
               publication_date: isoDay(streamAges[call.order] + index),
               authorships: [{ author: { display_name: `Author ${key}` } }],
-              abstract_inverted_index: { [key]: [0], study: [1] },
+              // A whole abstract: the catalog turns away a one-line teaser.
+              abstract_inverted_index: {
+                [key]: [0],
+                study: [1],
+                finding: EffectArray.makeBy(24, (word) => word + 2),
+              },
+              keywords: index % 10 === 3
+                ? [{ display_name: rareTag }, { display_name: "study" }]
+                : [{ display_name: "study" }],
               cited_by_count: Math.max(
                 0,
                 streamCitations[call.order] - call.page * 100 - index,
@@ -231,7 +243,7 @@ const pooled = (
   id,
   title: `Paper ${id}`,
   authors: [`Author ${id}`],
-  abstract: `Abstract ${id}.`,
+  abstract: `Abstract ${id}: ${"what the study measured and found ".repeat(5)}`,
   summary: `Abstract ${id}.`,
   year: Number(isoDay(500).slice(0, 4)),
   publishedOn: isoDay(500),
