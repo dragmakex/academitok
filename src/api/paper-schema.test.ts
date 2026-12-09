@@ -86,7 +86,7 @@ describe("paper feed contracts", () => {
 
   it("pins at most ten edition ids on a feed request", () => {
     const request = {
-      query: { topic: "All" as const, sort: "recommended" as const },
+      query: { topics: [], tags: [], sort: "recommended" as const },
       cursor: null,
     }
     expect(decodeFeedRequest({ ...request, edition: ["paper-1", "paper-2"] }))

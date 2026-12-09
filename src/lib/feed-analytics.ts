@@ -156,7 +156,8 @@ export function trackFeedPageEvent(
     item_count: ids.length,
     duplicate_count: ids.length - new Set(ids).size,
     exploration_count: snapshot.exploration,
-    topic: snapshot.selectedTopic,
+    topics: snapshot.selectedTopics,
+    tags: snapshot.selectedTags,
     sort: snapshot.selectedSort,
     cold_start: snapshot.profile === null,
   })

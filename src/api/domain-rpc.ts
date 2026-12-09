@@ -10,6 +10,7 @@ import {
   SessionInfo,
   SignInRequestInput,
   SignInRequestResult,
+  SignInRequired,
 } from "./auth-schema"
 import {
   FeedPage,
@@ -34,6 +35,7 @@ export class PapersRpc extends RpcGroup
     }),
     Rpc.make("react", {
       success: ReactionResult,
+      error: SignInRequired,
       payload: { input: ReactToPaperInput },
     }),
     Rpc.make("trackViews", {

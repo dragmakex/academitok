@@ -22,6 +22,8 @@ type FeedDeckProps = Omit<HTMLAttributes<HTMLElement>, "className"> & {
   readonly scrollRef?: RefObject<HTMLDivElement | null> | undefined
   /** Control at the trailing edge of the nameplate band. */
   readonly trailing?: ReactNode | undefined
+  /** Line under the nameplate (edition tabs and filters), outside the scroll. */
+  readonly nav?: ReactNode | undefined
 }
 
 /**
@@ -34,6 +36,7 @@ type FeedDeckProps = Omit<HTMLAttributes<HTMLElement>, "className"> & {
  * @param props.snap - Whether the scroll container snaps one slide per viewport.
  * @param props.scrollRef - Receives the inner scroll container element.
  * @param props.trailing - Control at the trailing edge of the nameplate.
+ * @param props.nav - Line printed under the nameplate.
  * @param props.ref - Forwarded deck section.
  * @returns The reading deck.
  */
@@ -44,6 +47,7 @@ export const FeedDeck = forwardRef<HTMLElement, FeedDeckProps>(
       children,
       edition,
       menu,
+      nav,
       scrollRef,
       snap = true,
       trailing,
@@ -68,6 +72,7 @@ export const FeedDeck = forwardRef<HTMLElement, FeedDeckProps>(
           menu={menu}
           trailing={trailing}
         />
+        {nav}
         <div
           ref={scrollRef}
           className={`mx-auto min-h-0 w-full flex-1 overflow-y-auto overscroll-y-contain bg-paper pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] md:w-[min(92%,52rem)] md:border-x md:border-rule-soft ${

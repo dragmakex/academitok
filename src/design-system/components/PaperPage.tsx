@@ -8,8 +8,6 @@ type PaperPageProps = {
   readonly bibtexHref: string
   readonly citation: string
   readonly citations: number
-  /** Prints "Established journal" under the venue in the record. */
-  readonly establishedJournal: boolean
   readonly externalUrl: string | undefined
   readonly hiddenByReaders: number
   readonly likedByReaders: number
@@ -94,13 +92,6 @@ export function PaperPage(props: PaperPageProps) {
               </dt>
               <dd className={factValueClass}>
                 {props.venue}
-                {props.establishedJournal
-                  ? (
-                    <span className="mt-2xs block font-label text-meta font-bold uppercase">
-                      Established journal
-                    </span>
-                  )
-                  : null}
               </dd>
             </div>
             <div>

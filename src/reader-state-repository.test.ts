@@ -650,7 +650,10 @@ describe("ReaderStateRepository", () => {
         yield* repository.savePapers([
           pooledPaper("ai-top", ["AI"], 900),
           pooledPaper("ai-seen", ["AI"], 800, "2025-06-02"),
-          pooledPaper("ai-mid", ["AI", "Health"], 700, "2025-06-03"),
+          {
+            ...pooledPaper("ai-mid", ["AI", "Health"], 700, "2025-06-03"),
+            tags: ["large language models", "attention"],
+          },
           pooledPaper("ai-low", ["AI"], 10, "2026-03-01"),
           pooledPaper("ai-old", ["AI"], 5_000, "2019-01-01"),
           pooledPaper("ai-future", ["AI"], 0, "2031-01-01"),
@@ -659,10 +662,14 @@ describe("ReaderStateRepository", () => {
             publishedOn: undefined,
           },
           pooledPaper("health-top", ["Health"], 300),
-          pooledPaper("health-second", ["Health", "AI"], 200),
+          {
+            ...pooledPaper("health-second", ["Health", "AI"], 200),
+            tags: ["Trials"],
+          },
           pooledPaper("unfiled", [], 50),
         ])
         const base = {
+          tags: [],
           perTopic: 2,
           ranking: "citations",
           excluded: ["ai-seen"],
@@ -694,6 +701,15 @@ describe("ReaderStateRepository", () => {
             }),
           ),
           none: yield* repository.candidatePapers({ ...base, topics: [] }),
+          tagged: paperIds(
+            yield* repository.candidatePapers({
+              ...base,
+              topics: ["AI", "Health"],
+              tags: ["Large Language Models", "trials"],
+              excluded: [],
+              perTopic: 1,
+            }),
+          ),
         }
       }),
     )
@@ -711,6 +727,9 @@ describe("ReaderStateRepository", () => {
     expect(windows.latest).toEqual(["ai-low", "ai-mid"])
     expect(windows.allTime).toEqual(["ai-old", "ai-top", "ai-seen"])
     expect(windows.none).toEqual([])
+    // A keyword window counts tagged papers only, matched without case: the
+    // best AI paper carries no chosen keyword and does not use the slot.
+    expect(windows.tagged).toEqual(["ai-mid", "health-second"])
   })
 
   it("sweeps teaser abstracts from the pool at boot unless a reader filed one", async () => {

@@ -1,14 +1,11 @@
 import { Button } from "@/design-system/components/Button"
-import { Heading } from "@/design-system/components/Heading"
 import { useFocusTrap } from "@/design-system/foundation/useFocusTrap"
-import { Stack } from "@/design-system/primitives/Stack"
 import { X } from "lucide-react"
 import { useEffect, useRef } from "react"
 import type { ReactNode } from "react"
 
 type EdgeDrawerProps = {
   readonly children: ReactNode
-  readonly description?: ReactNode | undefined
   readonly open: boolean
   readonly title: string
   readonly onOpenChange: (open: boolean) => void
@@ -21,16 +18,17 @@ const verticalResetDistance = 96
 /**
  * Renders a focus-trapped edge drawer. It owns no opener: whoever holds `open`
  * prints the control where it belongs (the deck prints it in its nameplate).
+ * The top of the drawer holds one Close control; the title names the dialog
+ * for assistive technology only, so the drawer opens straight onto its actions.
  * @param root0 - Drawer props.
  * @param root0.children - Drawer content.
- * @param root0.description - Optional description.
  * @param root0.onOpenChange - Open-state callback.
  * @param root0.open - Whether the drawer is open.
- * @param root0.title - Accessible title.
+ * @param root0.title - Accessible name.
  * @returns Edge drawer.
  */
 export function EdgeDrawer(
-  { children, description, onOpenChange, open, title }: EdgeDrawerProps,
+  { children, onOpenChange, open, title }: EdgeDrawerProps,
 ) {
   const touchStartX = useRef<number | null>(null)
   const touchStartY = useRef<number | null>(null)
@@ -127,13 +125,7 @@ export function EdgeDrawer(
             role="dialog"
             className="absolute inset-y-0 left-0 flex w-[min(24rem,88vw)] flex-col border-r-[0.125rem] border-ink bg-paper motion-safe:transition-transform motion-safe:duration-200 motion-safe:ease-out motion-safe:starting:-translate-x-full"
           >
-            <div className="flex shrink-0 items-start justify-between gap-m border-b border-rule-soft pt-[max(1rem,env(safe-area-inset-top))] pr-m pb-m pl-[max(1rem,env(safe-area-inset-left))]">
-              <Stack gap="xs">
-                <Heading as="h2" tone="section">
-                  {title}
-                </Heading>
-                {description}
-              </Stack>
+            <div className="flex shrink-0 justify-end border-b border-rule-soft pt-[max(0.5rem,env(safe-area-inset-top))] pr-m pb-xs pl-[max(1rem,env(safe-area-inset-left))]">
               <Button variant="ghost" onClick={() => onOpenChange(false)}>
                 <X aria-hidden="true" size="1rem" />
                 Close

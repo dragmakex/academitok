@@ -1,3 +1,4 @@
+import { frontPageQuery } from "@/api/paper-schema"
 import { getPaperFeedSnapshot } from "@/features/papers/application"
 import { HydrationBoundary } from "@/lib/atom-hydration"
 import { dehydrate } from "@/lib/atom-utils"
@@ -15,7 +16,7 @@ const getTrendingFeed = createServerFn({ method: "GET" }).handler(
     const snapshot = await serverRuntime.runPromise(
       withRequestReader(
         getPaperFeedSnapshot({
-          query: { topic: "All", sort: "trending" },
+          query: { ...frontPageQuery, sort: "trending" },
           cursor: null,
         }),
       ),

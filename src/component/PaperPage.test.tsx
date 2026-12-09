@@ -20,7 +20,6 @@ test("renders the clipping and copies its citation", async () => {
       bibtexHref="/api/paper.bib?id=10.1000%2Fa%20b"
       citation={citation}
       citations={12}
-      establishedJournal={false}
       externalUrl="https://example.com/notes"
       hiddenByReaders={2}
       likedByReaders={2}
@@ -72,7 +71,6 @@ const markupFor = (
       bibtexHref="/api/paper.bib?id=10.1000%2Fa%20b"
       citation={citation}
       citations={12}
-      establishedJournal={false}
       externalUrl="https://example.com/notes"
       hiddenByReaders={hiddenByReaders}
       likedByReaders={likedByReaders}

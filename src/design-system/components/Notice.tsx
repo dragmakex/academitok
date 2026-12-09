@@ -1,17 +1,11 @@
 import { Button } from "@/design-system/components/Button"
-import { LinkButton } from "@/design-system/components/LinkButton"
 import { cx } from "@/design-system/foundation/classes"
 
-/** The single action a notice may offer: a command (Undo) or a place (View). */
-export type NoticeAction =
-  | {
-    readonly label: string
-    readonly onAction: () => void
-  }
-  | {
-    readonly label: string
-    readonly href: string
-  }
+/** The single action a notice may offer: a command such as Undo. */
+export type NoticeAction = {
+  readonly label: string
+  readonly onAction: () => void
+}
 
 type NoticeProps = {
   readonly label: string
@@ -50,12 +44,6 @@ export function Notice({ action, label, placement = "edge" }: NoticeProps) {
         </p>
         {action === undefined
           ? null
-          : "href" in action
-          ? (
-            <LinkButton variant="ghost" href={action.href}>
-              {action.label}
-            </LinkButton>
-          )
           : (
             <Button variant="ghost" onClick={action.onAction}>
               {action.label}

@@ -25,14 +25,3 @@ test("renders no control when the notice carries no action", async () => {
     .toHaveTextContent("Filed in clippings")
   expect(page.getByRole("button").elements()).toHaveLength(0)
 })
-
-test("a notice that points somewhere offers a link, not a button", async () => {
-  await render(
-    <Notice label="Saved" action={{ label: "View", href: "/saved" }} />,
-  )
-
-  await expect
-    .element(page.getByRole("link", { name: "View" }))
-    .toHaveAttribute("href", "/saved")
-  expect(page.getByRole("button").elements()).toHaveLength(0)
-})

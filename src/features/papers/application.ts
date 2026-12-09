@@ -1,9 +1,11 @@
+import { SignInRequired } from "@/api/auth-schema"
 import {
   type FeedItem,
   type FeedRequest,
   type OnboardProfileInput,
   type ReactToPaperInput,
   type SaveProfileInput,
+  Topic,
   type TrackPaperViewsInput,
 } from "@/api/paper-schema"
 import { curatedPapers } from "@/data/papers"
@@ -15,8 +17,10 @@ import {
   buildFeedPage,
   decodeFeedCursor,
   encodeFeedCursor,
+  everyPaper,
   followedTopics,
   hiddenPaperIds,
+  holdsReaction,
   recentPaperIds,
   savedPaperIds,
   sequencePaperIds,
@@ -84,11 +88,11 @@ const withAudience = (items: ReadonlyArray<FeedItem>) =>
  * 1. Query hydration: the reader's action sequence and the papers in it.
  * 2. Candidate sourcing (`catalog.ts`): followed topics deep, the rest wide.
  * 3. Filtering: nothing dismissed, read in the last fourteen days, already
- * served this session, or off the chosen topic.
+ * served this session, or outside the chosen topics and keywords.
  * 4. Scoring: predicted engagement, author diversity, out-of-network discount.
  * 5. Selection: the best ten that keep the page diverse.
  * 6. Side effects: the session remembers what it served.
- * @param request - Topic, edition order, cursor and session.
+ * @param request - Topics, keywords, edition order, cursor and session.
  * @returns The page and the reader it was built for.
  */
 export const getPaperFeedSnapshot = (request: FeedRequest) =>
@@ -97,13 +101,14 @@ export const getPaperFeedSnapshot = (request: FeedRequest) =>
       const repository = yield* ReaderStateRepository
       const state = yield* repository.load
       const now = yield* Clock.currentTimeMillis
-      const { sort, topic } = request.query
+      const { sort, tags, topics } = request.query
       const history = yield* knownPapers(sequencePaperIds(state))
 
       // What every page says about the reader it was built for.
       const reader = {
         profile: state.profile,
-        selectedTopic: topic,
+        selectedTopics: topics,
+        selectedTags: tags,
         selectedSort: sort,
       }
 
@@ -113,7 +118,7 @@ export const getPaperFeedSnapshot = (request: FeedRequest) =>
           buildFeedItems(
             state,
             yield* knownPapers(request.edition),
-            "All",
+            everyPaper,
             "recommended",
             history,
             now,
@@ -146,7 +151,8 @@ export const getPaperFeedSnapshot = (request: FeedRequest) =>
       ])
 
       const sourced = yield* sourceCandidates({
-        topic,
+        topics,
+        tags,
         sort,
         followed: followedTopics(state, history, now),
         excluded: [...excluded],
@@ -178,7 +184,7 @@ export const getPaperFeedSnapshot = (request: FeedRequest) =>
       const scored = buildFeedItems(
         state,
         [...papers, ...heated],
-        topic,
+        request.query,
         sort,
         history,
         now,
@@ -213,14 +219,16 @@ export const getPaperFeedSnapshot = (request: FeedRequest) =>
         : buildFeedItems(
           state,
           yield* knownPapers([...recent].filter((id) => !served.has(id))),
-          topic,
+          request.query,
           sort,
           history,
           now,
         )
       const pageOptions = {
         limit: feedPageSize,
-        requestedTopic: topic === "All" ? undefined : topic,
+        // A narrowed deck holds what the reader chose: a keyword may live in
+        // one field, so a keyword deck lifts the cap from every topic.
+        requestedTopics: tags.length > 0 ? Topic.literals : topics,
         ordered: sort === "latest" || sort === "citations",
       }
       const items = onboarding
@@ -276,9 +284,8 @@ export const getSavedPapers = Effect
     const state = yield* repository.load
     const savedIds = savedPaperIds(state)
     const items = new Map(
-      buildFeedItems(state, yield* knownPapers(savedIds), "All", "latest").map(
-        (item) => [item.paper.id, item] as const,
-      ),
+      buildFeedItems(state, yield* knownPapers(savedIds), everyPaper, "latest")
+        .map((item) => [item.paper.id, item] as const),
     )
 
     return {
@@ -381,10 +388,31 @@ export const onboardReader = (input: OnboardProfileInput) =>
     })
     .pipe(Effect.withSpan("profile.onboard"))
 
+/**
+ * Records a reaction. A like or a save needs an account; taking one back does
+ * not, so a reader keeps control of what they gave before the rule. Hiding and
+ * opening the source stay open to every reader.
+ * @param input - The paper and the reaction toggled on it.
+ * @returns The reaction and whether it now stands, or `SignInRequired` for a
+ * like or save given without an account.
+ */
 export const reactToPaper = (input: ReactToPaperInput) =>
   Effect
     .gen(function*() {
       const repository = yield* ReaderStateRepository
+      const { kind } = input
+      if (kind === "like" || kind === "bookmark") {
+        const readerId = yield* ReaderId
+        const session = yield* Effect.promise(() =>
+          repository.accounts.session(readerId)
+        )
+        if (
+          session.email === null
+          && !holdsReaction(yield* repository.load, kind, input.paperId)
+        ) {
+          return yield* new SignInRequired({ kind })
+        }
+      }
       const active = yield* repository.react(input)
 
       return {

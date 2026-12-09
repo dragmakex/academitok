@@ -76,8 +76,8 @@ describe("trending lead", () => {
       2026,
     )
     const page = buildFeedPage(edition.rest, {
-      requestedTopic: "AI",
-      placed: buildFeedPage(edition.lead, { requestedTopic: "AI" }),
+      requestedTopics: ["AI"],
+      placed: buildFeedPage(edition.lead, { requestedTopics: ["AI"] }),
     })
 
     expect(ids(page)).toEqual(["uncited", "feed-a", "feed-b"])

@@ -13,6 +13,7 @@
  */
 
 import {
+  type FeedQuery,
   type FeedSort,
   type Paper,
   Topic,
@@ -38,7 +39,7 @@ const continuationBudget = 2
 /** A stream's first page is read again after a day, so new work keeps arriving. */
 const headTtlMs = 24 * 60 * 60 * 1_000
 
-/** Papers read for a selected topic. */
+/** Papers read for a selected topic, and for every topic of a keyword deck. */
 const topicWindow = 200
 
 /** Papers read per followed topic in the unfiltered feed. */
@@ -95,26 +96,27 @@ export type Candidates = {
 }
 
 /**
- * Lays out the pool queries of one request. A selected topic is read deep. The
+ * Lays out the pool queries of one request. Selected topics are read deep, in
+ * one query per order. A keyword deck without topics reads every topic deep:
+ * its windows count tagged papers only, and those may sit in any field. The
  * unfiltered feed reads every topic, the followed ones deeper, so no field is
  * left out and no field can crowd the rest out of the candidates.
- * @param topic - Requested topic.
+ * @param deck - Requested topics and keywords.
  * @param sort - Requested edition order.
  * @param followed - Topics the reader follows.
  * @returns The queries to run.
  */
 function readsFor(
-  topic: TopicFilter,
+  deck: Pick<FeedQuery, "topics" | "tags">,
   sort: FeedSort,
   followed: ReadonlyArray<Topic>,
 ): ReadonlyArray<Read> {
   const orders = streamsBySort[sort]
-  if (topic !== "All") {
-    return orders.map((order) => ({
-      order,
-      topics: [topic],
-      perTopic: topicWindow,
-    }))
+  if (deck.topics.length > 0 || deck.tags.length > 0) {
+    const topics = deck.topics.length > 0
+      ? deck.topics
+      : [...Topic.literals, ""] as const
+    return orders.map((order) => ({ order, topics, perTopic: topicWindow }))
   }
 
   const others = [
@@ -134,7 +136,7 @@ function readsFor(
  * fetched, then each stream whose topic has run thin for this reader
  * (thinnest first), then each stream whose first page is more than a day old
  * (oldest first).
- * @param topic - Requested topic.
+ * @param topics - Requested topics; none reads the unfiltered head too.
  * @param reads - The request's pool queries, main stream first.
  * @param windows - What each query returned.
  * @param streams - How far every stream has been read.
@@ -142,7 +144,7 @@ function readsFor(
  * @returns Pages to fetch, one per stream at most.
  */
 function wantedPages(
-  topic: TopicFilter,
+  topics: ReadonlyArray<Topic>,
   reads: ReadonlyArray<Read>,
   windows: ReadonlyArray<ReadonlyArray<Paper>>,
   streams: ReadonlyArray<CatalogStream>,
@@ -180,7 +182,8 @@ function wantedPages(
   // One page of the unfiltered stream covers every field at once, which is
   // what a cold pool needs before anything else.
   const [main] = reads
-  const everything: ReadonlyArray<Want> = topic === "All" && main !== undefined
+  const everything: ReadonlyArray<Want> = topics.length === 0
+      && main !== undefined
     ? [{ topic: "All", order: main.order }]
     : []
   for (const want of everything) {
@@ -274,8 +277,10 @@ const readDeeper = (fetch: Fetch, now: number) => {
  * own stream when that was never read (a "most cited" page must not be
  * whatever else the pool happens to hold). Every later page, which the reader
  * is still slides away from, tops up what has run thin.
- * @param request - Topic, edition order and the reader it is for.
- * @param request.topic - Requested topic.
+ * @param request - Deck, edition order and the reader it is for.
+ * @param request.topics - Requested topics; none is every topic.
+ * @param request.tags - Requested source keywords; none is every paper. The
+ * pool is asked for tagged papers only, so a window is that many of them.
  * @param request.sort - Requested edition order.
  * @param request.followed - Topics the reader follows.
  * @param request.excluded - Papers the reader must not be offered.
@@ -285,7 +290,8 @@ const readDeeper = (fetch: Fetch, now: number) => {
  * asked for more, and whether the pool holds anything for the request at all.
  */
 export const sourceCandidates = (request: {
-  readonly topic: TopicFilter
+  readonly topics: ReadonlyArray<Topic>
+  readonly tags: ReadonlyArray<string>
   readonly sort: FeedSort
   readonly followed: ReadonlyArray<Topic>
   readonly excluded: ReadonlyArray<string>
@@ -295,7 +301,7 @@ export const sourceCandidates = (request: {
   Effect
     .gen(function*() {
       const repository = yield* ReaderStateRepository
-      const reads = readsFor(request.topic, request.sort, request.followed)
+      const reads = readsFor(request, request.sort, request.followed)
       /**
        * Reads the request's windows from the pool.
        * @param excluded - Papers to leave out.
@@ -311,6 +317,7 @@ export const sourceCandidates = (request: {
           (read) =>
             repository.candidatePapers({
               topics: read.topics,
+              tags: request.tags,
               perTopic: perTopic ?? read.perTopic,
               ranking: read.order === "newest" ? "latest" : "citations",
               excluded,
@@ -321,17 +328,22 @@ export const sourceCandidates = (request: {
 
       const pooled = yield* readPool(request.excluded)
       const wanted = wantedPages(
-        request.topic,
+        request.topics,
         reads,
         pooled,
         yield* repository.catalogStreams,
         request.now,
       )
+      // The deck's own main stream: the unfiltered head, or a chosen topic's.
+      const ownStream = (topic: TopicFilter) =>
+        topic === "All"
+          ? request.topics.length === 0
+          : request.topics.includes(topic)
       const [first] = wanted
       const essential = first !== undefined && (
         new Set(pooled.flat().map((paper) => paper.id)).size < feedPageSize
         || (first.stream === undefined
-          && first.topic === request.topic
+          && ownStream(first.topic)
           && first.order === reads[0]?.order)
       )
       const arrived = yield* Effect.forEach(
@@ -367,6 +379,10 @@ export const sourceCandidates = (request: {
     })
     .pipe(
       Effect.withSpan("feed.source", {
-        attributes: { topic: request.topic, sort: request.sort },
+        attributes: {
+          topics: request.topics.join(","),
+          tags: request.tags.join(","),
+          sort: request.sort,
+        },
       }),
     )

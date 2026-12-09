@@ -1,8 +1,7 @@
 import { Topic } from "@/api/paper-schema"
-import { Button } from "@/design-system/components/Button"
-import { Card } from "@/design-system/components/Card"
 import { ChoiceGroup } from "@/design-system/components/ChoiceGroup"
-import { EdgeDrawer } from "@/design-system/components/EdgeDrawer"
+import { DeckNav } from "@/design-system/components/DeckNav"
+import { Dialog } from "@/design-system/components/Dialog"
 import { FeedDeck } from "@/design-system/components/FeedDeck"
 import { IconButton } from "@/design-system/components/IconButton"
 import { LinkButton } from "@/design-system/components/LinkButton"
@@ -10,7 +9,7 @@ import { Masthead } from "@/design-system/components/Masthead"
 import { Page } from "@/design-system/components/Page"
 import { PaperPage } from "@/design-system/components/PaperPage"
 import { PaperSlide } from "@/design-system/components/PaperSlide"
-import { TextField } from "@/design-system/components/TextField"
+import { PillGroup } from "@/design-system/components/PillGroup"
 import { Stack } from "@/design-system/primitives/Stack"
 // Real tokens and utilities: every assertion here measures layout.
 import "@/styles.css"
@@ -48,7 +47,8 @@ const touchFloor = () =>
 /**
  * Asserts the screen neither scrolls sideways nor prints a control below 44pt.
  * Controls are buttons and links drawn as controls; inline text links
- * (headlines, the wordmark) and the slide's whole-sheet link are prose.
+ * (headlines, the wordmark) are prose. A pill draws shorter than 44pt and
+ * reaches the floor with its invisible `::after` hit area, so that is measured.
  * @param width - Viewport width.
  */
 const expectStandardScreen = (width: number) => {
@@ -56,14 +56,18 @@ const expectStandardScreen = (width: number) => {
   const floor = touchFloor()
   const found = [...document.querySelectorAll<HTMLElement>("button, a")]
     .filter((element) =>
-      element.tagName === "BUTTON"
-      || getComputedStyle(element).display === "inline-flex"
+      // Furniture a short screen drops (`short:hidden`) is not on screen.
+      element.getClientRects().length > 0
+      && (element.tagName === "BUTTON"
+        || getComputedStyle(element).display === "inline-flex")
     )
   expect(found.length).toBeGreaterThan(0)
   for (const control of found) {
     const box = control.getBoundingClientRect()
+    const hit = Number.parseFloat(getComputedStyle(control, "::after").height)
     const name = control.getAttribute("aria-label") ?? control.textContent
-    expect(box.height, `${name} height`).toBeGreaterThanOrEqual(floor)
+    expect(Math.max(box.height, Number.isNaN(hit) ? 0 : hit), `${name} height`)
+      .toBeGreaterThanOrEqual(floor)
     expect(box.width, `${name} width`).toBeGreaterThanOrEqual(floor)
   }
 }
@@ -73,6 +77,20 @@ test("the deck keeps its rail, its abstract and 44pt controls on every screen", 
   await render(
     <FeedDeck
       menu={{ open: false, onToggle: noop }}
+      nav={
+        <DeckNav
+          sections={[
+            { label: "Front page", href: "/", current: true },
+            { label: "Trending", href: "/trending", current: false },
+          ]}
+          filters={[
+            { key: "topic:AI", label: "AI", onRemove: noop },
+            { key: "tag:llm", label: "large language models", onRemove: noop },
+          ]}
+          onOpenFilters={noop}
+          onClearFilters={noop}
+        />
+      }
       trailing={
         <IconButton href="/saved" icon={Library} label="Saved clippings" />
       }
@@ -82,7 +100,6 @@ test("the deck keeps its rail, its abstract and 44pt controls on every screen", 
         title="Global cancer statistics 2022: GLOBOCAN estimates of incidence and mortality worldwide for 36 cancers in 185 countries"
         byline="Freddie Bray, Mathieu Laversanne et al. · 2024"
         venue="CA: A Cancer Journal for Clinicians"
-        establishedJournal
         abstract={abstract}
         citations={44967}
         readMinutes={2}
@@ -93,12 +110,14 @@ test("the deck keeps its rail, its abstract and 44pt controls on every screen", 
         externalUrl="https://example.com/paper"
         actions={{
           onBookmark: noop,
+          onDoubleTap: noop,
           onHide: noop,
           onLike: noop,
           onNext: noop,
           onOpenSite: noop,
           onPrevious: noop,
           onShare: noop,
+          onTag: noop,
         }}
         position={1}
         total={10}
@@ -155,7 +174,6 @@ test("a printed page keeps its chrome and 44pt controls on every screen", async 
         bibtexHref="/api/paper.bib?id=paper-1"
         citation="Bray, F. (2024). Global cancer statistics 2022."
         citations={44967}
-        establishedJournal
         externalUrl="https://example.com/paper"
         hiddenByReaders={0}
         likedByReaders={2}
@@ -178,64 +196,42 @@ test("a printed page keeps its chrome and 44pt controls on every screen", async 
   }
 })
 
-test("the reading desk fits every choice without clipping a label", async () => {
+test("the filter sheet fits every choice without clipping a label", async () => {
   onTestFinished(() => page.viewport(1280, 720))
   await render(
-    <EdgeDrawer open title="Reading desk" onOpenChange={noop}>
+    <Dialog open title="Filters" closeLabel="Close" onClose={noop}>
       <Stack gap="l">
-        <Card>
-          <Stack gap="m">
-            <ChoiceGroup
-              label="Topic"
-              value="All"
-              items={["All", ...Topic.literals].map((topic) => ({
-                key: topic,
-                label: topic,
-              }))}
-              onChange={noop}
-            />
-            <ChoiceGroup
-              label="Order"
-              layout="segmented"
-              value="recommended"
-              items={[
-                { key: "recommended", label: "For you" },
-                { key: "latest", label: "Latest" },
-                { key: "citations", label: "Most cited" },
-              ]}
-              onChange={noop}
-            />
-          </Stack>
-        </Card>
-        <Card>
-          <Stack gap="m">
-            <TextField label="Email" type="email" />
-            <Button block>
-              Send me a link
-            </Button>
-          </Stack>
-        </Card>
+        <ChoiceGroup
+          label="Order"
+          layout="segmented"
+          value="recommended"
+          items={[
+            { key: "recommended", label: "For you" },
+            { key: "latest", label: "Latest" },
+            { key: "citations", label: "Most cited" },
+          ]}
+          onChange={noop}
+        />
+        <PillGroup
+          label="Topics"
+          value={["AI", "Political Science"]}
+          items={Topic.literals.map((topic) => ({ key: topic, label: topic }))}
+          onChange={noop}
+        />
       </Stack>
-    </EdgeDrawer>,
+    </Dialog>,
   )
 
   for (const [width, height] of viewports) {
     await page.viewport(width, height)
     expectStandardScreen(width)
 
-    const desk = page.getByRole("dialog", { name: "Reading desk" }).element()
-    expect(desk.scrollWidth).toBeLessThanOrEqual(desk.clientWidth + 1)
-    for (const choice of desk.querySelectorAll("[role=group] button")) {
-      expect(choice.scrollWidth, choice.textContent ?? "")
-        .toBeLessThanOrEqual(choice.clientWidth + 1)
+    const sheet = page.getByRole("dialog", { name: "Filters" }).element()
+    expect(sheet.scrollWidth).toBeLessThanOrEqual(sheet.clientWidth + 1)
+    for (const choice of sheet.querySelectorAll("[role=group] button")) {
+      const label = choice.firstElementChild ?? choice
+      expect(label.scrollWidth, choice.textContent ?? "")
+        .toBeLessThanOrEqual(label.clientWidth + 1)
     }
-    expect(
-      page
-        .getByRole("textbox", { name: "Email" })
-        .element()
-        .getBoundingClientRect()
-        .height,
-    )
-      .toBeGreaterThanOrEqual(touchFloor())
   }
 })
