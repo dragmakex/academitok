@@ -64,3 +64,10 @@ Use `.pi/vision.sh` and stop re-probing.
   scale with the root on a 4K panel like everything else.
 - 2026-12-09: Tailwind's `border-2`, `outline-2` are literal pixels; on a canvas wider than 1920px
   the root font grows but they do not. Heavy rules and focus rings are `[0.125rem]` for that reason.
+- 2026-12-10: OpenAlex lists a one-line editor teaser as `abstract_inverted_index` for some
+  _Science_/_Nature_ works (W4399848789 "GPTs are GPTs": ten words). `has_abstract:true` does not
+  filter them; ingestion drops abstracts under 25 words (`minAbstractWords`).
+- 2026-12-10: `touch-action: pan-y pinch-zoom` (`touch-pan-y touch-pinch-zoom`) disables the
+  browser's double-tap zoom without blocking pinch zoom or vertical scroll-snap, so a slide can
+  read its own double taps and horizontal swipes. Chromium's `new Touch({...})` + `TouchEvent`
+  dispatch drives React's touch handlers in vitest browser tests.
