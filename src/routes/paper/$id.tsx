@@ -1,6 +1,7 @@
 import type { Paper } from "@/api/paper-schema"
 import { EmptyState } from "@/design-system/components/EmptyState"
 import { LinkButton } from "@/design-system/components/LinkButton"
+import { Masthead } from "@/design-system/components/Masthead"
 import { Page } from "@/design-system/components/Page"
 import { PaperPage } from "@/design-system/components/PaperPage"
 import {
@@ -14,6 +15,7 @@ import { formatCitation } from "@/features/papers/citation"
 import { createFileRoute, notFound } from "@tanstack/react-router"
 import { createServerFn } from "@tanstack/react-start"
 import * as Schema from "effect/Schema"
+import { backToFrontPage } from "../-lib/navigation"
 import { pageHead } from "../__root"
 import { serverRuntime } from "../api/$"
 
@@ -181,7 +183,9 @@ function PaperPermalinkRoute() {
   } = Route.useLoaderData()
 
   return (
-    <Page>
+    <Page
+      header={<Masthead back={backToFrontPage} left="The archive" />}
+    >
       <PaperPage
         abstract={paper.abstract}
         accessLabel={paper.access === "open"
@@ -215,13 +219,13 @@ function PaperPermalinkRoute() {
  */
 function PaperNotFound() {
   return (
-    <Page>
+    <Page centered header={<Masthead back={backToFrontPage} />}>
       <EmptyState
         title="No such clipping in the archive"
-        description="This permalink points at a paper the edition has not printed. Return to the front page to keep reading."
+        description="This link points at a paper the edition has not printed."
         action={
-          <LinkButton href="/" target="_self" variant="secondary">
-            Back to the edition
+          <LinkButton href="/" variant="secondary">
+            Read the front page
           </LinkButton>
         }
       />

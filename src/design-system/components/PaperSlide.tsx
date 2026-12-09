@@ -1,27 +1,36 @@
+import { Button } from "@/design-system/components/Button"
+import { IconButton } from "@/design-system/components/IconButton"
+import { LinkButton } from "@/design-system/components/LinkButton"
 import { cx } from "@/design-system/foundation/classes"
+import {
+  Bookmark,
+  ChevronDown,
+  ChevronUp,
+  EyeOff,
+  Heart,
+  Share,
+} from "lucide-react"
 import { forwardRef, useEffect, useRef } from "react"
 
-/* Square ink stamp under the headline: outline at rest, inverted once pressed. */
-const actionButtonClass =
-  "flex h-10 w-10 shrink-0 items-center justify-center border border-rule-soft bg-paper text-ink cursor-pointer hover:bg-ink hover:text-paper focus-visible:outline-2 focus-visible:outline-ink focus-visible:outline-offset-2 aria-pressed:bg-ink aria-pressed:text-paper sm:h-11 sm:w-11"
-
-const pagerButtonClass =
-  "flex h-10 w-10 shrink-0 items-center justify-center border-0 bg-transparent font-display text-[1.15rem] text-ink cursor-pointer hover:bg-ink hover:text-paper focus-visible:outline-2 focus-visible:outline-ink focus-visible:outline-offset-[-2px] sm:h-11 sm:w-11"
-
-const metaClass =
-  "font-label text-[0.62rem] font-bold uppercase tracking-[0.14em] text-ink-muted"
+const metaClass = "font-label text-meta font-bold uppercase text-ink-muted"
 
 /* Inverted ink label: the one mark a clipping earns from its venue. */
 const stampClass =
-  "inline-block shrink-0 bg-ink px-2xs font-label text-[0.6rem] font-bold uppercase leading-[1.6] tracking-[0.14em] text-paper"
+  "inline-block shrink-0 bg-ink px-2xs font-label text-meta font-bold uppercase leading-[1.6] text-paper"
 
 const tagClass =
-  "block h-[1.4rem] max-w-full truncate border border-rule-soft px-2xs font-label text-[0.6rem] font-bold uppercase leading-[calc(1.4rem-2px)] tracking-[0.12em] text-ink-muted"
+  "block h-[1.4rem] max-w-full truncate border border-rule-soft px-2xs font-label text-meta font-bold uppercase leading-[calc(1.4rem-2px)] text-ink-muted"
+
+/* The slide's text column: one readable measure, centred on the sheet. */
+const columnClass = "mx-auto w-full max-w-[44rem]"
+
+const gutterClass = "px-[clamp(1rem,2.5vw,3rem)]"
 
 type ActionHandlers = {
   readonly onLike: () => void
   readonly onBookmark: () => void
   readonly onShare: () => void
+  readonly onHide: () => void
   readonly onOpenSite: () => void
   readonly onPrevious: () => void
   readonly onNext: () => void
@@ -70,7 +79,8 @@ type PaperSlideProps = DeckPaperSlideProps | CompactPaperSlideProps
 
 /**
  * Prints a clipping's tags on exactly one line. Tags that would wrap are cut
- * whole, so the row never takes height from the abstract.
+ * whole, so the row never takes height from the abstract; on a short screen
+ * the row goes first.
  * @param props - Tag line props.
  * @param props.tags - Tags in print order.
  * @returns One clipped row of tags, or nothing when there are none.
@@ -83,7 +93,7 @@ function TagLine({ tags }: { readonly tags: ReadonlyArray<string> }) {
   return (
     <ul
       aria-label="Tags"
-      className="mt-xs m-0 flex h-[1.4rem] shrink-0 list-none flex-wrap gap-x-2xs gap-y-s overflow-hidden p-0"
+      className="mt-xs m-0 flex h-[1.4rem] shrink-0 list-none flex-wrap gap-x-2xs gap-y-s overflow-hidden p-0 short:hidden"
     >
       {tags.map((tag) => (
         <li key={tag} className={tagClass}>
@@ -170,7 +180,7 @@ export const PaperSlide = forwardRef<HTMLElement, PaperSlideProps>(
           aria-labelledby={headlineId}
           className="border-t border-rule-soft bg-paper py-m text-ink first:border-t-0"
         >
-          <p className={metaClass}>
+          <p className={cx("m-0", metaClass)}>
             {topics[0] ?? "Research"}
           </p>
           <h2
@@ -178,7 +188,7 @@ export const PaperSlide = forwardRef<HTMLElement, PaperSlideProps>(
             className="mt-2xs m-0 font-display text-[clamp(1.25rem,2.4vw,1.6rem)] leading-[1.08] font-bold tracking-[-0.015em]"
           >
             <a
-              className="text-ink no-underline hover:underline focus-visible:outline-2 focus-visible:outline-ink"
+              className="text-ink no-underline hover:underline focus-visible:outline-[0.125rem] focus-visible:outline-ink"
               href={`/paper/${encodeURIComponent(id)}`}
             >
               {title}
@@ -188,55 +198,49 @@ export const PaperSlide = forwardRef<HTMLElement, PaperSlideProps>(
             {abstract}
           </p>
           <TagLine tags={tags} />
-          <div className="mt-xs flex flex-wrap items-baseline justify-between gap-x-m gap-y-2xs border-t border-rule-soft pt-2xs">
-            <p className="m-0 font-body text-[0.85rem]">
+          <div className="mt-xs border-t border-rule-soft pt-2xs">
+            <p className="m-0 font-body text-[0.9rem] leading-[1.35]">
               {authors}
             </p>
-            <div className="flex flex-wrap items-baseline gap-m">
-              <span className={metaClass}>
-                {establishedJournal
-                  ? (
-                    <>
-                      <span className={stampClass}>
-                        Established journal
-                      </span>
-                      {" "}
-                    </>
-                  )
-                  : null}
-                {venue} · {year} · {siteLabel} · {citations} citations ·{" "}
-                {readMinutes} min abstract · {accessLabel}
-              </span>
+            <p className={cx("mt-2xs m-0", metaClass)}>
+              {establishedJournal
+                ? (
+                  <>
+                    <span className={stampClass}>
+                      Established journal
+                    </span>
+                    {" "}
+                  </>
+                )
+                : null}
+              {venue} · {year} · {siteLabel} · {citations} citations ·{" "}
+              {readMinutes} min abstract · {accessLabel}
               {filedByOthers === undefined || filedByOthers === 0
                 ? null
-                : (
-                  <span className={metaClass}>
-                    {`Also saved by ${filedByOthers} ${
-                      filedByOthers === 1 ? "reader" : "readers"
-                    }`}
-                  </span>
-                )}
+                : ` · Also saved by ${filedByOthers} ${
+                  filedByOthers === 1 ? "reader" : "readers"
+                }`}
+            </p>
+            <div className="mt-2xs flex flex-wrap items-center gap-x-l">
               {externalUrl === undefined
                 ? null
                 : (
-                  <a
-                    className="font-label text-[0.62rem] font-bold uppercase tracking-[0.14em] text-ink underline underline-offset-4 hover:text-ink-muted focus-visible:outline-2 focus-visible:outline-ink"
+                  <LinkButton
+                    variant="ghost"
                     href={externalUrl}
                     target="_blank"
-                    rel="noopener noreferrer"
                     aria-label={`Open source for ${title} in a new tab`}
                   >
                     Source
-                  </a>
+                  </LinkButton>
                 )}
-              <button
-                className="border-0 bg-transparent p-0 font-label text-[0.62rem] font-bold uppercase tracking-[0.14em] text-ink-muted underline underline-offset-4 cursor-pointer hover:text-ink focus-visible:outline-2 focus-visible:outline-ink"
-                type="button"
+              <Button
+                variant="ghost"
                 onClick={onUnsave}
                 aria-label={`Remove ${title} from saved`}
               >
                 Remove
-              </button>
+              </Button>
             </div>
           </div>
         </article>
@@ -269,15 +273,28 @@ export const PaperSlide = forwardRef<HTMLElement, PaperSlideProps>(
       >
         {skeleton
           ? (
-            <div className="flex flex-1 items-center justify-center font-label text-[0.68rem] font-bold uppercase tracking-[0.18em] text-ink-muted">
+            <div
+              className={cx(
+                "flex flex-1 items-center justify-center",
+                metaClass,
+              )}
+            >
               Setting the next clipping…
             </div>
           )
           : (
             <>
-              <div className="flex min-h-0 flex-1 flex-col overflow-hidden px-[clamp(1rem,2.5vw,3rem)] pt-[clamp(1.1rem,3dvh,3rem)] pb-s text-ink focus-visible:outline-2 focus-visible:outline-offset-[-8px] focus-visible:outline-ink">
+              <div
+                className={cx(
+                  "flex min-h-0 flex-1 flex-col overflow-hidden pt-[clamp(1.1rem,3dvh,3rem)] pb-s short:pt-s",
+                  gutterClass,
+                )}
+              >
                 <a
-                  className="mx-auto flex min-h-0 w-full max-w-[68rem] flex-1 flex-col text-ink no-underline"
+                  className={cx(
+                    "flex min-h-0 flex-1 flex-col text-ink no-underline focus-visible:outline-[0.125rem] focus-visible:outline-offset-[0.25rem] focus-visible:outline-ink",
+                    columnClass,
+                  )}
                   href={externalUrl}
                   target="_blank"
                   rel="noopener noreferrer"
@@ -286,7 +303,7 @@ export const PaperSlide = forwardRef<HTMLElement, PaperSlideProps>(
                     : actions.onOpenSite}
                   aria-label="Open paper source in a new tab"
                 >
-                  <p className="m-0 shrink-0 font-label text-[clamp(0.66rem,0.85vmin,0.9rem)] font-bold uppercase tracking-[0.2em]">
+                  <p className="m-0 shrink-0 font-label text-control font-bold uppercase tracking-[0.2em]">
                     {topics[0] ?? "Research"}
                     <span className="text-ink-muted">
                       {"  ·  "}
@@ -298,7 +315,7 @@ export const PaperSlide = forwardRef<HTMLElement, PaperSlideProps>(
 
                   <h2
                     id={headlineId}
-                    className="mt-s line-clamp-8 shrink-0 m-0 max-w-[27ch] overflow-wrap-anywhere font-display text-[clamp(1.2rem,min(4.2vh,5.5vw),2.85rem)] font-bold leading-[1.06] tracking-[-0.02em] md:line-clamp-7"
+                    className="mt-s line-clamp-8 shrink-0 m-0 max-w-[27ch] overflow-wrap-anywhere font-display text-[clamp(1.2rem,min(4.2vh,5.5vw),2.85rem)] font-bold leading-[1.06] tracking-[-0.02em] md:line-clamp-7 short:mt-2xs short:line-clamp-3 short:max-w-[48ch]"
                   >
                     {title}
                   </h2>
@@ -324,7 +341,7 @@ export const PaperSlide = forwardRef<HTMLElement, PaperSlideProps>(
 
                   <p
                     ref={abstractBoxRef}
-                    className="mt-s min-h-0 flex-1 m-0 max-w-[62ch] overflow-hidden text-left font-body text-[clamp(0.92rem,min(2.4vh,3.8vw),1.35rem)] leading-[1.45] md:text-justify md:[text-align-last:left]"
+                    className="mt-s min-h-0 flex-1 m-0 overflow-hidden text-left font-body text-[clamp(0.92rem,min(2.4vh,3.8vw),1.35rem)] leading-[1.45] md:text-justify md:[text-align-last:left] short:mt-xs"
                   >
                     <span
                       ref={abstractTextRef}
@@ -339,101 +356,76 @@ export const PaperSlide = forwardRef<HTMLElement, PaperSlideProps>(
                   {externalUrl === undefined
                     ? null
                     : (
-                      <p className="mt-m shrink-0 pt-2xs m-0 font-label text-[clamp(0.66rem,0.8vmin,0.9rem)] font-bold uppercase tracking-[0.18em] text-ink-muted">
+                      <p className="mt-m shrink-0 pt-2xs m-0 font-label text-control font-bold uppercase text-ink-muted short:hidden">
                         Read the paper →
                       </p>
                     )}
                 </a>
               </div>
 
-              <div className="flex shrink-0 items-center justify-between gap-2xs border-t border-rule-soft bg-paper px-[clamp(1rem,2.5vw,3rem)] py-xs pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+              <div
+                className={cx(
+                  "shrink-0 border-t border-rule-soft bg-paper pt-xs pb-[max(0.5rem,env(safe-area-inset-bottom))]",
+                  gutterClass,
+                )}
+              >
                 <div
-                  role="group"
-                  aria-label="Paper actions"
-                  className="flex items-center gap-2xs sm:gap-xs"
+                  className={cx(
+                    "flex items-center justify-between gap-2xs",
+                    columnClass,
+                  )}
                 >
-                  <button
-                    className={actionButtonClass}
-                    type="button"
-                    onClick={actions.onLike}
-                    aria-label={liked ? "Unlike paper" : "Like paper"}
-                    aria-pressed={liked}
+                  <div
+                    role="group"
+                    aria-label="Paper actions"
+                    className="flex items-center gap-2xs sm:gap-xs"
                   >
-                    <svg
-                      viewBox="0 0 24 24"
-                      width="1.25rem"
-                      height="1.25rem"
-                      fill={liked ? "currentColor" : "none"}
-                      stroke="currentColor"
-                      strokeWidth={1.6}
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <path d="M12 20.3 5.6 14A4.6 4.6 0 0 1 12 7.4 4.6 4.6 0 0 1 18.4 14Z" />
-                    </svg>
-                  </button>
-                  <button
-                    className={actionButtonClass}
-                    type="button"
-                    onClick={actions.onBookmark}
-                    aria-label={bookmarked
-                      ? "Remove saved paper"
-                      : "Save paper"}
-                    aria-pressed={bookmarked}
-                  >
-                    <svg
-                      viewBox="0 0 24 24"
-                      width="1.25rem"
-                      height="1.25rem"
-                      fill={bookmarked ? "currentColor" : "none"}
-                      stroke="currentColor"
-                      strokeWidth={1.6}
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <path d="M7 4.5h10v15l-5-3.6-5 3.6Z" />
-                    </svg>
-                  </button>
-                  <button
-                    className={actionButtonClass}
-                    type="button"
-                    onClick={actions.onShare}
-                    aria-label="Share paper"
-                  >
-                    <svg
-                      viewBox="0 0 24 24"
-                      width="1.25rem"
-                      height="1.25rem"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth={1.6}
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <path d="M12 15.5V4m0 0L8 8m4-4 4 4" />
-                      <path d="M6.5 11v8.5h11V11" />
-                    </svg>
-                  </button>
-                </div>
+                    <IconButton
+                      variant="soft"
+                      icon={Heart}
+                      label={liked ? "Unlike paper" : "Like paper"}
+                      aria-pressed={liked}
+                      onClick={actions.onLike}
+                    />
+                    <IconButton
+                      variant="soft"
+                      icon={Bookmark}
+                      label={bookmarked ? "Remove saved paper" : "Save paper"}
+                      aria-pressed={bookmarked}
+                      onClick={actions.onBookmark}
+                    />
+                    <IconButton
+                      variant="soft"
+                      icon={Share}
+                      label="Share paper"
+                      onClick={actions.onShare}
+                    />
+                    <IconButton
+                      variant="soft"
+                      icon={EyeOff}
+                      label="Hide paper"
+                      onClick={actions.onHide}
+                    />
+                  </div>
 
-                <div className="flex items-stretch">
-                  <button
-                    className={pagerButtonClass}
-                    type="button"
-                    onClick={actions.onPrevious}
-                    aria-label="Previous paper"
+                  <div
+                    role="group"
+                    aria-label="Paper navigation"
+                    className="flex items-center"
                   >
-                    ↑
-                  </button>
-                  <button
-                    className={pagerButtonClass}
-                    type="button"
-                    onClick={actions.onNext}
-                    aria-label="Next paper"
-                  >
-                    ↓
-                  </button>
+                    <IconButton
+                      variant="plain"
+                      icon={ChevronUp}
+                      label="Previous paper"
+                      onClick={actions.onPrevious}
+                    />
+                    <IconButton
+                      variant="plain"
+                      icon={ChevronDown}
+                      label="Next paper"
+                      onClick={actions.onNext}
+                    />
+                  </div>
                 </div>
               </div>
             </>

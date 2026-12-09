@@ -1,10 +1,10 @@
 import type { ReactNode } from "react"
 
 const toneClass = {
-  default: "border-t-2 border-ink bg-paper",
+  default: "border-t-[0.125rem] border-ink bg-paper",
   subtle: "border-t border-rule-soft bg-paper",
   accent: "border border-ink bg-paper",
-  danger: "border-t-2 border-ink bg-paper",
+  danger: "border-t-[0.125rem] border-ink bg-paper",
 } as const
 
 type SurfaceProps = {

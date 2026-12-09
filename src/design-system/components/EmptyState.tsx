@@ -11,7 +11,8 @@ type EmptyStateProps = {
 }
 
 /**
- * Standard empty-state pattern.
+ * Standard empty-state pattern: a centred title, one line of guidance and at
+ * most one way forward. `ErrorState` prints the same layout.
  *
  * Uses `role="status"` so assistive technology announces the
  * empty state without interrupting the user.
@@ -24,18 +25,18 @@ type EmptyStateProps = {
  */
 export function EmptyState({ action, description, title }: EmptyStateProps) {
   return (
-    <Card tone="subtle">
-      <div role="status">
-        <Stack gap="s" align="start">
+    <div role="status" className="mx-auto w-full max-w-[32rem] text-center">
+      <Card tone="subtle">
+        <Stack gap="s" align="center">
           <Heading as="h2" tone="section">
             {title}
           </Heading>
-          <Text tone="muted">
+          <Text tone="muted" align="center">
             {description}
           </Text>
           {action}
         </Stack>
-      </div>
-    </Card>
+      </Card>
+    </div>
   )
 }

@@ -1,47 +1,44 @@
-import { cx } from "@/design-system/foundation/classes"
+import {
+  controlClass,
+  type ControlShape,
+  type ControlVariant,
+} from "@/design-system/foundation/control"
 import type { AnchorHTMLAttributes, ReactNode } from "react"
 
-const baseClass =
-  "inline-flex items-center justify-center gap-xs min-h-9 px-s border no-underline font-label text-[0.72rem] font-bold uppercase tracking-[0.14em] transition-colors duration-100 focus-visible:outline-2 focus-visible:outline-ink focus-visible:outline-offset-2"
-
-const variantClass = {
-  primary: "border-ink bg-ink text-paper hover:bg-paper hover:text-ink",
-  secondary: "border-ink bg-paper text-ink hover:bg-ink hover:text-paper",
-  ghost:
-    "border-transparent bg-transparent px-0 text-ink underline underline-offset-4 hover:text-ink-muted",
-} as const
-
 type LinkButtonProps =
-  & Omit<AnchorHTMLAttributes<HTMLAnchorElement>, "className">
+  & Omit<AnchorHTMLAttributes<HTMLAnchorElement>, "className" | "style">
   & {
     readonly children: ReactNode
-    readonly variant?: keyof typeof variantClass | undefined
+    readonly variant?: ControlVariant | undefined
+    readonly shape?: Exclude<ControlShape, "icon"> | undefined
+    /** Fills the row, for the single action of a sheet or a card. */
+    readonly block?: boolean | undefined
   }
 
 /**
- * Renders a link with button affordance.
- * @param root0 - Link props.
- * @param root0.children - Link content.
- * @param root0.target - Browsing context target.
- * @param root0.rel - Link relationship.
- * @param root0.variant - Visual variant.
+ * Renders a link that looks and sizes exactly like a `Button`. It opens in
+ * place unless the caller asks for a new tab; a new tab never leaks the
+ * opener or the referrer.
+ *
+ * @param props - Link props.
+ * @param props.block - Whether the link fills its row.
+ * @param props.children - Link content.
+ * @param props.rel - Link relationship; defaulted for new tabs.
+ * @param props.shape - Labelled or compact.
+ * @param props.target - Browsing context; omitted opens in place.
+ * @param props.variant - Visual weight.
  * @returns Styled anchor.
  */
 export function LinkButton(
-  {
-    children,
-    target = "_blank",
-    rel = "noreferrer",
-    variant = "primary",
-    ...props
-  }: LinkButtonProps,
+  { block, children, rel, shape, target, variant = "primary", ...props }:
+    LinkButtonProps,
 ) {
   return (
     <a
       {...props}
       target={target}
-      rel={rel}
-      className={cx(baseClass, variantClass[variant])}
+      rel={target === "_blank" ? rel ?? "noopener noreferrer" : rel}
+      className={controlClass({ block, shape, variant })}
     >
       {children}
     </a>

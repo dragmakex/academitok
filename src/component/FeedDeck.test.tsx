@@ -37,34 +37,49 @@ test("an edition other than the front page is named once, under the nameplate", 
   expect(deck?.textContent).toBe("AcademiTokTrendingCurrent paper")
 })
 
-test("on a phone the desk opener is part of the nameplate band", async () => {
-  await page.viewport(390, 844)
+test("the desk opener and the trailing control sit in the nameplate band at every width", async () => {
   onTestFinished(() => page.viewport(1280, 720))
   const onToggle = vi.fn()
   await render(
-    <FeedDeck menu={{ open: false, onToggle }}>
+    <FeedDeck
+      menu={{ open: false, onToggle }}
+      trailing={
+        <a href="/saved" aria-label="Saved clippings">
+          S
+        </a>
+      }
+    >
       <article>
         Current paper
       </article>
     </FeedDeck>,
   )
 
-  const opener = page.getByRole("button", { name: "Open filters" })
+  const opener = page.getByRole("button", { name: "Open the reading desk" })
   await opener.click()
   expect(onToggle).toHaveBeenCalledOnce()
 
-  const header = document.querySelector("header")
-  const band = header?.getBoundingClientRect()
-  const button = opener.element().getBoundingClientRect()
-  const wordmark = header?.querySelector("a")?.getBoundingClientRect()
-  if (band === undefined || wordmark === undefined) {
-    throw new Error("missing nameplate")
-  }
+  for (const [width, height] of [[390, 844], [1920, 1080]] as const) {
+    await page.viewport(width, height)
+    const header = document.querySelector("header")
+    const band = header?.getBoundingClientRect()
+    const button = opener.element().getBoundingClientRect()
+    const wordmark = header?.querySelector("a")?.getBoundingClientRect()
+    const trailing = page
+      .getByRole("link", { name: "Saved clippings" })
+      .element()
+      .getBoundingClientRect()
+    if (band === undefined || wordmark === undefined) {
+      throw new Error("missing nameplate")
+    }
 
-  // Inside the band: never over the rule or the sheet below it.
-  expect(button.top).toBeGreaterThanOrEqual(band.top)
-  expect(button.bottom).toBeLessThanOrEqual(band.bottom)
-  // Beside the wordmark, not on top of it, and the wordmark stays centred.
-  expect(button.right).toBeLessThanOrEqual(wordmark.left)
-  expect(Math.abs((wordmark.left + wordmark.right) / 2 - 195)).toBeLessThan(1)
+    // Inside the band: never over the rule or the sheet below it.
+    expect(button.top).toBeGreaterThanOrEqual(band.top)
+    expect(button.bottom).toBeLessThanOrEqual(band.bottom)
+    // Either side of the wordmark, never on it, and the wordmark stays centred.
+    expect(button.right).toBeLessThanOrEqual(wordmark.left)
+    expect(trailing.left).toBeGreaterThanOrEqual(wordmark.right)
+    expect(Math.abs((wordmark.left + wordmark.right) / 2 - width / 2))
+      .toBeLessThan(1)
+  }
 })

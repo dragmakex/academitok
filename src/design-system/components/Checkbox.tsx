@@ -35,14 +35,14 @@ export function Checkbox(
   return (
     <label
       htmlFor={inputId}
-      className="inline-flex items-start gap-s text-ink"
+      className="inline-flex min-h-touch cursor-pointer items-start gap-s py-xs text-ink"
     >
       <input
         {...props}
         id={inputId}
         type="checkbox"
         aria-describedby={hintId}
-        className="mt-2xs h-[1.1rem] w-[1.1rem] accent-ink"
+        className="mt-2xs size-[1.25rem] shrink-0 accent-ink"
       />
       <Stack gap="2xs">
         {labelContent}

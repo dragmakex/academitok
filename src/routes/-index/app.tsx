@@ -6,12 +6,14 @@ import {
 } from "@/api/paper-schema"
 import { Button } from "@/design-system/components/Button"
 import { Card } from "@/design-system/components/Card"
+import { ChoiceGroup } from "@/design-system/components/ChoiceGroup"
 import { CopyBlock } from "@/design-system/components/CopyBlock"
 import { EdgeDrawer } from "@/design-system/components/EdgeDrawer"
 import { EmptyState } from "@/design-system/components/EmptyState"
 import { ErrorState } from "@/design-system/components/ErrorState"
 import { FeedDeck } from "@/design-system/components/FeedDeck"
 import { FeedStateSlide } from "@/design-system/components/FeedStateSlide"
+import { IconButton } from "@/design-system/components/IconButton"
 import { IntroSheet } from "@/design-system/components/IntroSheet"
 import { LinkButton } from "@/design-system/components/LinkButton"
 import type { MastheadMenu } from "@/design-system/components/Masthead"
@@ -21,7 +23,6 @@ import { Page } from "@/design-system/components/Page"
 import { PaperPick } from "@/design-system/components/PaperPick"
 import { PaperSlide } from "@/design-system/components/PaperSlide"
 import { ShortcutSheet } from "@/design-system/components/ShortcutSheet"
-import { Tabs } from "@/design-system/components/Tabs"
 import { Text } from "@/design-system/components/Text"
 import { TextField } from "@/design-system/components/TextField"
 import { Inline } from "@/design-system/primitives/Inline"
@@ -32,6 +33,7 @@ import { appShare, paperShare, sharePayload } from "@/lib/share"
 import type { SharePayload } from "@/lib/share"
 import { deckAction, shortcutRows } from "@/lib/shortcuts"
 import { useAtomSet, useAtomValue } from "@effect/atom-react"
+import { Library } from "lucide-react"
 import { useCallback, useEffect, useRef, useState } from "react"
 import {
   dashboardSnapshotAtom,
@@ -49,11 +51,18 @@ import {
 } from "./atoms"
 import { flushImpressionsOnHide } from "./impression-buffer"
 
-const topics: ReadonlyArray<TopicFilter> = ["All", ...Topic.literals]
-const sorts: ReadonlyArray<FeedQuery["sort"]> = [
-  "recommended",
-  "latest",
-  "citations",
+const topicChoices: ReadonlyArray<
+  { readonly key: TopicFilter; readonly label: string }
+> = ["All" as const, ...Topic.literals].map((topic) => ({
+  key: topic,
+  label: topic,
+}))
+const sortChoices: ReadonlyArray<
+  { readonly key: FeedQuery["sort"]; readonly label: string }
+> = [
+  { key: "recommended", label: "For you" },
+  { key: "latest", label: "Latest" },
+  { key: "citations", label: "Most cited" },
 ]
 const introPoints = [
   {
@@ -76,6 +85,7 @@ type VisiblePaperSlideProps = {
   readonly item: FeedItem
   readonly total: number
   readonly onBookmark: () => void
+  readonly onHide: () => void
   readonly onShare: () => void
   readonly onNavigate: (index: number) => void
   readonly onVisible: (index: number) => void
@@ -91,6 +101,7 @@ type VisiblePaperSlideProps = {
  * @param root0.total - Mounted feed length.
  * @param root0.onBookmark - Save reaction callback.
  * @param root0.onShare - Share-sheet callback.
+ * @param root0.onHide - Hide reaction callback.
  * @param root0.onNavigate - Navigation callback.
  * @param root0.onVisible - Visibility callback.
  * @param root0.registerNode - Slide registration callback.
@@ -101,6 +112,7 @@ function VisiblePaperSlide({
   index,
   item,
   onBookmark,
+  onHide,
   onShare,
   onNavigate,
   onVisible,
@@ -268,6 +280,7 @@ function VisiblePaperSlide({
         onLike: () => react("like"),
         onBookmark,
         onShare,
+        onHide,
         onOpenSite: () => react("open-site"),
         onPrevious: () => onNavigate(index - 1),
         onNext: () => onNavigate(index + 1),
@@ -560,6 +573,20 @@ export function App() {
     })
   }, [navigate, reactToPaper, restorePaper, snapshot?.items])
 
+  const toggleSave = useCallback((item: FeedItem) => {
+    reactToPaper({ kind: "bookmark", paperId: item.paper.id })
+    setNotice(
+      item.bookmarked
+        ? { label: "Removed from saved" }
+        : { label: "Saved", action: { label: "View", href: "/saved" } },
+    )
+  }, [reactToPaper])
+
+  // The picks own the screen until the reader has set the front page: deck
+  // shortcuts would otherwise react to candidates nobody is reading yet.
+  const onboarding = snapshot?.profile === null
+    && snapshot.items.length === 15
+
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const target = event.target
@@ -571,6 +598,10 @@ export function App() {
         if (notice !== null && !drawerOpen && !sheetOpen) {
           setNotice(null)
         }
+        return
+      }
+
+      if (onboarding) {
         return
       }
 
@@ -619,10 +650,11 @@ export function App() {
             hideClipping(activeIndex)
             return
           }
-          reactToPaper({ kind: action, paperId: item.paper.id })
           if (action === "bookmark") {
-            setNotice({ label: "Saved" })
+            toggleSave(item)
+            return
           }
+          reactToPaper({ kind: action, paperId: item.paper.id })
       }
     }
     window.addEventListener("keydown", onKeyDown)
@@ -633,9 +665,11 @@ export function App() {
     hideClipping,
     navigate,
     notice,
+    onboarding,
     reactToPaper,
     sheetOpen,
     snapshot?.items,
+    toggleSave,
   ])
 
   const loading = snapshotAsync._tag === "Initial" || snapshotAsync.waiting
@@ -658,19 +692,84 @@ export function App() {
     }
   }, [])
 
+  const changeQuery = (next: FeedQuery) => {
+    setQuery(next)
+    setActiveIndex(0)
+    requestedCursors.current.clear()
+    setDrawerOpen(false)
+    loadPaperFeed(next)
+  }
+
+  const savedLink = (
+    <IconButton href="/saved" icon={Library} label="Saved clippings" />
+  )
+
   return (
     <Page fullBleed>
       <EdgeDrawer
         open={drawerOpen}
         onOpenChange={setDrawerOpen}
-        title="The papers"
+        title="Reading desk"
         description={
           <Text tone="muted">
-            Choose your research topics and edition order.
+            Choose what the edition prints and in what order.
           </Text>
         }
       >
         <Stack gap="l">
+          <Card>
+            <Stack gap="m">
+              <Text tone="label" as="span">
+                Topic
+              </Text>
+              <ChoiceGroup
+                label="Topic"
+                value={query.topic}
+                items={topicChoices}
+                onChange={(topic) => changeQuery({ ...query, topic })}
+              />
+              {trending ? null : (
+                <>
+                  <Text tone="label" as="span">
+                    Order
+                  </Text>
+                  <ChoiceGroup
+                    label="Order"
+                    layout="segmented"
+                    value={query.sort}
+                    items={sortChoices}
+                    onChange={(sort) => changeQuery({ ...query, sort })}
+                  />
+                </>
+              )}
+            </Stack>
+          </Card>
+
+          <Card>
+            <Stack gap="m">
+              <Text tone="label" as="span">
+                Sections
+              </Text>
+              <Text tone="muted">
+                {trending
+                  ? "Your own edition is ranked by what you read."
+                  : "Trending prints what the literature and other readers are picking up fastest."}
+              </Text>
+              <Stack gap="xs">
+                <LinkButton
+                  block
+                  variant="secondary"
+                  href={trending ? "/" : "/trending"}
+                >
+                  {trending ? "Front page" : "Trending"}
+                </LinkButton>
+                <LinkButton block variant="secondary" href="/saved">
+                  Saved clippings
+                </LinkButton>
+              </Stack>
+            </Stack>
+          </Card>
+
           <Card>
             <Stack gap="m">
               <Text tone="label" as="span">
@@ -680,17 +779,21 @@ export function App() {
                 ? (
                   <>
                     <Text tone="muted">
-                      Your topic preferences live in this browser. One tap, no
-                      password: a link in your mail carries them to every device
-                      you read on.
+                      Your topics live in this browser. A link in your mail
+                      carries them to every device you read on. No password.
                     </Text>
                     <TextField
                       label="Email"
+                      type="email"
+                      autoComplete="email"
+                      inputMode="email"
                       value={signInEmail}
                       onChange={(event) =>
                         setSignInEmail(event.currentTarget.value)}
                     />
                     <Button
+                      block
+                      disabled={signInEmail.trim() === ""}
                       loading={signInStatus === "sending"}
                       onClick={() => requestSignIn({ email: signInEmail })}
                     >
@@ -719,76 +822,11 @@ export function App() {
                     <Text tone="muted">
                       {`Signed in as ${email}. Ask for a link on another device to fold it into this desk.`}
                     </Text>
-                    <Button variant="secondary" onClick={() => signOut()}>
+                    <Button block variant="secondary" onClick={() => signOut()}>
                       Sign out
                     </Button>
                   </>
                 )}
-            </Stack>
-          </Card>
-
-          <Card>
-            <Stack gap="m">
-              <Text tone="label" as="span">
-                {trending ? "Front page" : "Trending"}
-              </Text>
-              <Text tone="muted">
-                {trending
-                  ? "Your own edition, ranked by what you read."
-                  : "The papers the literature and other readers are picking up fastest right now."}
-              </Text>
-              <Inline gap="xs" wrap>
-                <LinkButton
-                  href={trending ? "/" : "/trending"}
-                  target="_self"
-                  variant="secondary"
-                >
-                  {trending
-                    ? "Back to the front page"
-                    : "Read what is trending"}
-                </LinkButton>
-              </Inline>
-            </Stack>
-          </Card>
-
-          <Card>
-            <Stack gap="m">
-              <Text tone="label" as="span">
-                Topic
-              </Text>
-              <Tabs
-                id="topic-tabs"
-                activeTab={query.topic}
-                items={topics.map((topic) => ({ key: topic, label: topic }))}
-                onChange={(topic) => {
-                  const next = { ...query, topic }
-                  setQuery(next)
-                  setActiveIndex(0)
-                  requestedCursors.current.clear()
-                  setDrawerOpen(false)
-                  loadPaperFeed(next)
-                }}
-              />
-              {trending ? null : (
-                <>
-                  <Text tone="label" as="span">
-                    Edition order
-                  </Text>
-                  <Tabs
-                    id="sort-tabs"
-                    activeTab={query.sort}
-                    items={sorts.map((sort) => ({ key: sort, label: sort }))}
-                    onChange={(sort) => {
-                      const next = { ...query, sort }
-                      setQuery(next)
-                      setActiveIndex(0)
-                      requestedCursors.current.clear()
-                      setDrawerOpen(false)
-                      loadPaperFeed(next)
-                    }}
-                  />
-                </>
-              )}
             </Stack>
           </Card>
 
@@ -801,22 +839,21 @@ export function App() {
                 Send AcademiTok, not the papers: the reader who opens it gets
                 their own edition.
               </Text>
-              <Inline gap="xs" wrap>
-                {canShare
-                  ? (
-                    <Button
-                      variant="secondary"
-                      onClick={() => {
-                        void share(appShare(origin))
-                      }}
-                    >
-                      Share AcademiTok
-                    </Button>
-                  )
-                  : null}
-              </Inline>
+              {canShare
+                ? (
+                  <Button
+                    block
+                    variant="secondary"
+                    onClick={() => {
+                      void share(appShare(origin))
+                    }}
+                  >
+                    Share AcademiTok
+                  </Button>
+                )
+                : null}
               <CopyBlock
-                actionLabel="Copy"
+                actionLabel="Copy link"
                 announcement="Link copied to the clipboard"
                 label="Link"
                 text={origin}
@@ -836,12 +873,23 @@ export function App() {
       {reactionFailure === null
         ? notice === null
           ? null
-          : <Notice label={notice.label} action={notice.action} />
-        : <Notice label={reactionFailureNotice(reactionFailure)} />}
+          : (
+            <Notice
+              placement="rail"
+              label={notice.label}
+              action={notice.action}
+            />
+          )
+        : (
+          <Notice
+            placement="rail"
+            label={reactionFailureNotice(reactionFailure)}
+          />
+        )}
 
       {error !== null
         ? (
-          <FeedDeck edition={edition} menu={menu}>
+          <FeedDeck edition={edition} menu={menu} trailing={savedLink}>
             <FeedStateSlide>
               <ErrorState
                 title="The wire service faltered"
@@ -852,7 +900,7 @@ export function App() {
             </FeedStateSlide>
           </FeedDeck>
         )
-        : snapshot?.profile === null && snapshot.items.length === 15
+        : onboarding
         ? (
           <OnboardingPicks
             candidates={snapshot.items}
@@ -863,25 +911,31 @@ export function App() {
         )
         : loading && snapshot === undefined
         ? (
-          <FeedDeck edition={edition} menu={menu}>
+          <FeedDeck edition={edition} menu={menu} trailing={savedLink}>
             <FeedStateSlide>
-              <Card>
-                <Text>
-                  {trending
-                    ? "Printing the trending edition…"
-                    : "Printing the front page…"}
-                </Text>
-              </Card>
+              <Text tone="label" align="center">
+                {trending
+                  ? "Printing the trending edition…"
+                  : "Printing the front page…"}
+              </Text>
             </FeedStateSlide>
           </FeedDeck>
         )
         : snapshot === undefined || snapshot.items.length === 0
         ? (
-          <FeedDeck edition={edition} menu={menu}>
+          <FeedDeck edition={edition} menu={menu} trailing={savedLink}>
             <FeedStateSlide>
               <EmptyState
                 title="No papers match this edition"
-                description="Open the desk and choose a broader topic."
+                description="Choose a broader topic on the reading desk."
+                action={
+                  <Button
+                    variant="secondary"
+                    onClick={() => setDrawerOpen(true)}
+                  >
+                    Open the desk
+                  </Button>
+                }
               />
             </FeedStateSlide>
           </FeedDeck>
@@ -895,6 +949,7 @@ export function App() {
             announcement={announcement}
             edition={edition}
             menu={menu}
+            trailing={savedLink}
           >
             {snapshot.items.map((item, index) => (
               <VisiblePaperSlide
@@ -913,10 +968,8 @@ export function App() {
                     year: item.paper.year,
                   }))
                 }}
-                onBookmark={() => {
-                  reactToPaper({ kind: "bookmark", paperId: item.paper.id })
-                  setNotice({ label: "Saved" })
-                }}
+                onBookmark={() => toggleSave(item)}
+                onHide={() => hideClipping(index)}
                 onNavigate={navigate}
                 onVisible={onVisible}
                 registerNode={registerNode}

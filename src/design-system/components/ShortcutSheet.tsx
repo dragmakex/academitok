@@ -1,10 +1,5 @@
-import { Button } from "@/design-system/components/Button"
-import { Heading } from "@/design-system/components/Heading"
+import { Dialog } from "@/design-system/components/Dialog"
 import { Text } from "@/design-system/components/Text"
-import { useFocusTrap } from "@/design-system/foundation/useFocusTrap"
-import { Inline } from "@/design-system/primitives/Inline"
-import { Stack } from "@/design-system/primitives/Stack"
-import { X } from "lucide-react"
 
 type ShortcutSheetItem = {
   readonly keys: string
@@ -19,7 +14,7 @@ type ShortcutSheetProps = {
 }
 
 /**
- * Renders a focus-trapped sheet of keyboard bindings.
+ * Renders the keyboard bindings as a ruled key/action list on the shared sheet.
  * @param root0 - Sheet props.
  * @param root0.items - Key text and description rows.
  * @param root0.onOpenChange - Open-state callback.
@@ -30,61 +25,28 @@ type ShortcutSheetProps = {
 export function ShortcutSheet(
   { items, onOpenChange, open, title }: ShortcutSheetProps,
 ) {
-  const sheetRef = useFocusTrap<HTMLDivElement>({
-    active: open,
-    onClose: () => onOpenChange(false),
-  })
-
-  if (!open) {
-    return null
-  }
-
   return (
-    <div className="fixed inset-0 z-40">
-      <button
-        type="button"
-        aria-label={`Close ${title}`}
-        className="absolute inset-0 bg-ink/25"
-        onClick={() => onOpenChange(false)}
-      />
-
-      <div
-        ref={sheetRef}
-        aria-label={title}
-        aria-modal="true"
-        role="dialog"
-        className="absolute top-1/2 left-1/2 w-[min(30rem,92vw)] -translate-x-1/2 -translate-y-1/2 border-2 border-ink bg-paper px-m py-m"
-      >
-        <Stack gap="m">
-          <Inline align="between" gap="m">
-            <Heading as="h2" tone="section">
-              {title}
-            </Heading>
-            <Button variant="ghost" onClick={() => onOpenChange(false)}>
-              <X size="1rem" />
-              Close
-            </Button>
-          </Inline>
-
-          <ul className="m-0 flex list-none flex-col p-0">
-            {items.map((item) => (
-              <li
-                key={item.description}
-                className="border-t border-rule-soft py-s"
-              >
-                <Inline align="between" gap="m">
-                  <Text tone="label" as="span">
-                    {item.keys}
-                  </Text>
-                  <Text tone="muted" as="span">
-                    {item.description}
-                  </Text>
-                </Inline>
-              </li>
-            ))}
-          </ul>
-        </Stack>
-      </div>
-    </div>
+    <Dialog
+      open={open}
+      title={title}
+      closeLabel="Close"
+      onClose={() => onOpenChange(false)}
+    >
+      <ul className="m-0 flex list-none flex-col p-0">
+        {items.map((item) => (
+          <li
+            key={item.description}
+            className="flex min-h-touch items-center justify-between gap-m border-t border-rule-soft py-xs first:border-t-0"
+          >
+            <Text tone="label" as="span">
+              {item.keys}
+            </Text>
+            <Text tone="muted" as="span">
+              {item.description}
+            </Text>
+          </li>
+        ))}
+      </ul>
+    </Dialog>
   )
 }

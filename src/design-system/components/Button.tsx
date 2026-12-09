@@ -1,44 +1,42 @@
-import { cx } from "@/design-system/foundation/classes"
+import {
+  controlClass,
+  type ControlShape,
+  type ControlVariant,
+} from "@/design-system/foundation/control"
 import type { ButtonHTMLAttributes, ReactNode } from "react"
 
-const baseClass =
-  "inline-flex touch-manipulation items-center justify-center gap-xs min-h-11 px-m border font-label text-[0.72rem] font-bold uppercase tracking-[0.14em] whitespace-nowrap cursor-pointer transition-colors duration-100 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-ink focus-visible:outline-offset-2"
-
-const variantClass = {
-  primary:
-    "border-ink bg-ink text-paper hover:not-disabled:bg-paper hover:not-disabled:text-ink",
-  secondary:
-    "border-ink bg-paper text-ink hover:not-disabled:bg-ink hover:not-disabled:text-paper",
-  ghost:
-    "border-transparent bg-transparent px-0 text-ink underline underline-offset-4 hover:not-disabled:text-ink-muted",
-  danger:
-    "border-rule-soft bg-paper text-ink-muted line-through hover:not-disabled:border-ink hover:not-disabled:text-ink",
-} as const
-
 type ButtonProps =
-  & Omit<ButtonHTMLAttributes<HTMLButtonElement>, "className">
+  & Omit<ButtonHTMLAttributes<HTMLButtonElement>, "className" | "style">
   & {
     readonly children: ReactNode
-    readonly variant?: keyof typeof variantClass | undefined
+    readonly variant?: ControlVariant | undefined
+    readonly shape?: Exclude<ControlShape, "icon"> | undefined
+    /** Fills the row, for the single action of a sheet or a card. */
+    readonly block?: boolean | undefined
     readonly loading?: boolean | undefined
   }
 
 /**
- * Renders a semantic application button.
+ * Renders a semantic application button on the shared control recipe.
+ * Toggles pass `aria-pressed`; the recipe draws the pressed state from it.
  *
  * @param props - Button props.
+ * @param props.block - Whether the button fills its row.
  * @param props.children - Button label content.
  * @param props.disabled - Whether the button is disabled.
  * @param props.loading - Whether to show the busy state.
+ * @param props.shape - Labelled or compact.
  * @param props.type - Button type attribute.
- * @param props.variant - Semantic visual variant.
+ * @param props.variant - Visual weight.
  * @returns A styled button element.
  */
 export function Button(
   {
+    block,
     children,
     disabled,
     loading = false,
+    shape,
     type = "button",
     variant = "primary",
     ...props
@@ -49,7 +47,8 @@ export function Button(
       {...props}
       type={type}
       disabled={disabled || loading}
-      className={cx(baseClass, variantClass[variant])}
+      aria-busy={loading || undefined}
+      className={controlClass({ block, shape, variant })}
     >
       {loading ? "Working" : children}
     </button>

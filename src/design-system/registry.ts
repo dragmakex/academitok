@@ -18,6 +18,8 @@ export const registry = {
       "Typed spacing scale mapping to Tailwind @theme classes",
     "foundation/useFocusTrap.ts":
       "Focus trap hook — shared by every modal surface so keyboard dismissal and focus restore cannot drift",
+    "foundation/control.ts":
+      "The one recipe for every pressable control — 44pt height, caps label, press stamp, focus ring and aria-pressed state, so buttons, links and stamps cannot drift apart",
   },
 
   primitives: {
@@ -41,17 +43,19 @@ export const registry = {
     "components/Button.tsx":
       "Interactive control — replaces all native buttons in app code",
     "components/LinkButton.tsx":
-      "Interactive anchor control — replaces styled links in app code",
+      "Interactive anchor control — a link sized and drawn exactly like a Button",
+    "components/IconButton.tsx":
+      "Square 44pt glyph control, as button or link — replaces every native icon button and requires an accessible label",
+    "components/ChoiceGroup.tsx":
+      "Single choice from a set (segmented order, wrapping topic filters) — replaces tabs misused as filters",
     "components/Heading.tsx":
       "Semantic typography — three heading roles (page/section/card)",
     "components/Text.tsx":
       "Semantic typography — five text roles (body/muted/label/caption/danger)",
-    "components/Badge.tsx": "Compact status indicator — semantic tone system",
     "components/TextField.tsx":
       "Labeled input — replaces all native text inputs in app code",
     "components/Checkbox.tsx":
       "Labeled checkbox — replaces all native checkboxes in app code",
-    "components/Tabs.tsx": "Tab list — interactive segmented view with counts",
     "components/PageHeader.tsx":
       "Composed pattern — title + description + actions, used by every page",
     "components/StatCard.tsx":
@@ -69,23 +73,25 @@ export const registry = {
     "components/SwipePager.tsx":
       "Horizontal scroll-snap pager — reusable one-page-per-viewport swipe pattern (onboarding)",
     "components/Masthead.tsx":
-      "Nameplate band — shared by the deck, the permalink, and the morgue file so the folio line and wordmark cannot drift",
+      "Nameplate band — shared by the deck and every printed page so the wordmark, back control, desk opener and folio line cannot drift",
     "components/PaperSlide.tsx":
       "Complex feed surface — short-form paper card with byline, journal stamp, tag line and action rail; also the ruled row of the saved list",
     "components/PaperPick.tsx":
       "Onboarding selection clipping — framed paper candidate with aligned Keep/Skip editorial stamps and three visual states",
     "components/OnboardingSheet.tsx":
       "Scrollable onboarding surface — pinned folio header, single vertically scrollable candidate list, and pinned action bar across all viewport sizes",
+    "components/Dialog.tsx":
+      "Centred modal sheet — scrim, focus trap, title row with optional Close, scrolling body, pinned footer; every pop-up is printed on it",
     "components/IntroSheet.tsx":
-      "Welcome card — focus-trapped kicker, title, numbered points and one action that Escape also takes; opens onboarding before the picks",
+      "Welcome sheet — kicker, large title, numbered points and one action that Escape also takes; opens onboarding before the picks",
     "components/PaperPage.tsx":
       "Canonical permalink surface — full broadsheet clipping with citation copy",
     "components/CopyBlock.tsx":
       "Quoted plain-text block with clipboard control and polite status — shared by the citation and edition notices so the copy pattern cannot drift",
     "components/Notice.tsx":
-      "Transient notice line — save confirmation and undoable hide, fixed above the deck's bottom inset",
+      "Transient notice line — save confirmation, undoable hide and remove; floats above the deck rail so it never covers a control",
     "components/ShortcutSheet.tsx":
-      "Keyboard reference sheet — focus-trapped key/action list rendered from the deck binding table",
+      "Keyboard reference sheet — key/action list on the shared Dialog, rendered from the deck binding table",
   },
 } as const
 

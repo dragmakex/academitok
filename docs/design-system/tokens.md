@@ -44,22 +44,33 @@ Semantic spacing tokens available as Tailwind classes (e.g. `gap-m`, `p-l`, `px-
 - `--spacing-l` — 1.5rem
 - `--spacing-xl` — 2rem
 - `--spacing-2xl` — 3rem
+- `--spacing-touch` — 2.75rem, Apple's 44pt hit target (`min-h-touch`, `size-touch`)
 
 These map to layout rhythm, not arbitrary pixel values.
 
 ## Radius and elevation
 
-- `--radius-sm` — 0.5rem
-- `--radius-md` — 0.875rem
-- `--radius-lg` — 1.25rem
-- `--shadow-sm` — subtle elevation
-- `--shadow-md` — prominent elevation
+The sheet is printed: `--radius-*` are `0rem` and `--shadow-*` are `none`. Depth comes from rule
+weight only — a 1px hairline inside a module, a `0.125rem` heavy rule at module boundaries.
 
-## Dark mode
+## Scale
 
-Dark mode overrides are handled via `prefers-color-scheme` in `styles.css`.
-The same token names resolve to dark values automatically.
-Design-system components do not need dark mode logic.
+Every size is rem-based, heavy rules and focus rings included (`border-[0.125rem]`,
+`outline-[0.125rem]`), because above a 1920×1080 canvas the root font size grows with the screen:
+a 4K panel must lay out like 1080p at twice the size. Only hairlines stay at 1px.
+
+The `short:` variant (`max-height: 32rem`, a phone on its side) is where a full-height surface
+drops furniture — tags, prompts — before it drops content.
+
+There is no dark mode: the paper is printed once.
+
+## Type roles for caps print
+
+- `text-meta` — 0.6875rem (11px, the smallest size Apple sets legible text at), 0.14em tracking:
+  kickers, folio lines, tags, stamps
+- `text-control` — 0.75rem, 0.14em tracking: every control label
+
+Nothing on the sheet is set below `text-meta`.
 
 ## Typography roles
 

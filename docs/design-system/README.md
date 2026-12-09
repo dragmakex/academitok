@@ -38,23 +38,38 @@ Application code does not touch it.
 | `Expand`  | Flex-grow child container                                         |
 | `Surface` | Semantic background with border and shadow, as `div` or `section` |
 
+### Controls (one recipe: `foundation/control.ts`)
+
+Every pressable thing is drawn by `controlClass`: 44pt minimum on both edges, caps label at
+`text-control`, a short press stamp, a rem-based focus ring, and the toggle state read from
+`aria-pressed`. Variants, loudest first: `primary` (one per screen), `secondary` (ink stamp),
+`soft` (hairline stamp for dense sets), `quiet` (a declining choice, struck through when pressed),
+`ghost` (underlined word: back, close, row actions), `plain` (bare glyph: steppers).
+
+| Component     | Purpose                                                                 |
+| ------------- | ----------------------------------------------------------------------- |
+| `Button`      | Action button; `block` fills the row, `shape="compact"` for dense sets  |
+| `LinkButton`  | A link drawn exactly like a `Button`; opens in place unless told not to |
+| `IconButton`  | 44pt square glyph, button or link; `label` is required (name + tooltip) |
+| `ChoiceGroup` | One choice from a set: `segmented` orders, `wrap` filters, with counts  |
+| `TextField`   | Labeled 44pt input with hint/error                                      |
+| `Checkbox`    | Labeled checkbox with a 44pt hit area                                   |
+
 ### Components (semantic UI)
 
-| Component    | Purpose                                                     |
-| ------------ | ----------------------------------------------------------- |
-| `Page`       | Full-page wrapper with content constraints                  |
-| `Card`       | Padded surface for content sections                         |
-| `Button`     | Semantic action button with variants                        |
-| `Heading`    | Typography: page, display, section, card                    |
-| `Text`       | Typography: body, muted, label, caption, danger + alignment |
-| `Badge`      | Compact status indicator                                    |
-| `TextField`  | Labeled input with hint/error                               |
-| `Checkbox`   | Labeled checkbox with hint                                  |
-| `Tabs`       | Tab list with counts                                        |
-| `PageHeader` | Page title with description and actions                     |
-| `StatCard`   | Dashboard summary metric                                    |
-| `EmptyState` | Empty data surface                                          |
-| `ErrorState` | Error recovery surface                                      |
+| Component    | Purpose                                                                 |
+| ------------ | ----------------------------------------------------------------------- |
+| `Page`       | Scrolling page: `header` slot for the nameplate, `centered` for notices |
+| `Masthead`   | Nameplate: back control, wordmark, trailing action, folio line          |
+| `Card`       | Padded surface for content sections                                     |
+| `Heading`    | Typography: page, display, section, card                                |
+| `Text`       | Typography: body, muted, label, caption, danger + alignment             |
+| `PageHeader` | Page title with description and actions                                 |
+| `Dialog`     | Every pop-up: scrim, focus trap, title, scrolling body, pinned footer   |
+| `EdgeDrawer` | The reading desk: a sheet from the leading edge                         |
+| `Notice`     | Transient line with at most one action (Undo, View)                     |
+| `EmptyState` | Empty data surface, centred, with an optional way forward               |
+| `ErrorState` | Error recovery surface, same layout, one recovery action                |
 
 ### Composition, not wrappers
 
@@ -95,7 +110,7 @@ Before adding a new component, apply the decision framework in `docs/design-syst
 │  Only used inside src/design-system/**      │
 ├─────────────────────────────────────────────┤
 │  styles.css                                 │
-│  @theme block, base resets, dark mode       │
+│  @theme tokens, resets, `short` variant     │
 └─────────────────────────────────────────────┘
 ```
 

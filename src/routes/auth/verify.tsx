@@ -6,15 +6,14 @@
 
 import { ApiClient } from "@/api/api-client"
 import type { SessionInfo } from "@/api/auth-schema"
-import { Card } from "@/design-system/components/Card"
-import { Heading } from "@/design-system/components/Heading"
+import { EmptyState } from "@/design-system/components/EmptyState"
 import { LinkButton } from "@/design-system/components/LinkButton"
+import { Masthead } from "@/design-system/components/Masthead"
 import { Page } from "@/design-system/components/Page"
-import { Text } from "@/design-system/components/Text"
-import { Stack } from "@/design-system/primitives/Stack"
 import { createFileRoute } from "@tanstack/react-router"
 import { Effect } from "effect"
 import { useEffect, useState } from "react"
+import { backToFrontPage } from "../-lib/navigation"
 import { pageHead } from "../__root"
 
 /**
@@ -95,35 +94,28 @@ function VerifyPage() {
   }, [token])
 
   return (
-    <Page>
-      <Card tone="subtle">
-        <Stack gap="m">
-          <Text tone="label" as="span">
-            {outcome.state === "signed" ? "Signed in" : "Sign-in"}
-          </Text>
-          <Heading as="h1" tone="page">
-            {outcome.state === "signed"
-              ? "Your desk travels with you."
-              : outcome.state === "failed"
-              ? "That request did not go through."
-              : outcome.state === "pending"
-              ? "Spending the link…"
-              : "That link is spent."}
-          </Heading>
-          <Text tone="muted">
-            {outcome.state === "signed"
-              ? `This browser now keeps the topics and clippings of ${outcome.email}. Open the desk on another device and ask for a link there to fold it in.`
-              : outcome.state === "failed"
-              ? "Check the address and try again, or ask for a fresh link from the papers."
-              : outcome.state === "pending"
-              ? "One moment while the link is spent."
-              : "Sign-in links work once and expire in 15 minutes. Ask for a fresh one from the papers."}
-          </Text>
-          <LinkButton href="/" target="_self">
-            Back to the papers
+    <Page centered header={<Masthead back={backToFrontPage} />}>
+      <EmptyState
+        title={outcome.state === "signed"
+          ? "Your desk travels with you."
+          : outcome.state === "failed"
+          ? "That request did not go through."
+          : outcome.state === "pending"
+          ? "Spending the link…"
+          : "That link is spent."}
+        description={outcome.state === "signed"
+          ? `This browser now keeps the topics and clippings of ${outcome.email}. Ask for a link on another device to fold it in.`
+          : outcome.state === "failed"
+          ? "Ask for a fresh link from the reading desk and try again."
+          : outcome.state === "pending"
+          ? "One moment while the link is spent."
+          : "Sign-in links work once and expire in 15 minutes. Ask for a fresh one from the reading desk."}
+        action={
+          <LinkButton href="/">
+            Read the front page
           </LinkButton>
-        </Stack>
-      </Card>
+        }
+      />
     </Page>
   )
 }
