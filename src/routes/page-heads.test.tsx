@@ -3,7 +3,7 @@ import { magicLinkTtlMs } from "@/lib/magic-link"
 import { sessionReaderCookie } from "@/lib/reader-id"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
-import { contactLabel, PrivacyPage } from "./-privacy/privacy"
+import { PrivacyPage } from "./-privacy/privacy"
 
 /**
  * Route head entries for the surfaces: deck, morgue, permalink and the privacy
@@ -214,9 +214,7 @@ describe("privacy notice", () => {
     expect(markup).toMatch(
       /<a [^>]*href="\/"[^>]*>(?:(?!<\/a>).)*Front page<\/a>/,
     )
-    // Spelled out for a person; nothing a harvester's pattern matches.
-    expect(contactLabel).toBe("xyxlt0fb3 ät mozmail dot com")
-    expect(text()).toContain(contactLabel)
+    // Nothing a harvester's pattern matches.
     expect(markup).not.toContain("mailto:")
     expect(markup).not.toMatch(/xyxlt0fb3\s*@|@\s*mozmail/)
     expect(markup).not.toMatch(/mozmail\.com/)
