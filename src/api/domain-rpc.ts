@@ -4,7 +4,7 @@
  * See: docs/architecture/effect-simple-made-easy-mapping.md
  */
 
-import { Rpc, RpcGroup } from "effect/rpc"
+import { Rpc, RpcGroup, RpcMiddleware } from "effect/rpc"
 import * as Schema from "effect/Schema"
 import {
   SessionInfo,
@@ -23,6 +23,7 @@ import {
   SaveProfileInput,
   TrackPaperViewsInput,
 } from "./paper-schema"
+import { RateLimited } from "./rate-limit-schema"
 export class PapersRpc extends RpcGroup
   .make(
     Rpc.make("snapshot", {
@@ -75,5 +76,15 @@ export class AuthRpc extends RpcGroup
   )
   .prefix("auth_")
 {}
+
+/**
+ * The refusal any procedure may meet (SPEC §9). It is declared here so both
+ * sides agree on it: the server supplies the check, and a client that adds it
+ * to the group decodes `RateLimited` as a typed failure, not a broken answer.
+ */
+export class RpcRateLimit extends RpcMiddleware.Service<RpcRateLimit>()(
+  "RpcRateLimit",
+  { error: RateLimited },
+) {}
 
 export class DomainRpc extends PapersRpc.merge(ProfileRpc).merge(AuthRpc) {}

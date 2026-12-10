@@ -13,6 +13,7 @@ import {
   type Topic,
   type TrackPaperViewInput,
 } from "@/api/paper-schema"
+import type { RateLimited } from "@/api/rate-limit-schema"
 import { serializable } from "@/lib/atom-utils"
 import {
   trackFeedPageEvent,
@@ -126,7 +127,7 @@ type ReplaceValue<A> = {
  */
 function makeWritableAsyncAtom<A>(
   remoteAtom: Atom.Atom<
-    AsyncResult.AsyncResult<A, RpcClientError.RpcClientError>
+    AsyncResult.AsyncResult<A, RateLimited | RpcClientError.RpcClientError>
   >,
 ) {
   return Atom.writable(
