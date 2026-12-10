@@ -31,7 +31,7 @@ import type { SharePayload } from "@/lib/share"
 import { deckAction, shortcutRows } from "@/lib/shortcuts"
 import { useAtomSet, useAtomValue } from "@effect/atom-react"
 import * as Schema from "effect/Schema"
-import { Library } from "lucide-react"
+import { BookMarked } from "lucide-react"
 import { useCallback, useEffect, useRef, useState } from "react"
 import {
   dashboardSnapshotAtom,
@@ -42,7 +42,7 @@ import {
   reactToPaperAtom,
   restoreHiddenPaperAtom,
   sessionAtom,
-  signInPromptAtom,
+  signInOpenAtom,
   signOutAtom,
   trackPaperViewAtom,
 } from "./atoms"
@@ -442,8 +442,8 @@ export function App() {
   const reactionFailure = useAtomValue(reactionFailureAtom)
   const setReactionFailure = useAtomSet(reactionFailureAtom)
   const sessionAsync = useAtomValue(sessionAtom)
-  const signInPrompt = useAtomValue(signInPromptAtom)
-  const promptSignIn = useAtomSet(signInPromptAtom)
+  const signInOpen = useAtomValue(signInOpenAtom)
+  const openSignIn = useAtomSet(signInOpenAtom)
   const signOut = useAtomSet(signOutAtom)
   const email = sessionAsync._tag === "Success"
     ? sessionAsync.value.email
@@ -579,12 +579,12 @@ export function App() {
   const toggleReaction = useCallback(
     (kind: "like" | "bookmark", item: FeedItem) => {
       if (anonymous) {
-        promptSignIn(kind)
+        openSignIn(true)
         return
       }
       reactToPaper({ kind, paperId: item.paper.id })
     },
-    [anonymous, promptSignIn, reactToPaper],
+    [anonymous, openSignIn, reactToPaper],
   )
 
   // The picks own the screen until the reader has set the front page: deck
@@ -620,7 +620,7 @@ export function App() {
         formField ? "form" : control ? "control" : "deck",
         sheetOpen
           ? "sheet"
-          : drawerOpen || filtersOpen || signInPrompt !== null
+          : drawerOpen || filtersOpen || signInOpen
           ? "desk"
           : "none",
       )
@@ -678,7 +678,7 @@ export function App() {
     onboarding,
     reactToPaper,
     sheetOpen,
-    signInPrompt,
+    signInOpen,
     snapshot?.items,
     toggleReaction,
   ])
@@ -772,7 +772,7 @@ export function App() {
     />
   )
   const savedLink = (
-    <IconButton href="/saved" icon={Library} label="Saved clippings" />
+    <IconButton href="/saved" icon={BookMarked} label="Saved clippings" />
   )
 
   return (
@@ -783,19 +783,6 @@ export function App() {
         title="Reading desk"
       >
         <Stack gap="s">
-          <Button
-            block
-            variant="secondary"
-            onClick={() => {
-              setDrawerOpen(false)
-              setFiltersOpen(true)
-            }}
-          >
-            Filters
-          </Button>
-          <LinkButton block variant="secondary" href="/saved">
-            Saved clippings
-          </LinkButton>
           {email === null
             ? (
               <Button
@@ -803,7 +790,7 @@ export function App() {
                 variant="secondary"
                 onClick={() => {
                   setDrawerOpen(false)
-                  promptSignIn("desk")
+                  openSignIn(true)
                 }}
               >
                 Sign in
@@ -828,6 +815,9 @@ export function App() {
               {email}
             </Text>
           )}
+          <LinkButton block variant="ghost" href="/privacy">
+            Privacy and contact
+          </LinkButton>
         </Stack>
       </EdgeDrawer>
 

@@ -13,7 +13,7 @@ import { PillGroup } from "@/design-system/components/PillGroup"
 import { Stack } from "@/design-system/primitives/Stack"
 // Real tokens and utilities: every assertion here measures layout.
 import "@/styles.css"
-import { Library } from "lucide-react"
+import { BookMarked } from "lucide-react"
 import { expect, onTestFinished, test } from "vitest"
 import { render } from "vitest-browser-react"
 import { page } from "vitest/browser"
@@ -92,7 +92,7 @@ test("the deck keeps its rail, its abstract and 44pt controls on every screen", 
         />
       }
       trailing={
-        <IconButton href="/saved" icon={Library} label="Saved clippings" />
+        <IconButton href="/saved" icon={BookMarked} label="Saved clippings" />
       }
     >
       <PaperSlide
