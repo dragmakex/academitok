@@ -2,6 +2,8 @@ import {
   defaultReaderState,
   type OnboardProfileInput,
   type Paper,
+  type PaperReaction,
+  type ReactionKind,
   type ReactToPaperInput,
   ReaderState,
   type SaveProfileInput,
@@ -358,46 +360,39 @@ function stateRows(
 /**
  * Reconstructs the ranker's reader state from normalized rows.
  * @param stored - Profile, reaction, and impression rows.
- * @returns Decoded reader state for ranking.
+ * @returns Reader state for ranking, events newest first.
  */
-function storedStateToReaderState(stored: StoredState) {
-  const profile = stored.profile === undefined
-    ? null
-    : {
-      name: stored.profile.name,
-      institution: stored.profile.institution,
-      interests: stored.profile.beats,
-    }
-  const reactions = stored.reactions.map((reaction) => ({
+function storedStateToReaderState(stored: StoredState): ReaderState {
+  const reactions: Array<PaperReaction> = stored.reactions.map((reaction) => ({
     paperId: reaction.paperId,
     kind: reaction.kind,
     active: reaction.active,
     timestamp: reaction.createdAt.getTime(),
   }))
-  const impressions = stored.impressions.flatMap((impression) => [
-    ...(impression.dwellMs === null
-      ? []
-      : [{
-        paperId: impression.paperId,
-        kind: "dwell",
-        active: true,
-        timestamp: impression.shownAt.getTime(),
-        dwellMs: impression.dwellMs,
-      }]),
-    {
+  for (const impression of stored.impressions) {
+    const seen = {
       paperId: impression.paperId,
-      kind: "view",
       active: true,
       timestamp: impression.shownAt.getTime(),
-    },
-  ])
+    }
+    if (impression.dwellMs !== null) {
+      reactions.push({ ...seen, kind: "dwell", dwellMs: impression.dwellMs })
+    }
+    reactions.push({ ...seen, kind: "view" })
+  }
 
-  return decodeReaderState({
-    profile,
-    reactions: [...reactions, ...impressions].sort((left, right) =>
+  return {
+    profile: stored.profile === undefined
+      ? null
+      : {
+        name: stored.profile.name,
+        institution: stored.profile.institution,
+        interests: stored.profile.beats,
+      },
+    reactions: reactions.sort((left, right) =>
       right.timestamp - left.timestamp
     ),
-  })
+  }
 }
 
 /**
@@ -420,7 +415,7 @@ function onboardingRows(
       id: randomUUID(),
       readerId,
       paperId,
-      kind: "onboard-keep",
+      kind: "onboard-keep" as const,
       active: true,
       createdAt,
     })),
@@ -428,7 +423,7 @@ function onboardingRows(
       id: randomUUID(),
       readerId,
       paperId,
-      kind: "onboard-reject",
+      kind: "onboard-reject" as const,
       active: true,
       createdAt,
     })),
@@ -515,7 +510,7 @@ function makeStorage<
    * @returns Number of readers.
    */
   const readersOf = async (
-    kind: string,
+    kind: ReactionKind,
     paperId: string,
     ...scope: ReadonlyArray<SQL>
   ) =>
@@ -543,7 +538,7 @@ function makeStorage<
    * @returns Paper id to reader count, omitting papers with none.
    */
   const othersOf = async (
-    kind: string,
+    kind: ReactionKind,
     paperIds: ReadonlyArray<string>,
     readerId: string,
   ) =>
@@ -810,20 +805,12 @@ function makeStorage<
 function makeRepositoryService(storage: StateStorage) {
   let ready: Promise<void> | undefined
 
+  // The legacy JSON row goes to the first reader a process serves, once.
   const ensureMigrated = (readerId: string = defaultReaderId) => {
     ready ??= (async () => {
       const sourceJson = await storage.legacyStateJson()
       if (sourceJson !== undefined) {
         await storage.migrate(parseSourceState(sourceJson), readerId)
-        return
-      }
-      const stored = await storage.stored(readerId)
-      if (
-        stored.profile === undefined
-        && stored.reactions.length === 0
-        && stored.impressions.length === 0
-      ) {
-        await storage.migrate(defaultReaderState, readerId)
       }
     })()
     // A transient failure must not poison the memo: clear it so the next

@@ -2,6 +2,7 @@ import type {
   Institution,
   PaperSite,
   PaperSource,
+  ReactionKind,
   Topic,
   TopicFilter,
 } from "@/api/paper-schema"
@@ -85,7 +86,7 @@ export const reactionsTable = pgTable("reactions", {
   id: text("id").primaryKey(),
   readerId: text("reader_id").notNull(),
   paperId: text("paper_id").notNull(),
-  kind: text("kind").notNull(),
+  kind: text("kind").$type<ReactionKind>().notNull(),
   active: boolean("active").notNull(),
   createdAt: timestamp("created_at", {
     mode: "date",
@@ -97,8 +98,8 @@ export const reactionsTable = pgTable("reactions", {
 export const readerProfilesTable = pgTable("reader_profiles", {
   id: text("id").primaryKey(),
   name: text("name").notNull(),
-  institution: text("institution").notNull(),
-  beats: jsonb("beats").$type<ReadonlyArray<string>>().notNull(),
+  institution: text("institution").$type<Institution>().notNull(),
+  beats: jsonb("beats").$type<ReadonlyArray<Topic>>().notNull(),
   onboardedAt: timestamp("onboarded_at", {
     mode: "date",
     withTimezone: true,
