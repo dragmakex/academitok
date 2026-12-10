@@ -69,11 +69,12 @@ test("the desk opener and the trailing control sit in the nameplate band at ever
       .getByRole("link", { name: "Saved papers" })
       .element()
       .getBoundingClientRect()
-    if (band === undefined || wordmark === undefined) {
+    if (header === null || band === undefined || wordmark === undefined) {
       throw new Error("missing nameplate")
     }
+    expect(getComputedStyle(header).borderBottomWidth).toBe("0px")
 
-    // Inside the band: never over the rule or the sheet below it.
+    // Inside the band: nothing gets dropped into the sheet below it.
     expect(button.top).toBeGreaterThanOrEqual(band.top)
     expect(button.bottom).toBeLessThanOrEqual(band.bottom)
     // Either side of the wordmark, never on it, and the wordmark stays centred.

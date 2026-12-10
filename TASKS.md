@@ -88,6 +88,13 @@ abreast, however many agents there are; tasks cut by ownership can all run at on
       Accept: `.pi/vision.sh` is deleted, stale references are absent, and the Python browser path
       successfully handles a real UI visual check with an attached image.
 
+- [x] **82. Open the feed beneath the wordmark.** Remove the heavy bottom rule from the feed
+      nameplate, without changing the printed-page header, edition tabs or feed controls.
+      Accept: banner border-bottom is 0px at phone and desktop sizes; layout remains one paper per
+      viewport and native screenshots show no black divider beneath AcademiTok.
+      Verified by 27 responsive/nameplate tests across three engines and native Python-Playwright
+      screenshots at 1440×900 and 390×844. Full-viewport and border CSS assertions pass.
+
 ---
 
 ## Wave 1 — implemented, awaiting review and merge
