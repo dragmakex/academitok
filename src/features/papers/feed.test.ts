@@ -164,10 +164,14 @@ const readCall = (url: string): Call => {
   }
 }
 
+/** The keyword one work in ten carries, as the source spells it. */
+const rareTag = "Rare Finding"
+
 /**
  * Stands in for the source. Every stream of every topic is `depth` pages of a
  * hundred works, most cited first, each classified under the topic asked for;
- * the unfiltered stream deals its works across all topics.
+ * the unfiltered stream deals its works across all topics. One work in ten
+ * carries the rare keyword.
  * @param options - How deep each stream runs and when the source is down.
  * @param options.depth - Pages per stream.
  * @param options.down - Says whether a request should fail.
@@ -207,7 +211,15 @@ const fakeSource = (
               ),
               publication_date: isoDay(streamAges[call.order] + index),
               authorships: [{ author: { display_name: `Author ${key}` } }],
-              abstract_inverted_index: { [key]: [0], study: [1] },
+              // A whole abstract: the catalog turns away a one-line teaser.
+              abstract_inverted_index: {
+                [key]: [0],
+                study: [1],
+                finding: EffectArray.makeBy(24, (word) => word + 2),
+              },
+              keywords: index % 10 === 3
+                ? [{ display_name: rareTag }, { display_name: "study" }]
+                : [{ display_name: "study" }],
               cited_by_count: Math.max(
                 0,
                 streamCitations[call.order] - call.page * 100 - index,
@@ -231,7 +243,7 @@ const pooled = (
   id,
   title: `Paper ${id}`,
   authors: [`Author ${id}`],
-  abstract: `Abstract ${id}.`,
+  abstract: `Abstract ${id}: ${"what the study measured and found ".repeat(5)}`,
   summary: `Abstract ${id}.`,
   year: Number(isoDay(500).slice(0, 4)),
   publishedOn: isoDay(500),
@@ -266,7 +278,11 @@ describe("topic supply", () => {
   it("lands on a topic with that topic's own papers, read from the source once", async () => {
     const calls = fakeSource()
     const { application, onboard, run } = await loadFeed()
-    const query = { topic: "Anthropology", sort: "recommended" } as const
+    const query = {
+      topics: ["Anthropology"],
+      tags: [],
+      sort: "recommended",
+    } as const
 
     const [first, again] = await run(Effect.gen(function*() {
       yield* onboard
@@ -308,7 +324,11 @@ describe("topic supply", () => {
       for (const topic of Topic.literals) {
         read.push([
           topic,
-          yield* readPages({ topic, sort: "recommended" }, `s-${topic}`, 3),
+          yield* readPages(
+            { topics: [topic], tags: [], sort: "recommended" },
+            `s-${topic}`,
+            3,
+          ),
         ])
       }
       return read
@@ -340,7 +360,7 @@ describe("topic supply", () => {
     const pages = await run(Effect.gen(function*() {
       yield* onboard
       return yield* readPages(
-        { topic: "Philosophy", sort: "recommended" },
+        { topics: ["Philosophy"], tags: [], sort: "recommended" },
         "deep",
         35,
       )
@@ -373,8 +393,16 @@ describe("topic supply", () => {
     const [latest, cited] = await run(Effect.gen(function*() {
       yield* onboard
       return [
-        yield* readPages({ topic: "Geology", sort: "latest" }, "latest", 2),
-        yield* readPages({ topic: "Geology", sort: "citations" }, "cited", 2),
+        yield* readPages(
+          { topics: ["Geology"], tags: [], sort: "latest" },
+          "latest",
+          2,
+        ),
+        yield* readPages(
+          { topics: ["Geology"], tags: [], sort: "citations" },
+          "cited",
+          2,
+        ),
       ] as const
     }))
     const days = latest.flatMap((page) =>
@@ -398,7 +426,7 @@ describe("topic supply", () => {
   }, async () => {
     const calls = fakeSource()
     const { application, onboard, run } = await loadFeed()
-    const query = { topic: "All", sort: "recommended" } as const
+    const query = { topics: [], tags: [], sort: "recommended" } as const
 
     const { pages, callsPerPage } = await run(Effect.gen(function*() {
       yield* onboard
@@ -438,7 +466,11 @@ describe("topic supply", () => {
   it("reads a stream's first page again after a day, so new work arrives", async () => {
     const calls = fakeSource()
     const { application, db, onboard, readPages, run } = await loadFeed()
-    const query = { topic: "Ecology", sort: "recommended" } as const
+    const query = {
+      topics: ["Ecology"],
+      tags: [],
+      sort: "recommended",
+    } as const
 
     const heads = await run(Effect.gen(function*() {
       const repository = yield* db.ReaderStateRepository
@@ -483,7 +515,11 @@ describe("topic supply", () => {
     let down = false
     fakeSource({ down: () => down })
     const { application, onboard, readPages, run } = await loadFeed()
-    const query = { topic: "History", sort: "recommended" } as const
+    const query = {
+      topics: ["History"],
+      tags: [],
+      sort: "recommended",
+    } as const
 
     const pages = await run(Effect.gen(function*() {
       yield* onboard
@@ -510,6 +546,58 @@ describe("topic supply", () => {
   })
 })
 
+describe("narrowed decks", () => {
+  it("serves only the chosen topics, from their own streams, full pages", {
+    timeout: 60_000,
+  }, async () => {
+    const calls = fakeSource()
+    const { onboard, readPages, run } = await loadFeed()
+
+    const pages = await run(Effect.gen(function*() {
+      yield* onboard
+      return yield* readPages(
+        { topics: ["Geology", "History"], tags: [], sort: "recommended" },
+        "pair",
+        3,
+      )
+    }))
+    const served = pages.flatMap(ids)
+
+    expect(pages.every((page) => page.items.length === 10)).toBe(true)
+    expect(new Set(served).size).toBe(30)
+    expect(new Set(pages.flatMap(primaryTopics)))
+      .toEqual(new Set(["Geology", "History"]))
+    expect(pages[0]?.selectedTopics).toEqual(["Geology", "History"])
+    expect(new Set(calls.map((call) => call.topic)))
+      .toEqual(new Set(["Geology", "History"]))
+  })
+
+  it("serves only papers carrying a chosen keyword, from every field", {
+    timeout: 60_000,
+  }, async () => {
+    fakeSource()
+    const { onboard, readPages, run } = await loadFeed()
+
+    const pages = await run(Effect.gen(function*() {
+      yield* onboard
+      return yield* readPages(
+        { topics: [], tags: ["rare finding"], sort: "recommended" },
+        "tagged",
+        3,
+      )
+    }))
+    const served = pages.flatMap((page) => page.items)
+
+    expect(served).toHaveLength(30)
+    expect(new Set(served.map((item) => item.paper.id)).size).toBe(30)
+    expect(served.every((item) => item.paper.tags.includes(rareTag)))
+      .toBe(true)
+    expect(new Set(pages.flatMap(primaryTopics)).size).toBeGreaterThan(2)
+    expect(pages[0]?.selectedTags).toEqual(["rare finding"])
+    expect(pages.at(-1)?.nextCursor).not.toBeNull()
+  })
+})
+
 describe("trending edition", () => {
   const rising = (id: string, topic: Topic, citations: number) =>
     pooled(id, topic, {
@@ -524,7 +612,7 @@ describe("trending edition", () => {
   const regulars = feedTopics.slice(0, 14).map((topic, index) =>
     pooled(`regular-${index}`, topic, { citations: index })
   )
-  const trending = { topic: "All", sort: "trending" } as const
+  const trending = { topics: [], tags: [], sort: "trending" } as const
 
   it(
     "opens on what is being picked up across every topic, then pages into the reader's own feed",
@@ -551,7 +639,7 @@ describe("trending edition", () => {
 
         return {
           front: yield* application.getPaperFeedSnapshot({
-            query: { topic: "All", sort: "recommended" },
+            query: { topics: [], tags: [], sort: "recommended" },
             cursor: null,
           }),
           pages: yield* readPages(trending, "trending", 4),
@@ -609,7 +697,7 @@ describe("trending edition", () => {
         ),
       ])
       return yield* application.getPaperFeedSnapshot({
-        query: { topic: "Astronomy", sort: "trending" },
+        query: { topics: ["Astronomy"], tags: [], sort: "trending" },
         cursor: null,
         sessionId: "astro",
       })
@@ -668,7 +756,7 @@ describe("personal feed", () => {
     ]
     const front = (sessionId: string) =>
       application.getPaperFeedSnapshot({
-        query: { topic: "All", sort: "recommended" },
+        query: { topics: [], tags: [], sort: "recommended" },
         cursor: null,
         sessionId,
       })

@@ -48,6 +48,10 @@ export const registry = {
       "Square 44pt glyph control, as button or link — replaces every native icon button and requires an accessible label",
     "components/ChoiceGroup.tsx":
       "Single choice from a set (segmented order, wrapping topic filters) — replaces tabs misused as filters",
+    "components/PillGroup.tsx":
+      "Any number of choices from a set as rounded toggle pills — the multi-select counterpart of ChoiceGroup (topic filters), reporting keys in print order",
+    "components/DeckNav.tsx":
+      "Line under the deck nameplate — edition tabs, the filter opener and the removable pills of an active filter, so a narrowed deck always says it is narrowed",
     "components/Heading.tsx":
       "Semantic typography — three heading roles (page/section/card)",
     "components/Text.tsx":
@@ -75,7 +79,7 @@ export const registry = {
     "components/Masthead.tsx":
       "Nameplate band — shared by the deck and every printed page so the wordmark, back control, desk opener and folio line cannot drift",
     "components/PaperSlide.tsx":
-      "Complex feed surface — short-form paper card with byline, journal stamp, tag line and action rail; also the ruled row of the saved list",
+      "Complex feed surface — short-form paper card with byline, venue, tag pills, swipe-to-open and double-tap like gestures and the action rail; also the ruled row of the saved list",
     "components/PaperPick.tsx":
       "Onboarding selection clipping — framed paper candidate with aligned Keep/Skip editorial stamps and three visual states",
     "components/OnboardingSheet.tsx":

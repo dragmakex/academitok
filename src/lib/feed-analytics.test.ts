@@ -44,7 +44,8 @@ const snapshotWith = (
   alsoKeptBy: {},
   alsoLikedBy: {},
   profile: null,
-  selectedTopic: "All",
+  selectedTopics: [],
+  selectedTags: [],
   selectedSort: "recommended",
   items: papers.map((paper) => ({
     paper,

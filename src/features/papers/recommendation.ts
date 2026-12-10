@@ -17,12 +17,12 @@
 import type {
   FeedCursor,
   FeedItem,
+  FeedQuery,
   FeedSort,
   Institution,
   Paper,
   ReaderState,
   Topic,
-  TopicFilter,
 } from "@/api/paper-schema"
 import { dwellSignal, engagementWeights } from "@/features/papers/engagement"
 
@@ -275,6 +275,47 @@ function activeState(state: ReaderState) {
   }
 
   return { bookmarked, hidden, liked, onboardingKept }
+}
+
+/**
+ * Checks whether a like or a save currently stands, after every toggle.
+ * @param state - Reader state, events newest first.
+ * @param kind - The reaction asked about.
+ * @param paperId - The paper it is for.
+ * @returns Whether the reader's latest such reaction to the paper is active.
+ */
+export function holdsReaction(
+  state: ReaderState,
+  kind: "like" | "bookmark",
+  paperId: string,
+): boolean {
+  const active = activeState(state)
+  return (kind === "like" ? active.liked : active.bookmarked).has(paperId)
+}
+
+/** What one deck holds: its topics and source keywords, none meaning any. */
+export type DeckFilter = Pick<FeedQuery, "topics" | "tags">
+
+/** A deck of every paper, as a shared edition or the saved shelf is ranked. */
+export const everyPaper: DeckFilter = { topics: [], tags: [] }
+
+/**
+ * Builds a deck's membership test once, so the keywords are folded to lower
+ * case once rather than per paper.
+ * @param filter - The deck's topics and keywords.
+ * @returns Whether a paper belongs: its primary topic is one of the topics
+ * (none: any) and one of its keywords matches one of the tags without case
+ * (none: any).
+ */
+export function deckMembership(
+  filter: DeckFilter,
+): (paper: Paper) => boolean {
+  const topics: ReadonlySet<string> = new Set(filter.topics)
+  const tags = new Set(filter.tags.map((tag) => tag.toLowerCase()))
+  return (paper) =>
+    (topics.size === 0 || topics.has(paper.topics[0] ?? ""))
+    && (tags.size === 0
+      || paper.tags.some((tag) => tags.has(tag.toLowerCase())))
 }
 
 /**
@@ -616,17 +657,18 @@ function diversifyAuthors(
  * the reader chose are then discounted, and repeated authors attenuated.
  * @param state - Reader state, events newest first.
  * @param papers - Candidate papers.
- * @param selectedTopic - Requested topic; only papers filed under it first.
+ * @param filter - The deck's topics and keywords; papers outside it are dropped.
  * @param sort - Requested ordering.
  * @param history - Metadata of the papers the reader acted on. Defaults to the
  * candidates, for callers that rank a list holding its own history.
  * @param now - Current time.
- * @returns Items in the requested order, without dismissed papers.
+ * @returns Items in the requested order, without dismissed papers or papers
+ * outside the deck.
  */
 export function buildFeedItems(
   state: ReaderState,
   papers: ReadonlyArray<Paper>,
-  selectedTopic: TopicFilter,
+  filter: DeckFilter,
   sort: FeedSort,
   history: ReadonlyArray<Paper> = papers,
   now: number = Date.now(),
@@ -641,11 +683,10 @@ export function buildFeedItems(
   ])
   const folded = foldHistory(sequence, idf)
 
+  const inDeck = deckMembership(filter)
+
   const items = papers
-    .filter((paper) =>
-      !active.hidden.has(paper.id)
-      && (selectedTopic === "All" || paper.topics[0] === selectedTopic)
-    )
+    .filter((paper) => !active.hidden.has(paper.id) && inDeck(paper))
     .map((paper) => {
       const accessible = paper.access === "open"
         || paper.allowedInstitutions?.includes(institution) === true
@@ -801,8 +842,8 @@ type PageOptions = {
   readonly placed?: ReadonlyArray<FeedItem> | undefined
   /** Recently read items that may refill a page the candidates cannot fill. */
   readonly repeats?: ReadonlyArray<FeedItem> | undefined
-  /** Active topic filter; its papers bypass the topic cap. */
-  readonly requestedTopic?: Topic | undefined
+  /** Topics the reader narrowed the deck to; their papers bypass the topic cap. */
+  readonly requestedTopics?: ReadonlyArray<Topic> | undefined
   /**
    * Keep the items' own order (an explicit edition order such as "latest")
    * instead of selecting by score with a diversity rerank.
@@ -830,7 +871,7 @@ export function buildFeedPage(
     ordered = false,
     placed = [],
     repeats = [],
-    requestedTopic,
+    requestedTopics = [],
   } = options
   const selected: Array<FeedItem> = []
   const chosen = new Set<FeedItem>()
@@ -862,7 +903,7 @@ export function buildFeedPage(
   const fits = (item: FeedItem): boolean => {
     const [topic] = item.paper.topics
     if (
-      (topic === undefined || topic !== requestedTopic)
+      (topic === undefined || !requestedTopics.includes(topic))
       && (topicCounts.get(topic) ?? 0) >= 2
     ) {
       return false

@@ -22,3 +22,14 @@ export const SessionInfo = Schema.Struct({
   email: Schema.NullOr(Schema.String),
 })
 export type SessionInfo = typeof SessionInfo.Type
+
+/**
+ * A like or a save asked for without an account. A reader may take one back
+ * (likes and saves made before the rule), never give one.
+ */
+export class SignInRequired extends Schema.TaggedError<SignInRequired>()(
+  "SignInRequired",
+  {
+    kind: Schema.Literals(["like", "bookmark"]),
+  },
+) {}

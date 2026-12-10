@@ -60,7 +60,8 @@ describe("appendPaperPage", () => {
       a: 3,
     } as Record<string, number>,
     profile: null,
-    selectedTopic: "All",
+    selectedTopics: [],
+    selectedTags: [],
     selectedSort: "recommended",
     stats: {
       total: 0,

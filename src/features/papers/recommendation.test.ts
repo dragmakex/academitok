@@ -5,6 +5,7 @@ import {
   buildFeedPage,
   decodeFeedCursor,
   encodeFeedCursor,
+  everyPaper,
   followedTopics,
   hiddenPaperIds,
   recentPaperIds,
@@ -70,7 +71,7 @@ const scoresFor = (
     buildFeedItems(
       { profile, reactions: [...reactions] },
       candidates,
-      "All",
+      everyPaper,
       "recommended",
       history,
       now,
@@ -112,7 +113,7 @@ describe("value model", () => {
       const ranked = ids(buildFeedItems(
         { profile: null, reactions: [did("source", kind)] },
         papers,
-        "All",
+        everyPaper,
         "recommended",
       ))
 
@@ -140,7 +141,7 @@ describe("value model", () => {
         ],
       },
       papers,
-      "All",
+      everyPaper,
       "recommended",
     ))
 
@@ -293,7 +294,7 @@ describe("value model", () => {
         paperFixture("third", "three", { ...prolific, citations: 80 }),
         paperFixture("other", "four", { citations: 70 }),
       ],
-      "All",
+      everyPaper,
       "recommended",
     ))
 
@@ -307,7 +308,7 @@ describe("value model", () => {
       paperFixture("b-tie", "same abstract", { venue: "One" }),
     ]
 
-    expect(ids(buildFeedItems(stranger, papers, "All", "recommended")))
+    expect(ids(buildFeedItems(stranger, papers, everyPaper, "recommended")))
       .toEqual(["a-tie", "b-tie", "c-tie"])
   })
 })
@@ -321,7 +322,7 @@ describe("feed filters and orders", () => {
     const state = { ...baseState, reactions: [did(target.id, "hide")] }
 
     for (const sort of ["recommended", "latest", "citations"] as const) {
-      expect(ids(buildFeedItems(state, curatedPapers, "All", sort)))
+      expect(ids(buildFeedItems(state, curatedPapers, everyPaper, sort)))
         .not
         .toContain(target.id)
     }
@@ -343,7 +344,7 @@ describe("feed filters and orders", () => {
         ],
       },
       curatedPapers,
-      "All",
+      everyPaper,
       "recommended",
     )
 
@@ -357,9 +358,54 @@ describe("feed filters and orders", () => {
       paperFixture("unfiled", "three", { topics: [] }),
     ]
 
-    expect(ids(buildFeedItems(stranger, papers, "Health", "recommended")))
+    expect(ids(buildFeedItems(
+      stranger,
+      papers,
+      { topics: ["Health"], tags: [] },
+      "recommended",
+    )))
       .toEqual(["health-first"])
-    expect(ids(buildFeedItems(stranger, papers, "All", "recommended")))
+    expect(ids(buildFeedItems(stranger, papers, everyPaper, "recommended")))
+      .toHaveLength(3)
+  })
+
+  it("holds papers filed under any chosen topic that carry any chosen keyword", () => {
+    const papers = [
+      paperFixture("ai-tagged", "one", {
+        topics: ["AI"],
+        tags: ["Large Language Models"],
+      }),
+      paperFixture("health-tagged", "two", {
+        topics: ["Health", "AI"],
+        tags: ["clinical trials", "large language models"],
+      }),
+      paperFixture("ai-untagged", "three", {
+        topics: ["AI"],
+        tags: ["vision"],
+      }),
+      paperFixture("physics-tagged", "four", {
+        topics: ["Physics"],
+        tags: ["large language models"],
+      }),
+    ]
+    const deck = (topics: ReadonlyArray<"AI" | "Health">) =>
+      ids(buildFeedItems(
+        stranger,
+        papers,
+        { topics, tags: ["LARGE language models", "Clinical Trials"] },
+        "citations",
+      ))
+
+    expect(new Set(deck(["AI", "Health"])))
+      .toEqual(new Set(["ai-tagged", "health-tagged"]))
+    expect(new Set(deck([])))
+      .toEqual(new Set(["ai-tagged", "health-tagged", "physics-tagged"]))
+    expect(ids(buildFeedItems(
+      stranger,
+      papers,
+      { topics: ["AI", "Physics"], tags: [] },
+      "citations",
+    )))
       .toHaveLength(3)
   })
 
@@ -382,7 +428,7 @@ describe("feed filters and orders", () => {
       }),
     ]
     const paged = (sort: "latest" | "citations") =>
-      ids(buildFeedPage(buildFeedItems(stranger, papers, "All", sort), {
+      ids(buildFeedPage(buildFeedItems(stranger, papers, everyPaper, sort), {
         ordered: true,
       }))
 
@@ -496,7 +542,7 @@ describe("page selection", () => {
     const ranked = buildFeedItems(
       baseState,
       curatedPapers,
-      "All",
+      everyPaper,
       "recommended",
     )
     const first = buildFeedPage(ranked, { limit: 5 })
@@ -531,7 +577,7 @@ describe("page selection", () => {
       (index) => feedItem(`physics-${index}`, "Physics", 10 - index),
     )
 
-    expect(buildFeedPage(items, { requestedTopic: "Physics" }))
+    expect(buildFeedPage(items, { requestedTopics: ["Physics"] }))
       .toHaveLength(5)
   })
 

@@ -5,6 +5,7 @@ import {
   estimateReadMinutes,
   fetchCatalogPage,
   indexToText,
+  minAbstractWords,
 } from "@/lib/openalex"
 import * as EffectArray from "effect/Array"
 import { afterEach, describe, expect, it, vi } from "vitest"
@@ -38,12 +39,29 @@ const paperWithTitle = (title: string): Paper => ({
   source: "openalex",
 })
 
+/**
+ * Inverts a text the way the source ships an abstract: each word with the
+ * positions it occupies.
+ * @param text - Abstract text.
+ * @returns The inverted index.
+ */
+const invertedIndex = (text: string) => {
+  const index: Record<string, Array<number>> = {}
+  for (const [position, word] of text.split(" ").entries()) {
+    index[word] = [...(index[word] ?? []), position]
+  }
+  return index
+}
+
 // One upstream work: the fields a test cares about, laid over the required ones.
 const upstreamWork = (id: string, fields: Record<string, unknown>) => ({
   id: `https://openalex.org/${id}`,
   title: `Upstream work ${id}`,
   publication_year: 2025,
-  abstract_inverted_index: { [`abstract-${id}`]: [0] },
+  abstract_inverted_index: invertedIndex(
+    `abstract-${id} ${"reports what the study measured and found ".repeat(4)}`
+      .trim(),
+  ),
   ...fields,
 })
 
@@ -309,6 +327,38 @@ describe("OpenAlex abstract reconstruction", () => {
 })
 
 const words = (count: number) => "word ".repeat(count).trim()
+
+describe("Teaser abstracts", () => {
+  it("drops a work whose abstract is an editor's teaser and keeps a short real one", async () => {
+    const teaser = "Research is needed to estimate how jobs may be affected."
+    // A JAMA-style summary: short, but a whole abstract.
+    const brief = "Importance: language models can perform many tasks."
+      + " Objective: to measure exposure of occupations. Findings: about"
+      + " eighty percent of workers hold jobs with some exposed tasks, and"
+      + " nineteen percent face heavy exposure."
+    vi.stubGlobal("fetch", () =>
+      Promise.resolve(
+        new Response(JSON.stringify({
+          results: [
+            upstreamWork("W4399848789", {
+              title: "GPTs are GPTs: Labor market impact potential of LLMs",
+              abstract_inverted_index: invertedIndex(teaser),
+            }),
+            upstreamWork("W2", {
+              abstract_inverted_index: invertedIndex(brief),
+            }),
+          ],
+        })),
+      ))
+
+    const { papers } = await fetchCatalogPage("Economics", "newest", 1, 0)
+
+    expect(brief.split(" ").length).toBeGreaterThanOrEqual(minAbstractWords)
+    expect(papers.map((paper) => [paper.id, paper.abstract])).toEqual([
+      ["https://openalex.org/W2", brief],
+    ])
+  })
+})
 
 describe("Reading time", () => {
   it("measures the served text at 200 words per minute", () => {
