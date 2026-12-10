@@ -1,8 +1,13 @@
 import { curatedPapers } from "@/data/papers"
+import { magicLinkTtlMs } from "@/lib/magic-link"
+import { sessionReaderCookie } from "@/lib/reader-id"
+import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
+import { contactAddress, PrivacyPage } from "./-privacy/privacy"
 
 /**
- * Route head entries for the three surfaces: deck, morgue and permalink.
+ * Route head entries for the surfaces: deck, morgue, permalink and the privacy
+ * notice, whose printed lifetimes are held against the code that enforces them.
  * Router and server modules are mocked the way `__root.test.tsx` mocks them.
  */
 
@@ -148,18 +153,25 @@ describe("route heads", () => {
   })
 
   it("gives every surface the AcademiTok tab title", async () => {
-    const [{ deckHead }, { savedHead }, { permalinkHead }, { rootHead }] =
-      await Promise.all([
-        import("./index"),
-        import("./saved"),
-        import("./paper/$id"),
-        import("./__root"),
-      ])
+    const [
+      { deckHead },
+      { savedHead },
+      { permalinkHead },
+      { privacyHead },
+      { rootHead },
+    ] = await Promise.all([
+      import("./index"),
+      import("./saved"),
+      import("./paper/$id"),
+      import("./privacy"),
+      import("./__root"),
+    ])
     const rootTitle = rootHead().meta.find((entry) => "title" in entry)
     const titles = [
       deckHead(),
       savedHead(),
       permalinkHead(undefined),
+      privacyHead(),
     ]
       .flatMap((head) => head.meta.filter((entry) => "title" in entry))
 
@@ -167,5 +179,50 @@ describe("route heads", () => {
     for (const title of titles) {
       expect(title).toEqual({ title: "AcademiTok" })
     }
+  })
+
+  it("names the privacy notice in previews and lets it be indexed", async () => {
+    const { privacyHead } = await import("./privacy")
+    const { meta } = privacyHead()
+
+    expect(meta).toContainEqual({
+      property: "og:title",
+      content: "Privacy · AcademiTok",
+    })
+    expect(meta).toContainEqual({
+      name: "description",
+      content:
+        "What AcademiTok keeps about a reader: one cookie, reading history for 90 days, an e-mail address if you sign in. And how to have it deleted.",
+    })
+    expect(meta.some((entry) => "name" in entry && entry.name === "robots"))
+      .toBe(false)
+  })
+})
+
+describe("privacy notice", () => {
+  const text = () =>
+    renderToStaticMarkup(<PrivacyPage />).replaceAll(/<[^>]+>/g, "")
+
+  it("prints the cookie and sign-in link lifetimes the server enforces", () => {
+    const maxAge = /Max-Age=(\d+)/.exec(sessionReaderCookie("reader-0001"))
+
+    expect(Number(maxAge?.[1])).toBe(365 * 24 * 60 * 60)
+    expect(text()).toContain("one year from your last visit")
+    expect(text()).toContain(
+      `expires after ${magicLinkTtlMs / 60_000} minutes`,
+    )
+  })
+
+  it("renders on the server with its retention, a way back and the contact address", () => {
+    const markup = renderToStaticMarkup(<PrivacyPage />)
+
+    expect(markup.match(/<h1/g)).toHaveLength(1)
+    expect(text()).toContain("deleted after 90 days")
+    expect(text()).toContain("expires after 15 minutes")
+    expect(markup).toMatch(
+      /<a [^>]*href="\/"[^>]*>(?:(?!<\/a>).)*Front page<\/a>/,
+    )
+    expect(markup).toContain(`href="mailto:${contactAddress}"`)
+    expect(contactAddress).toBe("xyxlt0fb3@mozmail.com")
   })
 })
