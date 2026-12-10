@@ -1,7 +1,9 @@
 // @vitest-environment node
 
+import { migrations } from "@/db/migrations"
 import {
   impressionCutoff,
+  pingReaderStateRepository,
   ReaderStateRepository,
 } from "@/db/reader-state-repository"
 import { PgliteLockError } from "@/db/reader-state-repository"
@@ -103,6 +105,15 @@ const inspectRetention = async (dataDir: string) => {
     impressions: impressions.rows.map((row) => row.id),
     reactions: reactions.rows.map((row) => row.id),
   }
+}
+
+const inspectLedger = async (dataDir: string) => {
+  const inspection = new PGlite(dataDir)
+  const ledger = await inspection.query<{ id: string; applied_at: Date }>(
+    "SELECT id, applied_at FROM schema_migrations ORDER BY id",
+  )
+  await inspection.close()
+  return ledger.rows
 }
 
 describe("ReaderStateRepository", () => {
@@ -982,5 +993,75 @@ describe("ReaderStateRepository", () => {
       }),
     )
     expect(Exit.isSuccess(reopened)).toBe(true)
+  })
+
+  it("records the schema a boot applied and applies nothing on the next boot", async () => {
+    const dataDir = await mkdtemp(join(tmpdir(), "academitok-ledger-"))
+    directories.push(dataDir)
+
+    await runWithDatabase(dataDir, Effect.void)
+    const recorded = await inspectLedger(dataDir)
+    await runWithDatabase(dataDir, Effect.void)
+
+    expect(recorded.map((row) => row.id)).toEqual(
+      migrations.map((migration) => migration.id),
+    )
+    // Same rows, same instants: the second boot recorded nothing anew.
+    expect(await inspectLedger(dataDir)).toEqual(recorded)
+  })
+
+  it("adopts a database built before migrations were recorded", async () => {
+    const dataDir = await mkdtemp(join(tmpdir(), "academitok-adopted-"))
+    directories.push(dataDir)
+    // What every boot did before the ledger: run the whole schema, record nothing.
+    const legacy = new PGlite(dataDir)
+    await legacy.exec(migrations[0].sql)
+    await legacy.exec(`
+      INSERT INTO reactions (id, reader_id, paper_id, kind, active, created_at)
+      VALUES ('r1', 'reader-a', 'paper-1', 'bookmark', true, now())
+    `)
+    await legacy.close()
+
+    await runWithDatabase(dataDir, Effect.void)
+
+    expect((await inspectLedger(dataDir)).map((row) => row.id)).toEqual(
+      migrations.map((migration) => migration.id),
+    )
+    expect((await inspectRetention(dataDir)).reactions).toEqual(["r1"])
+  })
+
+  it("fails the boot on a migration that cannot apply and keeps the directory", async () => {
+    const dataDir = await mkdtemp(join(tmpdir(), "academitok-unmigrated-"))
+    directories.push(dataDir)
+    // A table the baseline cannot index: its own columns are missing.
+    const seed = new PGlite(dataDir)
+    await seed.exec(`
+      CREATE TABLE reactions (id text PRIMARY KEY);
+      INSERT INTO reactions VALUES ('kept');
+    `)
+    await seed.close()
+
+    const exit = await runWithDatabaseExit(dataDir, pingReaderStateRepository)
+
+    if (!Exit.isFailure(exit)) {
+      throw new Error("expected the unmigrated boot to fail")
+    }
+    expect(String(Cause.squash(exit.cause))).toContain("reader_id")
+    // A failed migration is not a damaged directory: nothing is moved aside.
+    const siblings = await readdir(dirname(dataDir))
+    expect(
+      siblings.filter((name) =>
+        name.startsWith(`${basename(dataDir)}.corrupt-`)
+      ),
+    )
+      .toEqual([])
+    expect(await inspectLedger(dataDir)).toEqual([])
+    // The tables the migration made before it failed went with it.
+    const inspection = new PGlite(dataDir)
+    const state = await inspection.query(
+      "SELECT id, to_regclass('papers') AS papers FROM reactions",
+    )
+    await inspection.close()
+    expect(state.rows).toEqual([{ id: "kept", papers: null }])
   })
 })
