@@ -145,7 +145,6 @@ export function SavedPage(
                         title={item.paper.title}
                         authors={item.paper.authors.join(", ")}
                         venue={item.paper.venue}
-                        establishedJournal={item.paper.establishedJournal}
                         year={item.paper.year}
                         abstract={item.paper.summary}
                         accessLabel={item.paper.access === "open"

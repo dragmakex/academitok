@@ -170,7 +170,10 @@ export const FeedSnapshot = Schema.Struct({
   /** Other readers who liked each clipping on the page, by paper id. */
   alsoLikedBy: Schema.Record(Schema.String, Schema.Number),
   profile: Schema.NullOr(ReaderProfile),
-  selectedTopic: TopicFilter,
+  /** Topics the page is narrowed to; none is every topic. */
+  selectedTopics: Schema.Array(Topic),
+  /** Source keywords the page is narrowed to; none is every paper. */
+  selectedTags: Schema.Array(Schema.String),
   selectedSort: FeedSort,
   items: Schema.Array(FeedItem),
   nextCursor: Schema.NullOr(FeedCursor),
@@ -178,11 +181,31 @@ export const FeedSnapshot = Schema.Struct({
 })
 export type FeedSnapshot = typeof FeedSnapshot.Type
 
+/** A source keyword a reader narrows the deck to, compared without case. */
+export const FeedTag = Schema.NonEmptyString.check(Schema.isMaxLength(120))
+export type FeedTag = typeof FeedTag.Type
+
+/**
+ * One deck: which papers it holds and in what order. A paper is in the deck
+ * when its primary topic is one of `topics` (none chosen: any topic) and it
+ * carries one of `tags` (none chosen: any keyword).
+ */
 export const FeedQuery = Schema.Struct({
-  topic: TopicFilter,
+  topics: Schema.Array(Topic).check(
+    Schema.isMaxLength(Topic.literals.length),
+    Schema.isUnique(),
+  ),
+  tags: Schema.Array(FeedTag).check(Schema.isMaxLength(10), Schema.isUnique()),
   sort: FeedSort,
 })
 export type FeedQuery = typeof FeedQuery.Type
+
+/** The front page's deck: every topic, every keyword, ranked for the reader. */
+export const frontPageQuery: FeedQuery = {
+  topics: [],
+  tags: [],
+  sort: "recommended",
+}
 
 /** Paper ids pinned for a shared edition; one page at most. */
 export const EditionIds = Schema.Array(Schema.String).check(

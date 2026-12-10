@@ -20,6 +20,12 @@ export type PoolWindow = {
    * the works no topic claims.
    */
   readonly topics: ReadonlyArray<Topic | "">
+  /**
+   * Source keywords, compared without case; a paper must carry one of them.
+   * None reads every paper. Filtered in the query, so a window of `perTopic`
+   * is that many tagged papers.
+   */
+  readonly tags: ReadonlyArray<string>
   /** Papers taken from each topic. */
   readonly perTopic: number
   readonly ranking: PoolRanking
@@ -112,9 +118,11 @@ export function storedPaper(
  * Reads the papers one reader can still be offered: the best of each wanted
  * topic, ranked inside the topic. One lateral subquery per topic walks that
  * topic's index and stops at `perTopic`, so the cost follows the window and
- * not the size of the pool. The excluded ids travel as one JSON parameter.
+ * not the size of the pool. The excluded ids and the keywords each travel as
+ * one JSON parameter.
  * @param db - Either database adapter.
- * @param window - Topics, size per topic, ranking, exclusions and day range.
+ * @param window - Topics, keywords, size per topic, ranking, exclusions and
+ * day range.
  * @returns At most `perTopic` papers for each topic, in topic order.
  */
 export async function candidatePapers<
@@ -142,6 +150,16 @@ export async function candidatePapers<
           SELECT jsonb_array_elements_text(${
           JSON.stringify(window.excluded)
         }::jsonb)
+        )`,
+      window.tags.length === 0
+        ? undefined
+        : sql`EXISTS (
+          SELECT 1 FROM jsonb_array_elements_text(${papersTable.tags}) AS kept(tag)
+          WHERE lower(kept.tag) IN (
+            SELECT jsonb_array_elements_text(${
+          JSON.stringify(window.tags.map((tag) => tag.toLowerCase()))
+        }::jsonb)
+          )
         )`,
     ))
     .orderBy(

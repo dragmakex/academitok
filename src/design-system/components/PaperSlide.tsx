@@ -2,6 +2,7 @@ import { Button } from "@/design-system/components/Button"
 import { IconButton } from "@/design-system/components/IconButton"
 import { LinkButton } from "@/design-system/components/LinkButton"
 import { cx } from "@/design-system/foundation/classes"
+import { controlClass } from "@/design-system/foundation/control"
 import {
   Bookmark,
   ChevronDown,
@@ -10,30 +11,40 @@ import {
   Heart,
   Share,
 } from "lucide-react"
-import { forwardRef, useEffect, useRef } from "react"
+import { forwardRef, type TouchEvent, useEffect, useRef } from "react"
 
 const metaClass = "font-label text-meta font-bold uppercase text-ink-muted"
 
-/* Inverted ink label: the one mark a clipping earns from its venue. */
-const stampClass =
-  "inline-block shrink-0 bg-ink px-2xs font-label text-meta font-bold uppercase leading-[1.6] text-paper"
-
+/* A printed tag: the pill a deck tag is pressed as, without the press. */
 const tagClass =
-  "block h-[1.4rem] max-w-full truncate border border-rule-soft px-2xs font-label text-meta font-bold uppercase leading-[calc(1.4rem-2px)] text-ink-muted"
+  "inline-flex h-[2rem] max-w-full items-center rounded-full border border-rule-soft px-s font-label text-meta font-bold uppercase text-ink-muted"
 
 /* The slide's text column: one readable measure, centred on the sheet. */
 const columnClass = "mx-auto w-full max-w-[44rem]"
 
 const gutterClass = "px-[clamp(1rem,2.5vw,3rem)]"
 
+/** Horizontal travel, in CSS pixels, that turns a touch into a swipe. */
+const swipeDistance = 64
+
+/** Longest gap between the two taps of a double tap. */
+const doubleTapMs = 300
+
+/** Farthest the second tap of a double tap may land from the first. */
+const doubleTapSlop = 24
+
 type ActionHandlers = {
   readonly onLike: () => void
+  /** A double tap on the sheet: likes, and never takes a like back. */
+  readonly onDoubleTap: () => void
   readonly onBookmark: () => void
   readonly onShare: () => void
   readonly onHide: () => void
   readonly onOpenSite: () => void
   readonly onPrevious: () => void
   readonly onNext: () => void
+  /** A tag pressed on the sheet: narrow the deck to it. */
+  readonly onTag: (tag: string) => void
 }
 
 type PaperIdentity = {
@@ -44,9 +55,8 @@ type PaperIdentity = {
   readonly readMinutes: number
   readonly topics: ReadonlyArray<string>
   readonly externalUrl: string | undefined
+  /** Where the paper was published, printed by name. */
   readonly venue: string
-  /** Prints the "Established journal" stamp beside the venue. */
-  readonly establishedJournal: boolean
   readonly tags: ReadonlyArray<string>
 }
 
@@ -78,26 +88,53 @@ type CompactPaperSlideProps = PaperMeta & {
 type PaperSlideProps = DeckPaperSlideProps | CompactPaperSlideProps
 
 /**
- * Prints a clipping's tags on exactly one line. Tags that would wrap are cut
- * whole, so the row never takes height from the abstract; on a short screen
- * the row goes first.
+ * Prints a clipping's tags as pills on exactly one line. Pills that would
+ * wrap are cut whole, so the row never takes height from the abstract; on a
+ * short screen the row goes first. Given `onTag`, each pill is pressable.
  * @param props - Tag line props.
  * @param props.tags - Tags in print order.
+ * @param props.onTag - Called with a pressed tag; absent, the tags are print.
  * @returns One clipped row of tags, or nothing when there are none.
  */
-function TagLine({ tags }: { readonly tags: ReadonlyArray<string> }) {
+function TagLine(
+  { onTag, tags }: {
+    readonly tags: ReadonlyArray<string>
+    readonly onTag?: ((tag: string) => void) | undefined
+  },
+) {
   if (tags.length === 0) {
     return null
   }
 
+  // 44pt tall with 6pt above and below a 32pt pill: the first line and its
+  // hit area fit, a wrapped second line starts below the clip.
   return (
     <ul
       aria-label="Tags"
-      className="mt-xs m-0 flex h-[1.4rem] shrink-0 list-none flex-wrap gap-x-2xs gap-y-s overflow-hidden p-0 short:hidden"
+      className="mt-xs m-0 flex h-touch shrink-0 list-none flex-wrap gap-x-2xs gap-y-s overflow-hidden px-0 py-[0.375rem] short:hidden"
     >
       {tags.map((tag) => (
-        <li key={tag} className={tagClass}>
-          {tag}
+        <li key={tag} className="flex max-w-full">
+          {onTag === undefined
+            ? (
+              <span className={tagClass}>
+                <span className="truncate">
+                  {tag}
+                </span>
+              </span>
+            )
+            : (
+              <button
+                type="button"
+                aria-label={`Show papers tagged ${tag}`}
+                className={controlClass({ shape: "pill", variant: "soft" })}
+                onClick={() => onTag(tag)}
+              >
+                <span className="truncate">
+                  {tag}
+                </span>
+              </button>
+            )}
         </li>
       ))}
     </ul>
@@ -105,8 +142,20 @@ function TagLine({ tags }: { readonly tags: ReadonlyArray<string> }) {
 }
 
 /**
+ * Whether a pointer landed on a control of its own, which keeps its taps.
+ * @param target - Event target.
+ * @returns True inside a button or a link.
+ */
+const onControl = (target: EventTarget) =>
+  target instanceof Element && target.closest("a, button") !== null
+
+/**
  * Renders one paper as a broadsheet clipping: a front-page slide in the deck,
  * a ruled list row in the saved shelf.
+ *
+ * The deck slide is read, not pressed: only its controls act. A double tap
+ * (double click) on the sheet likes the paper; on a touch screen a swipe to
+ * the left opens the source, as the "Read the paper" link does.
  *
  * @param props - Paper metadata plus either deck handlers or an unsave action.
  * @param props.id - Paper identifier, used for the permalink and heading id.
@@ -122,6 +171,9 @@ export const PaperSlide = forwardRef<HTMLElement, PaperSlideProps>(
     }`
     const abstractBoxRef = useRef<HTMLParagraphElement | null>(null)
     const abstractTextRef = useRef<HTMLSpanElement | null>(null)
+    const touchStart = useRef<{ x: number; y: number } | null>(null)
+    const lastTap = useRef<{ x: number; y: number; at: number } | null>(null)
+    const lastPointer = useRef<string>("mouse")
     const abstractText = props.abstract
     const deckSkeleton = props.variant === "compact" ? true : props.skeleton
 
@@ -158,7 +210,6 @@ export const PaperSlide = forwardRef<HTMLElement, PaperSlideProps>(
       const {
         abstract,
         authors,
-        establishedJournal,
         externalUrl,
         filedByOthers,
         id,
@@ -203,16 +254,6 @@ export const PaperSlide = forwardRef<HTMLElement, PaperSlideProps>(
               {authors}
             </p>
             <p className={cx("mt-2xs m-0", metaClass)}>
-              {establishedJournal
-                ? (
-                  <>
-                    <span className={stampClass}>
-                      Established journal
-                    </span>
-                    {" "}
-                  </>
-                )
-                : null}
               {venue} · {year} · {siteLabel} · {citations} citations ·{" "}
               {readMinutes} min abstract · {accessLabel}
               {filedByOthers === undefined || filedByOthers === 0
@@ -253,7 +294,6 @@ export const PaperSlide = forwardRef<HTMLElement, PaperSlideProps>(
       bookmarked,
       byline,
       citations,
-      establishedJournal,
       externalUrl,
       liked,
       readMinutes,
@@ -264,12 +304,78 @@ export const PaperSlide = forwardRef<HTMLElement, PaperSlideProps>(
       venue,
     } = props
 
+    // A mouse double click; touch and pen are read from their own taps, so
+    // a browser that also synthesises `dblclick` from them cannot like twice.
+    const onDoubleClick = (event: { readonly target: EventTarget }) => {
+      if (lastPointer.current === "mouse" && !onControl(event.target)) {
+        actions.onDoubleTap()
+      }
+    }
+    const onTouchStart = (event: TouchEvent<HTMLElement>) => {
+      const touch = event.touches[0]
+      touchStart.current = event.touches.length === 1 && touch !== undefined
+        ? { x: touch.clientX, y: touch.clientY }
+        : null
+    }
+    const onTouchEnd = (event: TouchEvent<HTMLElement>) => {
+      const start = touchStart.current
+      const touch = event.changedTouches[0]
+      touchStart.current = null
+      if (start === null || touch === undefined) {
+        return
+      }
+      const dx = touch.clientX - start.x
+      const dy = touch.clientY - start.y
+
+      if (
+        dx <= -swipeDistance
+        && Math.abs(dy) < Math.abs(dx) / 2
+        && externalUrl !== undefined
+      ) {
+        lastTap.current = null
+        window.open(externalUrl, "_blank", "noopener,noreferrer")
+        actions.onOpenSite()
+        return
+      }
+
+      if (
+        Math.hypot(dx, dy) > doubleTapSlop || onControl(event.target)
+      ) {
+        lastTap.current = null
+        return
+      }
+      const now = event.timeStamp
+      const previous = lastTap.current
+      if (
+        previous !== null
+        && now - previous.at <= doubleTapMs
+        && Math.hypot(touch.clientX - previous.x, touch.clientY - previous.y)
+          <= doubleTapSlop
+      ) {
+        lastTap.current = null
+        actions.onDoubleTap()
+        return
+      }
+      lastTap.current = { x: touch.clientX, y: touch.clientY, at: now }
+    }
+
     return (
       <article
         ref={ref}
         aria-labelledby={headlineId}
-        className="relative flex h-full min-h-full snap-start snap-always flex-col text-ink"
-        onDoubleClick={actions.onLike}
+        className="relative flex h-full min-h-full touch-pan-y touch-pinch-zoom snap-start snap-always flex-col text-ink"
+        onPointerDown={(event) => {
+          lastPointer.current = event.pointerType
+        }}
+        onDoubleClick={onDoubleClick}
+        onMouseDown={(event) => {
+          // A double click likes; it must not also select a word.
+          if (event.detail > 1) {
+            event.preventDefault()
+          }
+        }}
+        onTouchStart={onTouchStart}
+        onTouchEnd={onTouchEnd}
       >
         {skeleton
           ? (
@@ -290,20 +396,10 @@ export const PaperSlide = forwardRef<HTMLElement, PaperSlideProps>(
                   gutterClass,
                 )}
               >
-                <a
-                  className={cx(
-                    "flex min-h-0 flex-1 flex-col text-ink no-underline focus-visible:outline-[0.125rem] focus-visible:outline-offset-[0.25rem] focus-visible:outline-ink",
-                    columnClass,
-                  )}
-                  href={externalUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={externalUrl === undefined
-                    ? undefined
-                    : actions.onOpenSite}
-                  aria-label="Open paper source in a new tab"
+                <div
+                  className={cx("flex min-h-0 flex-1 flex-col", columnClass)}
                 >
-                  <p className="m-0 shrink-0 font-label text-control font-bold uppercase tracking-[0.2em]">
+                  <p className="m-0 shrink-0 font-label text-control font-bold uppercase tracking-[0.2em] short:hidden">
                     {topics[0] ?? "Research"}
                     <span className="text-ink-muted">
                       {"  ·  "}
@@ -323,21 +419,14 @@ export const PaperSlide = forwardRef<HTMLElement, PaperSlideProps>(
                   <p className="mt-xs m-0 shrink-0 font-body text-[clamp(0.85rem,min(2.1vh,3.5vw),1.15rem)] leading-[1.3] text-ink-muted">
                     {byline}
                   </p>
-                  {establishedJournal
-                    ? (
-                      <p
-                        className={cx(
-                          "mt-2xs m-0 flex shrink-0 flex-wrap items-center gap-x-xs gap-y-2xs",
-                          metaClass,
-                        )}
-                      >
-                        <span className={stampClass}>
-                          Established journal
-                        </span>
-                        {venue}
-                      </p>
-                    )
-                    : null}
+                  <p
+                    className={cx(
+                      "mt-2xs m-0 shrink-0 short:hidden",
+                      metaClass,
+                    )}
+                  >
+                    {venue}
+                  </p>
 
                   <p
                     ref={abstractBoxRef}
@@ -351,16 +440,24 @@ export const PaperSlide = forwardRef<HTMLElement, PaperSlideProps>(
                     </span>
                   </p>
 
-                  <TagLine tags={tags} />
+                  <TagLine tags={tags} onTag={actions.onTag} />
 
                   {externalUrl === undefined
                     ? null
                     : (
-                      <p className="mt-m shrink-0 pt-2xs m-0 font-label text-control font-bold uppercase text-ink-muted short:hidden">
-                        Read the paper →
-                      </p>
+                      <div className="mt-xs shrink-0 short:hidden">
+                        <LinkButton
+                          variant="ghost"
+                          href={externalUrl}
+                          target="_blank"
+                          aria-label="Open paper source in a new tab"
+                          onClick={actions.onOpenSite}
+                        >
+                          Read the paper →
+                        </LinkButton>
+                      </div>
                     )}
-                </a>
+                </div>
               </div>
 
               <div
@@ -381,14 +478,14 @@ export const PaperSlide = forwardRef<HTMLElement, PaperSlideProps>(
                     className="flex items-center gap-2xs sm:gap-xs"
                   >
                     <IconButton
-                      variant="soft"
+                      variant="red"
                       icon={Heart}
                       label={liked ? "Unlike paper" : "Like paper"}
                       aria-pressed={liked}
                       onClick={actions.onLike}
                     />
                     <IconButton
-                      variant="soft"
+                      variant="blue"
                       icon={Bookmark}
                       label={bookmarked ? "Remove saved paper" : "Save paper"}
                       aria-pressed={bookmarked}

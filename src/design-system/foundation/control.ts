@@ -2,12 +2,13 @@ import { cx } from "./classes"
 
 /*
  * One recipe for everything a reader can press. Every control is at least
- * 44pt tall, labels in caps at `text-control`, answers a press with a short
+ * 44pt tall (a pill draws shorter and reaches 44pt with an invisible hit
+ * area), labels in caps at `text-control`, answers a press with a short
  * stamp (reduced motion drops it), and draws its toggle state from
  * `aria-pressed`, so the state a screen reader hears is the state on screen.
  */
 const baseClass =
-  "inline-flex shrink-0 touch-manipulation select-none items-center justify-center gap-xs min-h-touch min-w-touch border font-label text-control font-bold uppercase no-underline cursor-pointer transition-[color,background-color,border-color,transform] duration-100 motion-safe:active:scale-[0.97] focus-visible:outline-[0.125rem] focus-visible:outline-offset-[0.125rem] focus-visible:outline-ink disabled:cursor-not-allowed disabled:opacity-40"
+  "inline-flex shrink-0 touch-manipulation select-none items-center justify-center gap-xs border font-label text-control font-bold uppercase no-underline cursor-pointer transition-[color,background-color,border-color,transform] duration-100 motion-safe:active:scale-[0.97] focus-visible:outline-[0.125rem] focus-visible:outline-offset-[0.125rem] focus-visible:outline-ink disabled:cursor-not-allowed disabled:opacity-40"
 
 /**
  * Visual weight, from loudest to quietest. A screen carries one `primary`.
@@ -22,12 +23,18 @@ const variantClass = {
   /** A hairline stamp for dense sets (reactions, filters). Pressed, it inverts. */
   soft:
     "border-rule-soft bg-paper text-ink hover:not-disabled:border-ink hover:not-disabled:bg-ink hover:not-disabled:text-paper aria-pressed:border-ink aria-pressed:bg-ink aria-pressed:text-paper",
-  /** A declining choice. Pressed, it is struck through. */
-  quiet:
-    "border-rule-soft bg-paper text-ink-muted hover:not-disabled:border-ink hover:not-disabled:text-ink aria-pressed:line-through",
+  /** A hairline stamp printed in red when pressed: a like, a skipped pick. */
+  red:
+    "border-rule-soft bg-paper text-ink hover:not-disabled:border-ink-red hover:not-disabled:text-ink-red aria-pressed:border-ink-red aria-pressed:bg-ink-red aria-pressed:text-paper",
+  /** A hairline stamp printed in blue when pressed: a save, a kept pick. */
+  blue:
+    "border-rule-soft bg-paper text-ink hover:not-disabled:border-ink-blue hover:not-disabled:text-ink-blue aria-pressed:border-ink-blue aria-pressed:bg-ink-blue aria-pressed:text-paper",
   /** An underlined word, for secondary navigation and dismissal. No sides: it aligns with text. */
   ghost:
     "border-transparent bg-transparent text-ink underline underline-offset-4 hover:not-disabled:text-ink-muted",
+  /** A section tab: muted caps, the current page underlined with a heavy rule. */
+  tab:
+    "border-transparent bg-transparent text-ink-muted hover:not-disabled:text-ink aria-[current=page]:border-b-[0.125rem] aria-[current=page]:border-b-ink aria-[current=page]:text-ink",
   /** A bare glyph, for steppers. */
   plain:
     "border-transparent bg-transparent text-ink hover:not-disabled:bg-ink hover:not-disabled:text-paper",
@@ -35,11 +42,17 @@ const variantClass = {
 
 const shapeClass = {
   /** A labelled control. */
-  text: "px-m text-center",
+  text: "min-h-touch min-w-touch px-m text-center",
   /** A labelled control in a dense set: tighter sides, may wrap to two lines. */
-  compact: "px-s text-center",
+  compact: "min-h-touch min-w-touch px-s text-center",
   /** A square glyph control. */
-  icon: "size-touch px-0",
+  icon: "size-touch min-h-touch min-w-touch px-0",
+  /**
+   * A rounded filter pill, short enough to sit in a line of type. The
+   * invisible `after:` box stretches its hit area to the 44pt floor.
+   */
+  pill:
+    "relative h-[2rem] min-w-touch max-w-full rounded-full px-s text-center text-meta after:absolute after:inset-x-0 after:top-1/2 after:h-touch after:-translate-y-1/2 after:content-['']",
 } as const
 
 export type ControlVariant = keyof typeof variantClass
@@ -49,7 +62,7 @@ export type ControlShape = keyof typeof shapeClass
  * Builds the class list for a pressable control.
  * @param options - Control look.
  * @param options.variant - Visual weight.
- * @param options.shape - Labelled, compact or square glyph.
+ * @param options.shape - Labelled, compact, square glyph or pill.
  * @param options.block - Whether the control fills its row.
  * @returns Class list shared by buttons and links.
  */
@@ -62,7 +75,7 @@ export function controlClass(
 ): string {
   return cx(
     baseClass,
-    variant === "ghost" ? "px-0" : shapeClass[shape],
+    variant === "ghost" ? "min-h-touch min-w-touch px-0" : shapeClass[shape],
     variantClass[variant],
     shape === "compact" ? "whitespace-normal" : "whitespace-nowrap",
     block && "w-full",

@@ -25,6 +25,7 @@ import {
   readerProfilesTable,
   readerStateTable,
 } from "@/db/schema"
+import { minAbstractWords } from "@/lib/openalex"
 import { ReaderId } from "@/lib/reader-id"
 import { PGlite } from "@electric-sql/pglite"
 import { and, desc, eq, gte, inArray, isNull, lt, ne } from "drizzle-orm"
@@ -367,7 +368,23 @@ const createReaderStateTablesSql = `
   CREATE INDEX IF NOT EXISTS papers_topic_citations_idx
     ON papers (primary_topic, citations DESC, id);
   CREATE INDEX IF NOT EXISTS papers_topic_latest_idx
-    ON papers (primary_topic, published_on DESC, citations DESC, id)
+    ON papers (primary_topic, published_on DESC, citations DESC, id);
+  -- Some journals give the source a one-sentence editor's teaser where the
+  -- abstract belongs, and the slide printed it as an all but empty clipping.
+  -- The catalog no longer admits an abstract under ${minAbstractWords} words (openalex.ts);
+  -- drop the ones pooled before, unless a reader has filed the paper. A
+  -- teaser runs well under 400 characters, so the cheap length test spares
+  -- nearly every row the word count.
+  DELETE FROM papers
+  WHERE source = 'openalex'
+    AND length(abstract) < 400
+    AND coalesce(
+      array_length(regexp_split_to_array(btrim(abstract), '\\s+'), 1),
+      0
+    ) < ${minAbstractWords}
+    AND id NOT IN (
+      SELECT paper_id FROM reactions WHERE kind = 'bookmark'
+    )
 `
 
 const liveDatabaseConfig = Effect.gen(function*() {

@@ -157,7 +157,7 @@ it("serves the saved collection as a BibTeX attachment", {
             skipped: true,
           })
           yield* getPaperFeedSnapshot({
-            query: { topic: "All", sort: "recommended" },
+            query: { topics: [], tags: [], sort: "recommended" },
             cursor: null,
             sessionId: "bib-route",
           })

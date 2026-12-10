@@ -69,7 +69,6 @@ const renderCompact = (filedByOthers: number | undefined) =>
       title="Notes on the Analytical Engine"
       authors="Ada Lovelace"
       venue="Scientific Memoirs"
-      establishedJournal={false}
       year={1843}
       abstract="A kept abstract supplied by the metadata source."
       accessLabel="Open access"

@@ -16,7 +16,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 const directories: Array<string> = []
 
 const requestFor = (sessionId: string): FeedRequest => ({
-  query: { topic: "All", sort: "recommended" },
+  query: { topics: [], tags: [], sort: "recommended" },
   cursor: null,
   sessionId,
 })

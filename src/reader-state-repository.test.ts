@@ -21,6 +21,10 @@ import { afterEach, describe, expect, it } from "vitest"
 
 const directories: Array<string> = []
 
+// An abstract long enough to stay pooled: the boot sweep drops teasers.
+const fullAbstract = (id: string) =>
+  `Abstract ${id}: ${"a finding the paper states in full ".repeat(4).trim()}.`
+
 // A dated pool paper; only what a window ranks and filters by varies.
 const pooledPaper = (
   id: string,
@@ -31,7 +35,7 @@ const pooledPaper = (
   id,
   title: `Paper ${id}`,
   authors: [`Author ${id}`],
-  abstract: `Abstract ${id}.`,
+  abstract: fullAbstract(id),
   summary: `Summary ${id}.`,
   year: Number(publishedOn?.slice(0, 4) ?? 2025),
   publishedOn,
@@ -594,7 +598,7 @@ describe("ReaderStateRepository", () => {
       id: "pool-paper-1",
       title: "A Pooled Paper",
       authors: ["Ada Lovelace"],
-      abstract: "A pooled abstract.",
+      abstract: fullAbstract("pool-paper-1"),
       summary: "A pooled summary.",
       year: 2025,
       venue: "Pool Journal",
@@ -646,7 +650,10 @@ describe("ReaderStateRepository", () => {
         yield* repository.savePapers([
           pooledPaper("ai-top", ["AI"], 900),
           pooledPaper("ai-seen", ["AI"], 800, "2025-06-02"),
-          pooledPaper("ai-mid", ["AI", "Health"], 700, "2025-06-03"),
+          {
+            ...pooledPaper("ai-mid", ["AI", "Health"], 700, "2025-06-03"),
+            tags: ["large language models", "attention"],
+          },
           pooledPaper("ai-low", ["AI"], 10, "2026-03-01"),
           pooledPaper("ai-old", ["AI"], 5_000, "2019-01-01"),
           pooledPaper("ai-future", ["AI"], 0, "2031-01-01"),
@@ -655,10 +662,14 @@ describe("ReaderStateRepository", () => {
             publishedOn: undefined,
           },
           pooledPaper("health-top", ["Health"], 300),
-          pooledPaper("health-second", ["Health", "AI"], 200),
+          {
+            ...pooledPaper("health-second", ["Health", "AI"], 200),
+            tags: ["Trials"],
+          },
           pooledPaper("unfiled", [], 50),
         ])
         const base = {
+          tags: [],
           perTopic: 2,
           ranking: "citations",
           excluded: ["ai-seen"],
@@ -690,6 +701,15 @@ describe("ReaderStateRepository", () => {
             }),
           ),
           none: yield* repository.candidatePapers({ ...base, topics: [] }),
+          tagged: paperIds(
+            yield* repository.candidatePapers({
+              ...base,
+              topics: ["AI", "Health"],
+              tags: ["Large Language Models", "trials"],
+              excluded: [],
+              perTopic: 1,
+            }),
+          ),
         }
       }),
     )
@@ -707,6 +727,39 @@ describe("ReaderStateRepository", () => {
     expect(windows.latest).toEqual(["ai-low", "ai-mid"])
     expect(windows.allTime).toEqual(["ai-old", "ai-top", "ai-seen"])
     expect(windows.none).toEqual([])
+    // A keyword window counts tagged papers only, matched without case: the
+    // best AI paper carries no chosen keyword and does not use the slot.
+    expect(windows.tagged).toEqual(["ai-mid", "health-second"])
+  })
+
+  it("sweeps teaser abstracts from the pool at boot unless a reader filed one", async () => {
+    const dataDir = await mkdtemp(join(tmpdir(), "academitok-teasers-"))
+    directories.push(dataDir)
+    const teaser = "Research is needed to estimate how jobs may be affected."
+    await runWithDatabase(
+      dataDir,
+      Effect.gen(function*() {
+        const repository = yield* ReaderStateRepository
+        yield* repository.savePapers([
+          { ...pooledPaper("teaser", ["AI"], 10), abstract: teaser },
+          { ...pooledPaper("filed-teaser", ["AI"], 10), abstract: teaser },
+          pooledPaper("full", ["AI"], 10),
+        ])
+        yield* repository.react({ paperId: "filed-teaser", kind: "bookmark" })
+      }),
+    )
+
+    const kept = await runWithDatabase(
+      dataDir,
+      Effect.gen(function*() {
+        const repository = yield* ReaderStateRepository
+        return paperIds(
+          yield* repository.papersByIds(["teaser", "filed-teaser", "full"]),
+        )
+      }),
+    )
+
+    expect(new Set(kept)).toEqual(new Set(["filed-teaser", "full"]))
   })
 
   it("remembers how far each stream of a topic has been read", async () => {

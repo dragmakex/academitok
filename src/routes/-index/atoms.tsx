@@ -1,11 +1,12 @@
 import { ApiClient } from "@/api/api-client"
-import type { SignInRequestInput } from "@/api/auth-schema"
+import { type SignInRequestInput, SignInRequired } from "@/api/auth-schema"
 import {
   type FeedItem,
   FeedPage as FeedPageSchema,
   type FeedQuery,
   type FeedRequest,
   FeedSnapshot,
+  frontPageQuery,
   type OnboardProfileInput,
   type ReactToPaperInput,
   type SaveProfileInput,
@@ -51,11 +52,23 @@ export const reactionFailureAtom = Atom.make<
 >(null)
 
 /**
- * Records a refused reaction while leaving the write's failure in the atom result.
+ * Why the sign-in sheet is open: the like or save that needs an account, the
+ * desk's own Sign in, or nothing while it is closed.
+ */
+export const signInPromptAtom = Atom.make<"like" | "bookmark" | "desk" | null>(
+  null,
+)
+
+const isSignInRequired = Schema.is(SignInRequired)
+
+/**
+ * Records a refused reaction while leaving the write's failure in the atom
+ * result. A like or save refused for want of an account opens the sign-in
+ * sheet instead of reporting a failure: nothing went wrong, a step is missing.
  * @param effect - Reaction write.
  * @param kind - Reaction kind the write carries.
  * @param get - Atom write context.
- * @returns The write, with the refused kind recorded on failure.
+ * @returns The write, with the refusal recorded.
  */
 const recordReactionFailure = <A, E>(
   effect: Effect.Effect<A, E>,
@@ -63,16 +76,15 @@ const recordReactionFailure = <A, E>(
   get: Atom.FnContext,
 ): Effect.Effect<A, E> =>
   effect.pipe(
-    Effect.tapError(() =>
-      Effect.sync(() => get.set(reactionFailureAtom, kind))
+    Effect.tapError((error) =>
+      Effect.sync(() =>
+        isSignInRequired(error)
+          ? get.set(signInPromptAtom, error.kind)
+          : get.set(reactionFailureAtom, kind)
+      )
     ),
   )
 
-/**
- * Adds a served page's origin to the session's edition tally.
- * @param get - Atom write context.
- * @param origin - Origin of the page just served.
- */
 class Api extends Context.Service<Api>()("@app/index/Api", {
   make: Effect.gen(function*() {
     const { rpc } = yield* ApiClient
@@ -130,18 +142,13 @@ function makeWritableAsyncAtom<A>(
   )
 }
 
-const defaultQuery: FeedQuery = {
-  topic: "All",
-  sort: "recommended",
-}
-
 // The page a route rendered is the page the reader sees. Fetching again on
 // mount would lay the front page over whichever edition was hydrated: the
 // trending deck would open on trending and turn into the front page.
 const dashboardSnapshotRemoteAtom = runtime
   .atom(Effect.gen(function*() {
     const api = yield* Api
-    return yield* api.snapshot({ query: defaultQuery, cursor: null })
+    return yield* api.snapshot({ query: frontPageQuery, cursor: null })
   }))
   .pipe(
     serializable({
@@ -291,10 +298,11 @@ export const onboardReaderAtom = runtime.fn<OnboardProfileInput>()(
     const current = get(dashboardSnapshotAtom)
     const query = current._tag === "Success"
       ? {
-        topic: current.value.selectedTopic,
+        topics: current.value.selectedTopics,
+        tags: current.value.selectedTags,
         sort: current.value.selectedSort,
       }
-      : defaultQuery
+      : frontPageQuery
     const snapshot = yield* api.snapshot({ query, cursor: null })
     replaceDashboardSnapshot(get, snapshot)
     trackFeedPageEvent(snapshot, null)
