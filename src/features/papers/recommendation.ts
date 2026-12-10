@@ -124,56 +124,93 @@ function terms(text: string): ReadonlyArray<string> {
   return text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []
 }
 
-/** An abstract's words and how often each occurs. */
-type TermCounts = {
-  readonly counts: ReadonlyMap<string, number>
-  readonly total: number
+/**
+ * Every word the ranker has read, numbered by first appearance. With words as
+ * numbers an abstract is two short arrays and a corpus statistic is one array
+ * indexed by word, so scoring a page hashes no strings.
+ */
+const vocabulary = new Map<string, number>()
+
+/** Words numbered before the vocabulary starts over, which bounds its memory. */
+const vocabularyLimit = 262_144
+
+/** An abstract as the ranker reads it. */
+type Document = {
+  /** Its distinct words, by number, in the order of their spelling. */
+  readonly words: Int32Array
+  /** Each word's share of the abstract: its occurrences over the length. */
+  readonly shares: Float64Array
 }
 
-// An abstract is tokenized once per paper, however many rankings read it.
-const termCountsByPaper = new WeakMap<Paper, TermCounts>()
+// An abstract is read once per paper, however many rankings score it: the
+// pool hands every request the same `Paper` object (paper-pool.ts).
+let documents = new WeakMap<Paper, Document>()
 
 /**
- * Counts the words of a paper's abstract.
+ * Reads a paper's abstract into numbered words.
  * @param paper - Paper metadata.
- * @returns Occurrences by word, and the abstract's length in words.
+ * @returns The abstract's distinct words and the share each holds.
  */
-function termCounts(paper: Paper): TermCounts {
-  const known = termCountsByPaper.get(paper)
+function documentOf(paper: Paper): Document {
+  const known = documents.get(paper)
   if (known !== undefined) {
     return known
   }
-  const words = terms(paper.abstract)
+  const tokens = terms(paper.abstract)
   const counts = new Map<string, number>()
-  for (const word of words) {
-    counts.set(word, (counts.get(word) ?? 0) + 1)
+  for (const token of tokens) {
+    counts.set(token, (counts.get(token) ?? 0) + 1)
   }
-  const counted = { counts, total: words.length }
-  termCountsByPaper.set(paper, counted)
-  return counted
+  const spelled = [...counts.keys()].sort()
+  const document = {
+    words: Int32Array.from(spelled, (token) => {
+      const word = vocabulary.get(token) ?? vocabulary.size
+      vocabulary.set(token, word)
+      return word
+    }),
+    shares: Float64Array.from(
+      spelled,
+      (token) => (counts.get(token) ?? 0) / tokens.length,
+    ),
+  }
+  documents.set(paper, document)
+  return document
 }
+
+/** A word's inverse document frequency in one corpus; zero when absent. */
+type Rarity = (word: number) => number
 
 /**
  * Computes smoothed inverse document frequencies for a paper corpus.
  * @param papers - Corpus papers.
- * @returns IDF by term.
+ * @returns IDF by word.
  */
-function inverseDocumentFrequencies(
-  papers: ReadonlyArray<Paper>,
-): ReadonlyMap<string, number> {
-  const documentFrequency = new Map<string, number>()
-  for (const paper of papers) {
-    for (const term of termCounts(paper).counts.keys()) {
-      documentFrequency.set(term, (documentFrequency.get(term) ?? 0) + 1)
+function inverseDocumentFrequencies(papers: ReadonlyArray<Paper>): Rarity {
+  // Between rankings nothing but `documents` holds a word number.
+  if (vocabulary.size > vocabularyLimit) {
+    vocabulary.clear()
+    documents = new WeakMap()
+  }
+  const corpus = papers.map(documentOf)
+  const frequency = new Int32Array(vocabulary.size)
+  for (const { words } of corpus) {
+    for (let index = 0; index < words.length; index += 1) {
+      frequency[words[index]] += 1
     }
   }
-
-  return new Map(
-    [...documentFrequency].map(([term, frequency]) => [
-      term,
-      Math.log((papers.length + 1) / (frequency + 1)) + 1,
-    ]),
+  // One logarithm per frequency a word can have, not one per word.
+  const smoothed = Float64Array.from(
+    { length: papers.length + 1 },
+    (_, count) =>
+      count === 0 ? 0 : Math.log((papers.length + 1) / (count + 1)) + 1,
   )
+  return (word) => smoothed[frequency[word] ?? 0]
+}
+
+/** A unit-length TF-IDF vector: an abstract's heaviest words, heaviest first. */
+type Vector = {
+  readonly words: Int32Array
+  readonly weights: Float64Array
 }
 
 /**
@@ -182,28 +219,46 @@ function inverseDocumentFrequencies(
  * @param idf - Corpus inverse document frequencies.
  * @returns Sparse normalized vector.
  */
-function abstractVector(
-  paper: Paper,
-  idf: ReadonlyMap<string, number>,
-): ReadonlyMap<string, number> {
-  const { counts, total } = termCounts(paper)
-  const heaviest = [...counts]
-    .map(([word, count]) =>
-      [word, count / total * (idf.get(word) ?? 0)] as const
-    )
-    .sort((left, right) => right[1] - left[1] || (left[0] < right[0] ? -1 : 1))
-    .slice(0, vectorTerms)
+function abstractVector(paper: Paper, idf: Rarity): Vector {
+  const document = documentOf(paper)
+  const kept = Math.min(vectorTerms, document.words.length)
+  const words = new Int32Array(kept)
+  const weights = new Float64Array(kept)
+
+  // The heaviest words are kept in order as they are met, so nothing is
+  // sorted: a word is placed above every lighter one and the lightest falls
+  // off the end. Words arrive in the order of their spelling, so of two
+  // equally heavy words the one spelled first stays first.
+  let size = 0
+  for (let index = 0; index < document.words.length; index += 1) {
+    const word = document.words[index]
+    const weight = document.shares[index] * idf(word)
+    let slot = size
+    while (slot > 0 && weight > weights[slot - 1]) {
+      slot -= 1
+    }
+    if (slot < kept) {
+      for (let moved = Math.min(size, kept - 1); moved > slot; moved -= 1) {
+        words[moved] = words[moved - 1]
+        weights[moved] = weights[moved - 1]
+      }
+      words[slot] = word
+      weights[slot] = weight
+      size = Math.min(size + 1, kept)
+    }
+  }
 
   let squaredSum = 0
-  for (const [, weight] of heaviest) {
-    squaredSum += weight * weight
+  for (let index = 0; index < kept; index += 1) {
+    squaredSum += weights[index] * weights[index]
   }
   const magnitude = Math.sqrt(squaredSum)
-  return new Map(
-    magnitude === 0
-      ? heaviest
-      : heaviest.map(([word, weight]) => [word, weight / magnitude]),
-  )
+  if (magnitude !== 0) {
+    for (let index = 0; index < kept; index += 1) {
+      weights[index] /= magnitude
+    }
+  }
+  return { words, weights }
 }
 
 /**
@@ -212,13 +267,13 @@ function abstractVector(
  * @param right - Second vector.
  * @returns Similarity from zero to one.
  */
-function cosineSimilarity(
-  left: ReadonlyMap<string, number>,
-  right: ReadonlyMap<string, number>,
-): number {
+function cosineSimilarity(left: Vector, right: Vector): number {
   let dotProduct = 0
-  for (const [term, weight] of left) {
-    dotProduct += weight * (right.get(term) ?? 0)
+  for (let index = 0; index < left.words.length; index += 1) {
+    const shared = right.words.indexOf(left.words[index])
+    if (shared !== -1) {
+      dotProduct += left.weights[index] * right.weights[shared]
+    }
   }
   return Math.min(1, dotProduct)
 }
@@ -242,12 +297,27 @@ function jaccard<A>(left: ReadonlySet<A>, right: ReadonlySet<A>): number {
   return shared / (left.size + right.size - shared)
 }
 
+/** The papers a reader's latest toggle of each kind still holds. */
+type ActiveState = {
+  readonly bookmarked: ReadonlySet<string>
+  readonly hidden: ReadonlySet<string>
+  readonly liked: ReadonlySet<string>
+  readonly onboardingKept: ReadonlySet<string>
+}
+
+// A request asks for the same reader's toggles several times over.
+const activeStates = new WeakMap<ReaderState, ActiveState>()
+
 /**
- * Reduces toggle events.
+ * Reduces toggle events, once per reader state.
  * @param state - Reader state.
  * @returns Current reaction sets.
  */
-function activeState(state: ReaderState) {
+function activeState(state: ReaderState): ActiveState {
+  const known = activeStates.get(state)
+  if (known !== undefined) {
+    return known
+  }
   const liked = new Set<string>()
   const bookmarked = new Set<string>()
   const hidden = new Set<string>()
@@ -274,7 +344,9 @@ function activeState(state: ReaderState) {
     }
   }
 
-  return { bookmarked, hidden, liked, onboardingKept }
+  const active = { bookmarked, hidden, liked, onboardingKept }
+  activeStates.set(state, active)
+  return active
 }
 
 /**
@@ -457,9 +529,9 @@ type FoldedHistory = {
     value: number
   }>
   /** Sum of every impression's abstract vector, by weight. */
-  readonly massVector: ReadonlyMap<string, number>
+  readonly massVector: ReadonlyMap<number, number>
   /** The same sum, by weight times value. */
-  readonly valueVector: ReadonlyMap<string, number>
+  readonly valueVector: ReadonlyMap<number, number>
   readonly byAuthor: ReadonlyMap<string, ReadonlyArray<Impression>>
   readonly byVenue: ReadonlyMap<string, ReadonlyArray<Impression>>
 }
@@ -472,14 +544,14 @@ type FoldedHistory = {
  */
 function foldHistory(
   sequence: ReadonlyArray<Impression>,
-  idf: ReadonlyMap<string, number>,
+  idf: Rarity,
 ): FoldedHistory {
   const topicGroups = new Map<
     string,
     FoldedHistory["topicGroups"][number]
   >()
-  const massVector = new Map<string, number>()
-  const valueVector = new Map<string, number>()
+  const massVector = new Map<number, number>()
+  const valueVector = new Map<number, number>()
   const byAuthor = new Map<string, Array<Impression>>()
   const byVenue = new Map<string, Array<Impression>>()
 
@@ -497,17 +569,30 @@ function foldHistory(
       group.mass += weight
       group.value += weight * value
     }
-    for (const [term, share] of abstractVector(paper, idf)) {
-      massVector.set(term, (massVector.get(term) ?? 0) + weight * share)
+    const vector = abstractVector(paper, idf)
+    for (let index = 0; index < vector.words.length; index += 1) {
+      const word = vector.words[index]
+      const share = vector.weights[index]
+      massVector.set(word, (massVector.get(word) ?? 0) + weight * share)
       valueVector.set(
-        term,
-        (valueVector.get(term) ?? 0) + weight * value * share,
+        word,
+        (valueVector.get(word) ?? 0) + weight * value * share,
       )
     }
-    for (const author of new Set(paper.authors)) {
-      byAuthor.set(author, [...(byAuthor.get(author) ?? []), impression])
+    for (const key of new Set(paper.authors)) {
+      const sharing = byAuthor.get(key)
+      if (sharing === undefined) {
+        byAuthor.set(key, [impression])
+      } else {
+        sharing.push(impression)
+      }
     }
-    byVenue.set(paper.venue, [...(byVenue.get(paper.venue) ?? []), impression])
+    const sharing = byVenue.get(paper.venue)
+    if (sharing === undefined) {
+      byVenue.set(paper.venue, [impression])
+    } else {
+      sharing.push(impression)
+    }
   }
 
   return {
@@ -529,7 +614,7 @@ function foldHistory(
  */
 function evidenceFor(
   paper: Paper,
-  vector: ReadonlyMap<string, number>,
+  vector: Vector,
   history: FoldedHistory,
 ): { readonly mass: number; readonly evidence: number } {
   let mass = 0
@@ -542,10 +627,11 @@ function evidenceFor(
     evidence += alike * group.value
   }
 
-  for (const [term, share] of vector) {
-    const alike = kernelShares.content * share
-    mass += alike * (history.massVector.get(term) ?? 0)
-    evidence += alike * (history.valueVector.get(term) ?? 0)
+  for (let index = 0; index < vector.words.length; index += 1) {
+    const word = vector.words[index]
+    const alike = kernelShares.content * vector.weights[index]
+    mass += alike * (history.massVector.get(word) ?? 0)
+    evidence += alike * (history.valueVector.get(word) ?? 0)
   }
 
   const sameAuthor = new Set<Impression>()
@@ -851,6 +937,16 @@ type PageOptions = {
   readonly ordered?: boolean | undefined
 }
 
+/** A candidate as the rerank compares it. */
+type Profile = {
+  readonly topics: ReadonlySet<Topic>
+  readonly vector: Vector
+  /** How many of the page's items it has been compared with. */
+  compared: number
+  /** Its likeness to the most alike of those. */
+  nearest: number
+}
+
 /**
  * Selects one diverse page.
  *
@@ -948,20 +1044,41 @@ export function buildFeedPage(
     const idf = inverseDocumentFrequencies(
       [...placed, ...candidates].map((candidate) => candidate.paper),
     )
-    const profiles = new Map(
-      [...placed, ...candidates].map((candidate) =>
-        [candidate, {
-          topics: new Set(candidate.paper.topics),
-          vector: abstractVector(candidate.paper, idf),
-        }] as const
-      ),
+    const profiles = new Map<FeedItem, Profile>()
+
+    /**
+     * Reads an item as the rerank compares it, once.
+     * @param item - A candidate or an item already on the page.
+     * @returns Its topics, its abstract vector and its likeness to the page.
+     */
+    const profileOf = (item: FeedItem): Profile => {
+      const known = profiles.get(item)
+      if (known !== undefined) {
+        return known
+      }
+      const profile = {
+        topics: new Set(item.paper.topics),
+        vector: abstractVector(item.paper, idf),
+        compared: 0,
+        nearest: 0,
+      }
+      profiles.set(item, profile)
+      return profile
+    }
+
+    // The best score from each candidate on. Likeness to the page only ever
+    // lowers a candidate, so a pick stops reading where this falls to the
+    // best it has found; with candidates in score order that is near the top.
+    const ceiling = Float64Array.from(
+      candidates,
+      (candidate) => candidate.score,
     )
+    for (let index = ceiling.length - 2; index >= 0; index -= 1) {
+      ceiling[index] = Math.max(ceiling[index], ceiling[index + 1])
+    }
     // Relevance is the score as a share of the best score on offer, so the
     // rerank trades the same fraction of it whatever scale scores are on.
-    const topScore = candidates.reduce(
-      (top, candidate) => Math.max(top, candidate.score),
-      0,
-    ) || 1
+    const topScore = Math.max(0, ceiling[0] ?? 0) || 1
 
     /**
      * Picks the highest-MMR candidate the page can still hold.
@@ -971,24 +1088,31 @@ export function buildFeedPage(
       let best: FeedItem | undefined
       let bestMmr = Number.NEGATIVE_INFINITY
 
-      for (const candidate of candidates) {
+      for (let index = 0; index < candidates.length; index += 1) {
+        const candidate = candidates[index]
+        if (0.7 * ceiling[index] / topScore <= bestMmr) {
+          break
+        }
         if (chosen.has(candidate) || !fits(candidate)) {
           continue
         }
-        const profile = profiles.get(candidate)
-        let maxSimilarity = 0
+        // Compare against what joined the page since this candidate was last
+        // read; its likeness to the rest is already known.
+        const profile = profileOf(candidate)
+        let position = 0
         for (const picked of chosen) {
-          const other = profiles.get(picked)
-          if (profile === undefined || other === undefined) {
-            continue
+          if (position >= profile.compared) {
+            const other = profileOf(picked)
+            profile.nearest = Math.max(
+              profile.nearest,
+              0.5 * cosineSimilarity(profile.vector, other.vector)
+                + 0.5 * jaccard(profile.topics, other.topics),
+            )
           }
-          maxSimilarity = Math.max(
-            maxSimilarity,
-            0.5 * cosineSimilarity(profile.vector, other.vector)
-              + 0.5 * jaccard(profile.topics, other.topics),
-          )
+          position += 1
         }
-        const mmr = 0.7 * candidate.score / topScore - 0.3 * maxSimilarity
+        profile.compared = chosen.size
+        const mmr = 0.7 * candidate.score / topScore - 0.3 * profile.nearest
         if (mmr > bestMmr) {
           best = candidate
           bestMmr = mmr
