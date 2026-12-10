@@ -75,10 +75,12 @@ Feed-specific map: contracts `src/api/paper-schema.ts`, ranking
 Keep `MISTAKES.md` (my errors), `DESIRES.md` (missing context/tools), `LEARNINGS.md` (env facts)
 current — no duplicates, and read them before starting.
 
-**Looking at screenshots**: always `.pi/vision.sh "<question>" <image.png>` — it is pinned to
-`zai-org/GLM-5.3-Flash` on the Swiss AI LB, the one model that both sees images and writes long
-answers. Never `codex-lb` (quota), never DeepSeek V4.1 Flash (drops the image, returns `null`), never
-`gemma-4-31B-it` (sees, but answers in one breath).
+**Browser and visual verification**: always use the Python `eval` extension's `browser` to
+navigate and drive the actual surface through Playwright. Capture with `tab.screenshot()` and
+inspect the returned image directly in the current model; see `docs/guides/testing.md` for the
+interactive lifecycle. No external vision CLI, service or substitute model. If the model cannot
+inspect images, report `ERROR: Native browser image inspection is unavailable. Select a
+vision-capable model and retry the visual audit.`
 
 ## Definition of done
 
