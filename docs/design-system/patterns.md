@@ -198,3 +198,28 @@ Just a `Stack` with wider spacing:
 - Act at once and offer Undo in a `Notice` (hide a clipping, remove a saved one); do not ask first.
 - Keep the action in the same place on every row (`ghost`, after the row's other actions).
 - A notice floats above the controls it answers (`placement="rail"` on the deck), never over them.
+
+## Motion
+
+The newspaper stays still enough to read. Motion explains a press, a new surface, a changed
+selection or something leaving; it never delays an action.
+
+- `foundation/motion.ts` is the table: `surface` for sheets, the desk and layout projection;
+  `settle` for text, pills and notices; `press`/`release` for controls; `playful` only for
+  reactions and the double-tap heart. Read distances from `travel`, never hard-code pixels.
+- Each independently composed animated surface supplies `MotionProvider` (`LazyMotion`,
+  strict). Use `m` elements, not `motion` elements that eagerly bundle the engine. `Page`
+  starts the one delegated press listener, not another provider; moving the provider there
+  would put the library in the entry chunk used by every route.
+- The engine (`domMax`: animation, drag and layout projection) loads once after hydration.
+  `useMotion().ready` and `enterFrom` keep server-rendered content visible until it arrives.
+  Do not print a hidden initial state that only a downloaded script can reveal.
+- Read `useMotion().reduce`: replace movement and scaling with opacity. Layout projection
+  also follows `MotionConfig reducedMotion="user"`; CSS arrivals use `motion-safe`.
+- Keep `Dialog`, `EdgeDrawer` and `Notice` mounted; drive their `open` or `label` props.
+  They own presence, so closing can animate. An exiting modal becomes inert and returns focus
+  immediately, not after the animation. A reopening interrupts the exit.
+- `Presence` holds keyed saved rows through their exit while the neighbouring rows close the
+  gap. A deck keeps each clipping's snap boundary unchanged; only its inner text animates.
+- Press feedback belongs to `controlClass` and its delegated listener. Do not add a competing
+  CSS active-scale or attach another gesture handler to every button.

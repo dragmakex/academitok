@@ -1,8 +1,20 @@
 import { Button } from "@/design-system/components/Button"
 import { IconButton } from "@/design-system/components/IconButton"
 import { LinkButton } from "@/design-system/components/LinkButton"
+import { ReactionButton } from "@/design-system/components/ReactionButton"
 import { cx } from "@/design-system/foundation/classes"
 import { controlClass } from "@/design-system/foundation/control"
+import {
+  dimmed,
+  drag,
+  fade,
+  heartHoldMs,
+  rem,
+  scale,
+  spring,
+  travel,
+} from "@/design-system/foundation/motion"
+import { enterFrom, useMotion } from "@/design-system/foundation/MotionProvider"
 import {
   Bookmark,
   ChevronDown,
@@ -11,7 +23,16 @@ import {
   Heart,
   Share,
 } from "lucide-react"
-import { forwardRef, type TouchEvent, useEffect, useRef } from "react"
+import { AnimatePresence, useDragControls, useIsPresent } from "motion/react"
+import * as m from "motion/react-m"
+import {
+  forwardRef,
+  type MouseEvent,
+  type TouchEvent,
+  useEffect,
+  useRef,
+  useState,
+} from "react"
 
 const metaClass = "font-label text-meta font-bold uppercase text-ink-muted"
 
@@ -35,8 +56,12 @@ const doubleTapSlop = 24
 
 type ActionHandlers = {
   readonly onLike: () => void
-  /** A double tap on the sheet: likes, and never takes a like back. */
-  readonly onDoubleTap: () => void
+  /**
+   * A double tap on the sheet: likes, and never takes a like back. Returns
+   * whether the paper is liked once the tap is taken; the heart is printed
+   * only then, so a tap that could not like prints nothing.
+   */
+  readonly onDoubleTap: () => boolean
   readonly onBookmark: () => void
   readonly onShare: () => void
   readonly onHide: () => void
@@ -77,6 +102,15 @@ type DeckPaperSlideProps = PaperIdentity & {
   readonly position: number
   readonly total: number
   readonly skeleton: boolean
+  /**
+   * Whether this clipping is the page being read. Its text rests a little
+   * low and dimmed until it is, and settles as it becomes the page.
+   */
+  readonly current?: boolean | undefined
+  /** The reader hid this clipping: its text slides away before the deck moves on. */
+  readonly leaving?: boolean | undefined
+  /** Called once a leaving clipping's text is gone. */
+  readonly onLeft?: (() => void) | undefined
 }
 
 type CompactPaperSlideProps = PaperMeta & {
@@ -156,6 +190,8 @@ const onControl = (target: EventTarget) =>
  * The deck slide is read, not pressed: only its controls act. A double tap
  * (double click) on the sheet likes the paper; on a touch screen a swipe to
  * the left opens the source, as the "Read the paper" link does.
+ * A double tap that liked prints a heart where it landed, and while a finger
+ * swipes toward the source the text follows it.
  *
  * @param props - Paper metadata plus either deck handlers or an unsave action.
  * @param props.id - Paper identifier, used for the permalink and heading id.
@@ -176,6 +212,36 @@ export const PaperSlide = forwardRef<HTMLElement, PaperSlideProps>(
     const lastPointer = useRef<string>("mouse")
     const abstractText = props.abstract
     const deckSkeleton = props.variant === "compact" ? true : props.skeleton
+    const motion = useMotion()
+    const present = useIsPresent()
+    const dragControls = useDragControls()
+    const [hearts, setHearts] = useState<
+      ReadonlyArray<
+        { readonly id: number; readonly x: number; readonly y: number }
+      >
+    >([])
+    const heartTimers = useRef(new Set<number>())
+    const nextHeart = useRef(0)
+    const leaving = props.variant !== "compact" && props.leaving === true
+    const onLeft = props.variant === "compact" ? undefined : props.onLeft
+    const onLeftRef = useRef(onLeft)
+    onLeftRef.current = onLeft
+
+    useEffect(() => {
+      const timers = heartTimers.current
+      return () => {
+        for (const timer of timers) {
+          window.clearTimeout(timer)
+        }
+      }
+    }, [])
+
+    // Nothing can slide away until the engine is here: the deck moves on at once.
+    useEffect(() => {
+      if (leaving && !motion.ready) {
+        onLeftRef.current?.()
+      }
+    }, [leaving, motion.ready])
 
     /*
      * Fit the abstract to the height the slide actually leaves. A fixed line
@@ -225,11 +291,22 @@ export const PaperSlide = forwardRef<HTMLElement, PaperSlideProps>(
         accessLabel,
       } = props
 
+      const gone = motion.reduce
+        ? { opacity: 0 }
+        : { opacity: 0, x: rem(-travel.nudge) }
+
       return (
-        <article
+        <m.article
           ref={ref}
           aria-labelledby={headlineId}
-          className="border-t border-rule-soft bg-paper py-m text-ink first:border-t-0"
+          // A row on its way out cannot be removed twice.
+          inert={!present}
+          className="min-w-0 wrap-anywhere border-t border-rule-soft bg-paper py-m text-ink first:border-t-0"
+          layout="position"
+          initial={enterFrom(motion, gone)}
+          animate={{ opacity: 1, x: 0 }}
+          exit={gone}
+          transition={spring.surface}
         >
           <p className={cx("m-0", metaClass)}>
             {topics[0] ?? "Research"}
@@ -284,7 +361,7 @@ export const PaperSlide = forwardRef<HTMLElement, PaperSlideProps>(
               </Button>
             </div>
           </div>
-        </article>
+        </m.article>
       )
     }
 
@@ -303,12 +380,37 @@ export const PaperSlide = forwardRef<HTMLElement, PaperSlideProps>(
       topics,
       venue,
     } = props
+    const current = props.current ?? true
+
+    /**
+     * Prints a heart at a point of the viewport, then lets it fade.
+     * @param sheet - The slide the point is on.
+     * @param clientX - Viewport x of the tap.
+     * @param clientY - Viewport y of the tap.
+     */
+    const printHeart = (sheet: Element, clientX: number, clientY: number) => {
+      const box = sheet.getBoundingClientRect()
+      const id = nextHeart.current++
+      setHearts((printed) => [
+        ...printed,
+        { id, x: clientX - box.left, y: clientY - box.top },
+      ])
+      const timer = window.setTimeout(() => {
+        heartTimers.current.delete(timer)
+        setHearts((printed) => printed.filter((heart) => heart.id !== id))
+      }, heartHoldMs)
+      heartTimers.current.add(timer)
+    }
 
     // A mouse double click; touch and pen are read from their own taps, so
     // a browser that also synthesises `dblclick` from them cannot like twice.
-    const onDoubleClick = (event: { readonly target: EventTarget }) => {
-      if (lastPointer.current === "mouse" && !onControl(event.target)) {
-        actions.onDoubleTap()
+    const onDoubleClick = (event: MouseEvent<HTMLElement>) => {
+      if (
+        lastPointer.current === "mouse"
+        && !onControl(event.target)
+        && actions.onDoubleTap()
+      ) {
+        printHeart(event.currentTarget, event.clientX, event.clientY)
       }
     }
     const onTouchStart = (event: TouchEvent<HTMLElement>) => {
@@ -353,7 +455,9 @@ export const PaperSlide = forwardRef<HTMLElement, PaperSlideProps>(
           <= doubleTapSlop
       ) {
         lastTap.current = null
-        actions.onDoubleTap()
+        if (actions.onDoubleTap()) {
+          printHeart(event.currentTarget, touch.clientX, touch.clientY)
+        }
         return
       }
       lastTap.current = { x: touch.clientX, y: touch.clientY, at: now }
@@ -363,9 +467,15 @@ export const PaperSlide = forwardRef<HTMLElement, PaperSlideProps>(
       <article
         ref={ref}
         aria-labelledby={headlineId}
-        className="relative flex h-full min-h-full touch-pan-y touch-pinch-zoom snap-start snap-always flex-col text-ink"
+        // Removed from the deck, it stays until its text is gone; nothing on it acts.
+        inert={!present}
+        className="relative flex h-full min-h-full min-w-0 wrap-anywhere touch-pan-y touch-pinch-zoom snap-start snap-always flex-col text-ink"
         onPointerDown={(event) => {
           lastPointer.current = event.pointerType
+          // Under a finger the text follows a swipe toward the source.
+          if (event.pointerType === "touch" && !onControl(event.target)) {
+            dragControls.start(event)
+          }
         }}
         onDoubleClick={onDoubleClick}
         onMouseDown={(event) => {
@@ -385,7 +495,7 @@ export const PaperSlide = forwardRef<HTMLElement, PaperSlideProps>(
                 metaClass,
               )}
             >
-              Setting the next clipping…
+              Setting the next paper…
             </div>
           )
           : (
@@ -396,8 +506,41 @@ export const PaperSlide = forwardRef<HTMLElement, PaperSlideProps>(
                   gutterClass,
                 )}
               >
-                <div
+                <m.div
                   className={cx("flex min-h-0 flex-1 flex-col", columnClass)}
+                  variants={{
+                    page: { opacity: 1, x: 0, y: 0 },
+                    away: {
+                      opacity: dimmed,
+                      x: 0,
+                      y: motion.reduce ? 0 : rem(travel.settle),
+                    },
+                    left: {
+                      opacity: 0,
+                      x: motion.reduce ? 0 : rem(-travel.leave),
+                    },
+                  }}
+                  initial={enterFrom(motion, { opacity: 0 })}
+                  animate={leaving ? "left" : current ? "page" : "away"}
+                  exit="left"
+                  transition={spring.settle}
+                  onAnimationComplete={(definition) => {
+                    // Still in the deck with its text gone: move the deck on.
+                    if (definition === "left" && present) {
+                      onLeft?.()
+                    }
+                  }}
+                  // Only the page being read is dragged: a draggable element
+                  // is measured on every render.
+                  drag={current && !motion.reduce && externalUrl !== undefined
+                    ? "x"
+                    : false}
+                  dragControls={dragControls}
+                  dragListener={false}
+                  dragDirectionLock
+                  dragConstraints={{ left: 0, right: 0 }}
+                  dragElastic={{ left: drag.pull, right: 0 }}
+                  dragTransition={drag.release}
                 >
                   <p className="m-0 shrink-0 font-label text-control font-bold uppercase tracking-[0.2em] short:hidden">
                     {topics[0] ?? "Research"}
@@ -411,7 +554,7 @@ export const PaperSlide = forwardRef<HTMLElement, PaperSlideProps>(
 
                   <h2
                     id={headlineId}
-                    className="mt-s line-clamp-8 shrink-0 m-0 max-w-[27ch] overflow-wrap-anywhere font-display text-[clamp(1.2rem,min(4.2vh,5.5vw),2.85rem)] font-bold leading-[1.06] tracking-[-0.02em] md:line-clamp-7 short:mt-2xs short:line-clamp-3 short:max-w-[48ch]"
+                    className="mt-s line-clamp-8 shrink-0 m-0 max-w-[27ch] font-display text-[clamp(1.2rem,min(4.2vh,5.5vw),2.85rem)] font-bold leading-[1.06] tracking-[-0.02em] md:line-clamp-7 short:mt-2xs short:line-clamp-3 short:max-w-[48ch]"
                   >
                     {title}
                   </h2>
@@ -457,7 +600,7 @@ export const PaperSlide = forwardRef<HTMLElement, PaperSlideProps>(
                         </LinkButton>
                       </div>
                     )}
-                </div>
+                </m.div>
               </div>
 
               <div
@@ -477,18 +620,18 @@ export const PaperSlide = forwardRef<HTMLElement, PaperSlideProps>(
                     aria-label="Paper actions"
                     className="flex items-center gap-2xs sm:gap-xs"
                   >
-                    <IconButton
-                      variant="red"
+                    <ReactionButton
+                      ink="red"
                       icon={Heart}
                       label={liked ? "Unlike paper" : "Like paper"}
-                      aria-pressed={liked}
+                      pressed={liked}
                       onClick={actions.onLike}
                     />
-                    <IconButton
-                      variant="blue"
+                    <ReactionButton
+                      ink="blue"
                       icon={Bookmark}
                       label={bookmarked ? "Remove saved paper" : "Save paper"}
-                      aria-pressed={bookmarked}
+                      pressed={bookmarked}
                       onClick={actions.onBookmark}
                     />
                     <IconButton
@@ -527,6 +670,27 @@ export const PaperSlide = forwardRef<HTMLElement, PaperSlideProps>(
               </div>
             </>
           )}
+        <AnimatePresence>
+          {hearts.map((heart) => (
+            <m.span
+              key={heart.id}
+              aria-hidden="true"
+              className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-1/2 text-ink-red"
+              style={{ left: heart.x, top: heart.y }}
+              initial={enterFrom(
+                motion,
+                motion.reduce
+                  ? { opacity: 0 }
+                  : { opacity: 0, scale: scale.pop },
+              )}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, transition: fade.calm }}
+              transition={{ ...spring.playful, opacity: fade.quick }}
+            >
+              <Heart fill="currentColor" size="5rem" strokeWidth={0} />
+            </m.span>
+          ))}
+        </AnimatePresence>
       </article>
     )
   },

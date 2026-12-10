@@ -9,12 +9,15 @@
 		max_size 1048576
 	}
 
+	# No Content-Security-Policy here: the app sends it with every document,
+	# because only the renderer knows the nonce it printed on its inline scripts
+	# (src/content-security-policy.ts). Set here as well, it would replace that
+	# policy or be enforced on top of it.
 	header {
 		Strict-Transport-Security "max-age=31536000; includeSubDomains"
 		X-Content-Type-Options "nosniff"
 		X-Frame-Options "DENY"
 		Referrer-Policy "strict-origin-when-cross-origin"
-		Content-Security-Policy "frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'"
 		Permissions-Policy "camera=(), microphone=(), geolocation=(), interest-cohort=()"
 		-Server
 	}

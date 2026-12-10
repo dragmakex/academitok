@@ -133,7 +133,7 @@ test("the refusal is announced as a status line with no action", async () => {
   await render(<Notice label={reactionFailureNotice("hide")} />)
 
   await expect.element(page.getByRole("status")).toHaveTextContent(
-    "Could not hide the clipping",
+    "Could not hide the paper",
   )
   expect(document.querySelector("button")).toBeNull()
 })

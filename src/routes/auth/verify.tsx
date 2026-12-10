@@ -104,7 +104,7 @@ function VerifyPage() {
           ? "Spending the link…"
           : "That link is spent."}
         description={outcome.state === "signed"
-          ? `This browser now keeps the topics and clippings of ${outcome.email}. Ask for a link on another device to fold it in.`
+          ? `This browser now keeps the topics and papers of ${outcome.email}. Ask for a link on another device to fold it in.`
           : outcome.state === "failed"
           ? "Ask for a fresh link from the reading desk and try again."
           : outcome.state === "pending"

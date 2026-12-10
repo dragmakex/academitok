@@ -4,7 +4,7 @@ import { FetchHttpClient } from "effect/http"
 import * as Layer from "effect/Layer"
 import { RpcClient, RpcSerialization } from "effect/rpc"
 import * as Stream from "effect/Stream"
-import { DomainRpc } from "./domain-rpc"
+import { DomainRpc, RpcRateLimit } from "./domain-rpc"
 
 export const addRpcErrorLogging = <Client>(client: Client): Client => {
   const isStream = (
@@ -100,7 +100,11 @@ export class ApiClient extends Context.Service<ApiClient>()(
   "ApiClient",
   {
     make: Effect.gen(function*() {
-      const rpcClient = yield* RpcClient.make(DomainRpc)
+      // The server may refuse any call (SPEC §9); naming the refusal here is
+      // what lets a caller tell `RateLimited` from an outage.
+      const rpcClient = yield* RpcClient.make(
+        DomainRpc.middleware(RpcRateLimit),
+      )
 
       return {
         rpc: addRpcErrorLogging(rpcClient),

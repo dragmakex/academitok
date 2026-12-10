@@ -131,10 +131,10 @@ describe("reactionFailureNotice", () => {
   it("names the reaction the desk refused", () => {
     expect(reactionFailureNotice("like")).toBe("Could not record the like")
     expect(reactionFailureNotice("bookmark")).toBe(
-      "Could not file the clipping",
+      "Could not save the paper",
     )
     expect(reactionFailureNotice("hide")).toBe(
-      "Could not hide the clipping",
+      "Could not hide the paper",
     )
     expect(reactionFailureNotice("open-site")).toBe(
       "Could not record the opening",

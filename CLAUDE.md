@@ -11,11 +11,13 @@ the feed.
 
 ## Non-negotiables
 
-- One clipping per viewport. Snap deck, no panel heights, no duplicated slides to fake infinity.
+- One paper per viewport. Snap deck, no panel heights, no duplicated slides to fake infinity.
 - Every impression, dwell, like, save, hide and open-source event changes the ranker.
 - Rotation is a bug: no repeated paper within a session page, no topic above 2 of 10.
-- Newspaper, not a card grid: serif display, hairlines, caps kickers, one accent ink.
+- Newspaper, not a card grid: serif display, hairlines, caps kickers, two spot inks with one job
+  each (red a like, blue a save).
 - Metadata and open access only. Never store or serve PDFs.
+- Reader-facing language says papers and saved papers. No clipping, morgue or filing metaphors.
 - No `any`, no unjustified casts, no new dependencies without a written reason.
 
 ## Stack and patterns
@@ -73,10 +75,12 @@ Feed-specific map: contracts `src/api/paper-schema.ts`, ranking
 Keep `MISTAKES.md` (my errors), `DESIRES.md` (missing context/tools), `LEARNINGS.md` (env facts)
 current — no duplicates, and read them before starting.
 
-**Looking at screenshots**: always `.pi/vision.sh "<question>" <image.png>` — it is pinned to
-`zai-org/GLM-5.3-Flash` on the Swiss AI LB, the one model that both sees images and writes long
-answers. Never `codex-lb` (quota), never DeepSeek V4.1 Flash (drops the image, returns `null`), never
-`gemma-4-31B-it` (sees, but answers in one breath).
+**Browser and visual verification**: always use the Python `eval` extension's `browser` to
+navigate and drive the actual surface through Playwright. Capture with `tab.screenshot()` and
+inspect the returned image directly in the current model; see `docs/guides/testing.md` for the
+interactive lifecycle. No external vision CLI, service or substitute model. If the model cannot
+inspect images, report `ERROR: Native browser image inspection is unavailable. Select a
+vision-capable model and retry the visual audit.`
 
 ## Definition of done
 

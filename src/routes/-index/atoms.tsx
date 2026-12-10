@@ -13,6 +13,7 @@ import {
   type Topic,
   type TrackPaperViewInput,
 } from "@/api/paper-schema"
+import type { RateLimited } from "@/api/rate-limit-schema"
 import { serializable } from "@/lib/atom-utils"
 import {
   trackFeedPageEvent,
@@ -52,12 +53,10 @@ export const reactionFailureAtom = Atom.make<
 >(null)
 
 /**
- * Why the sign-in sheet is open: the like or save that needs an account, the
- * desk's own Sign in, or nothing while it is closed.
+ * Whether the sign-in sheet is open. A like or a save that needs an account
+ * opens it, and so does the desk's own Sign in.
  */
-export const signInPromptAtom = Atom.make<"like" | "bookmark" | "desk" | null>(
-  null,
-)
+export const signInOpenAtom = Atom.make(false)
 
 const isSignInRequired = Schema.is(SignInRequired)
 
@@ -79,7 +78,7 @@ const recordReactionFailure = <A, E>(
     Effect.tapError((error) =>
       Effect.sync(() =>
         isSignInRequired(error)
-          ? get.set(signInPromptAtom, error.kind)
+          ? get.set(signInOpenAtom, true)
           : get.set(reactionFailureAtom, kind)
       )
     ),
@@ -128,7 +127,7 @@ type ReplaceValue<A> = {
  */
 function makeWritableAsyncAtom<A>(
   remoteAtom: Atom.Atom<
-    AsyncResult.AsyncResult<A, RpcClientError.RpcClientError>
+    AsyncResult.AsyncResult<A, RateLimited | RpcClientError.RpcClientError>
   >,
 ) {
   return Atom.writable(

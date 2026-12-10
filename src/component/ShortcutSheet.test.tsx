@@ -33,6 +33,15 @@ test("the sheet lists every binding and nothing else", async () => {
 
   const dialog = page.getByRole("dialog", { name: "Keyboard shortcuts" })
   await expect.element(dialog).toBeVisible()
+  await expect
+    .element(page.getByText("Next paper", { exact: true }))
+    .toBeVisible()
+  await expect
+    .element(page.getByText("Previous paper", { exact: true }))
+    .toBeVisible()
+  await expect
+    .element(page.getByText("Save paper", { exact: true }))
+    .toBeVisible()
 
   for (const row of shortcutRows) {
     await expect

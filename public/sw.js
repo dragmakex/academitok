@@ -3,7 +3,7 @@
  * document tries the network first and falls back to the last edition read.
  */
 
-const cacheName = "academitok-shell-v2"
+const cacheName = "academitok-shell-v3"
 const shellFiles = ["/", "/manifest.json", "/mark.svg", "/newsprint.webp"]
 
 /**

@@ -8,9 +8,13 @@ import {
   minAbstractWords,
 } from "@/lib/openalex"
 import * as EffectArray from "effect/Array"
+import * as Effect from "effect/Effect"
+import * as Logger from "effect/Logger"
+import { CurrentLogAnnotations } from "effect/References"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.unstubAllEnvs()
 })
@@ -420,5 +424,51 @@ describe("Title near-duplicate collapse", () => {
     const second = paperWithTitle("Biology")
 
     expect(collapseTitleDuplicates([first, second])).toEqual([first, second])
+  })
+})
+
+describe("Catalog breaker warning", () => {
+  it("logs one warning naming the source and the streak when the breaker opens", async () => {
+    // The breaker is module state: a fresh module keeps it out of other tests.
+    vi.resetModules()
+    const catalog = await import("@/lib/openalex")
+    vi.useFakeTimers({ toFake: ["setTimeout"] })
+    const fetchMock = vi.fn(() =>
+      Promise.resolve(new Response(null, { status: 503 }))
+    )
+    vi.stubGlobal("fetch", fetchMock)
+
+    const logged: Array<unknown> = []
+    const logger = Logger.make<unknown, void>(
+      ({ fiber, logLevel, message }) => {
+        logged.push({
+          logLevel,
+          message,
+          annotations: fiber.getRef(CurrentLogAnnotations),
+        })
+      },
+    )
+    const now = Date.UTC(2026, 11, 10, 12)
+    const read = (at: number) =>
+      Effect
+        .tryPromise(() => catalog.fetchCatalogPage("All", "newest", 1, at))
+        .pipe(
+          Effect.ignore,
+          Effect.provide(Logger.layer([logger])),
+          Effect.runPromise,
+        )
+
+    const failed = read(now)
+    await vi.runAllTimersAsync()
+    await failed
+    // Refused inside the cooldown: the source is not asked and nothing is said.
+    await read(now + 60_000)
+
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+    expect(logged).toEqual([{
+      logLevel: "Warn",
+      message: ["catalog.breaker.opened"],
+      annotations: { source: "openalex", streak: 3 },
+    }])
   })
 })

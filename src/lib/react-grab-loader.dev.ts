@@ -1,10 +1,12 @@
 /**
- * Development-only react-grab loader.
+ * Development-only react-grab loader for precise pointers. React Grab's
+ * overlay takes touch taps on mobile, so the inspector is not started there.
+ * Production aliases this module to a no-op.
  *
- * Keeps the heavy debugging dependency out of production bundles.
- *
- * @returns A promise that resolves once the helper is loaded.
+ * @returns A promise that resolves once the helper is loaded or skipped.
  */
 export function loadReactGrab(): Promise<unknown> {
-  return import("react-grab")
+  return window.matchMedia("(pointer: fine)").matches
+    ? import("react-grab")
+    : Promise.resolve()
 }

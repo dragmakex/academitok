@@ -1,0 +1,212 @@
+// @vitest-environment node
+
+import {
+  type Migration,
+  type MigrationExecutor,
+  migrations,
+  pendingMigrations,
+  pgliteMigrationExecutor,
+  runMigrations,
+} from "@/db/migrations"
+import { AllRoutes } from "@/routes/api/$"
+import { PGlite } from "@electric-sql/pglite"
+import * as ConfigProvider from "effect/ConfigProvider"
+import { HttpRouter } from "effect/http"
+import * as Layer from "effect/Layer"
+import { mkdtemp, rm } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { afterEach, describe, expect, it } from "vitest"
+
+const directories: Array<string> = []
+
+const temporaryDirectory = async () => {
+  const directory = await mkdtemp(join(tmpdir(), "academitok-migrations-"))
+  directories.push(directory)
+  return directory
+}
+
+afterEach(async () => {
+  await Promise.all(
+    directories.splice(0).map((directory) =>
+      rm(directory, { force: true, recursive: true })
+    ),
+  )
+})
+
+// One boot, as a server would: the directory is opened, migrated and closed.
+// What the run left behind is read before closing, whether or not it failed.
+const boot = async (
+  dataDir: string,
+  all: ReadonlyArray<Migration>,
+  executorOf: (client: PGlite) => MigrationExecutor = pgliteMigrationExecutor,
+) => {
+  const client = new PGlite(dataDir)
+  try {
+    const [run] = await Promise.allSettled([
+      runMigrations(executorOf(client), all),
+    ])
+    const ledger = await client.query<{ id: string; applied_at: Date }>(
+      "SELECT id, applied_at FROM schema_migrations ORDER BY id",
+    )
+    const tables = await client.query<{ name: string }>(
+      "SELECT tablename AS name FROM pg_tables WHERE schemaname = 'public' ORDER BY 1",
+    )
+    return {
+      run,
+      ledger: ledger.rows,
+      tables: tables.rows.map((row) => row.name),
+    }
+  } finally {
+    await client.close()
+  }
+}
+
+const applied = (ids: ReadonlyArray<string>) => ({
+  status: "fulfilled",
+  value: ids,
+})
+
+// None of these can run twice: a second application fails the run.
+const createNotes: Migration = {
+  id: "0001",
+  sql: "CREATE TABLE notes (body text NOT NULL);",
+}
+const pinNotes: Migration = {
+  id: "0002",
+  sql: "ALTER TABLE notes ADD COLUMN pinned boolean NOT NULL DEFAULT false;",
+}
+const createShelves: Migration = {
+  id: "0003",
+  sql: "CREATE TABLE shelves (name text NOT NULL);",
+}
+
+describe("pendingMigrations", () => {
+  it("offers every migration, oldest first, to a database that holds none", () => {
+    expect(pendingMigrations([], [createNotes, pinNotes, createShelves]))
+      .toEqual([createNotes, pinNotes, createShelves])
+  })
+
+  it("offers only what the ledger lacks, in list order", () => {
+    const all = [createNotes, pinNotes, createShelves]
+
+    expect(pendingMigrations(["0001"], all)).toEqual([pinNotes, createShelves])
+    // The ledger is a set: the order it is read in does not matter.
+    expect(pendingMigrations(["0003", "0001"], all)).toEqual([pinNotes])
+    expect(pendingMigrations(["0002", "0003", "0001"], all)).toEqual([])
+  })
+
+  it("ignores a record this build does not know", () => {
+    // A newer build's migration, met after a rollback, is not this build's to run.
+    expect(pendingMigrations(["0001", "0009"], [createNotes, pinNotes]))
+      .toEqual([pinNotes])
+  })
+})
+
+describe("migrations", () => {
+  it("lists ids in strictly ascending order", () => {
+    // A repeated id would be taken for applied and silently never run.
+    const ids = migrations.map((migration) => migration.id)
+
+    expect(ids).toEqual([...new Set(ids)].sort())
+  })
+})
+
+// Every test below boots PGlite two or three times; under coverage
+// instrumentation that outruns the 5s default.
+describe("runMigrations", { timeout: 15_000 }, () => {
+  it("applies every migration in order, records each and applies none on the next boot", async () => {
+    const dataDir = await temporaryDirectory()
+
+    const first = await boot(dataDir, [createNotes, pinNotes])
+    const second = await boot(dataDir, [createNotes, pinNotes])
+
+    // The second migration alters the first one's table, so order is proven.
+    expect(first.run).toEqual(applied(["0001", "0002"]))
+    expect(first.ledger.map((row) => row.id)).toEqual(["0001", "0002"])
+    expect(second.run).toEqual(applied([]))
+    // Same rows, same instants: nothing was recorded anew.
+    expect(second.ledger).toEqual(first.ledger)
+  })
+
+  it("runs a migration appended later exactly once", async () => {
+    const dataDir = await temporaryDirectory()
+    await boot(dataDir, [createNotes])
+
+    const appended = await boot(dataDir, [createNotes, pinNotes])
+    const rebooted = await boot(dataDir, [createNotes, pinNotes])
+
+    expect(appended.run).toEqual(applied(["0002"]))
+    expect(rebooted.run).toEqual(applied([]))
+    expect(rebooted.ledger).toEqual(appended.ledger)
+  })
+
+  it("leaves no record and no half-applied change when a migration fails", async () => {
+    const dataDir = await temporaryDirectory()
+    const broken: Migration = {
+      id: "0002",
+      sql: `
+        CREATE TABLE half_made (id text PRIMARY KEY);
+        INSERT INTO no_such_table VALUES (1);
+      `,
+    }
+
+    const failed = await boot(dataDir, [createNotes, broken, createShelves])
+    const repaired = await boot(dataDir, [createNotes, pinNotes, createShelves])
+
+    expect(failed.run).toMatchObject({
+      status: "rejected",
+      reason: { message: expect.stringContaining("no_such_table") },
+    })
+    // The migration before it stays; its own first statement is rolled back
+    // and the migration after it is never reached.
+    expect(failed.ledger.map((row) => row.id)).toEqual(["0001"])
+    expect(failed.tables).toEqual(["notes", "schema_migrations"])
+    // Still pending: the repaired build resumes exactly where this one stopped.
+    expect(repaired.run).toEqual(applied(["0002", "0003"]))
+  })
+
+  it("skips a migration another server recorded after this one read the ledger", async () => {
+    const dataDir = await temporaryDirectory()
+    await boot(dataDir, [createNotes, pinNotes])
+
+    // This server's ledger read came back empty: the other had not committed.
+    const late = await boot(dataDir, [createNotes, pinNotes], (client) => ({
+      ...pgliteMigrationExecutor(client),
+      query: async () => [],
+    }))
+
+    expect(late.run).toEqual(applied([]))
+  })
+})
+
+describe("/api/ready", () => {
+  it("does not answer OK when boot's migration fails", async () => {
+    const dataDir = await temporaryDirectory()
+    // A table the baseline cannot index: its own columns are missing.
+    const seed = new PGlite(dataDir)
+    await seed.exec("CREATE TABLE reactions (id integer PRIMARY KEY)")
+    await seed.close()
+    const app = HttpRouter.toWebHandler(
+      AllRoutes.pipe(
+        Layer.provide(
+          ConfigProvider.layer(
+            ConfigProvider.fromEnv({
+              env: { PGLITE_READER_STATE_DIR: dataDir },
+            }),
+          ),
+        ),
+      ),
+    )
+
+    try {
+      // A boot that failed answers nothing at all: the request is refused
+      // with the migration's own error.
+      await expect(app.handler(new Request("http://localhost/api/ready")))
+        .rejects
+        .toThrow("reader_id")
+    } finally {
+      await app.dispose()
+    }
+  }, 15_000)
+})

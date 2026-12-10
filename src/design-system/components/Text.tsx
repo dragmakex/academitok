@@ -43,7 +43,11 @@ export function Text(
   return (
     <Component
       {...props}
-      className={cx(toneClass[tone], alignClass[align])}
+      className={cx(
+        "min-w-0 wrap-anywhere",
+        toneClass[tone],
+        alignClass[align],
+      )}
     >
       {children}
     </Component>

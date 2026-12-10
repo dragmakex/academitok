@@ -36,7 +36,7 @@ export function PaperPick({
   return (
     <article
       className={cx(
-        "border border-l-[0.1875rem] bg-paper px-s py-s transition-colors duration-100 sm:px-l sm:py-m",
+        "border border-l-[0.1875rem] bg-paper px-s py-s transition-colors sm:px-l sm:py-m",
         kept
           ? "border-ink-blue border-l-ink-blue"
           : discarded
@@ -46,10 +46,10 @@ export function PaperPick({
     >
       <div className="flex flex-col gap-s sm:flex-row sm:items-center sm:justify-between sm:gap-l">
         <div className="min-w-0 flex-1">
-          <p className="m-0 font-label text-meta font-bold uppercase tracking-[0.18em] text-ink-muted">
+          <p className="m-0 wrap-anywhere font-label text-meta font-bold uppercase tracking-[0.18em] text-ink-muted">
             {topic}
           </p>
-          <h3 className="m-0 mt-2xs font-display text-[clamp(0.95rem,1.4vw,1.25rem)] font-bold leading-[1.24] tracking-[-0.01em] text-ink">
+          <h3 className="m-0 mt-2xs wrap-anywhere font-display text-[clamp(0.95rem,1.4vw,1.25rem)] font-bold leading-[1.24] tracking-[-0.01em] text-ink">
             {title}
           </h3>
         </div>
