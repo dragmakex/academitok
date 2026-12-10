@@ -1,6 +1,5 @@
 import { Button } from "@/design-system/components/Button"
 import { IconButton } from "@/design-system/components/IconButton"
-import { LinkButton } from "@/design-system/components/LinkButton"
 import { ReactionButton } from "@/design-system/components/ReactionButton"
 import { cx } from "@/design-system/foundation/classes"
 import { controlClass } from "@/design-system/foundation/control"
@@ -16,6 +15,8 @@ import {
 } from "@/design-system/foundation/motion"
 import { enterFrom, useMotion } from "@/design-system/foundation/MotionProvider"
 import {
+  ArrowLeft,
+  ArrowUpRight,
   Bookmark,
   ChevronDown,
   ChevronUp,
@@ -111,12 +112,16 @@ type DeckPaperSlideProps = PaperIdentity & {
   readonly leaving?: boolean | undefined
   /** Called once a leaving clipping's text is gone. */
   readonly onLeft?: (() => void) | undefined
+  /** First visit on a touch screen: says how a swipe opens the paper. */
+  readonly openHint?: boolean | undefined
 }
 
 type CompactPaperSlideProps = PaperMeta & {
   readonly variant: "compact"
   readonly filedByOthers?: number | undefined
   readonly onUnsave: () => void
+  /** The reader followed the headline to the paper's own site. */
+  readonly onOpenSite?: (() => void) | undefined
 }
 
 type PaperSlideProps = DeckPaperSlideProps | CompactPaperSlideProps
@@ -194,7 +199,7 @@ const onControl = (target: EventTarget) =>
  * swipes toward the source the text follows it.
  *
  * @param props - Paper metadata plus either deck handlers or an unsave action.
- * @param props.id - Paper identifier, used for the permalink and heading id.
+ * @param props.id - Paper identifier, used for the heading id.
  * @param props.title - Paper headline.
  * @param props.actions - Deck action handlers.
  * @param props.onUnsave - Compact variant's unsave handler.
@@ -278,7 +283,7 @@ export const PaperSlide = forwardRef<HTMLElement, PaperSlideProps>(
         authors,
         externalUrl,
         filedByOthers,
-        id,
+        onOpenSite,
         onUnsave,
         tags,
         title,
@@ -315,12 +320,17 @@ export const PaperSlide = forwardRef<HTMLElement, PaperSlideProps>(
             id={headlineId}
             className="mt-2xs m-0 font-display text-[clamp(1.25rem,2.4vw,1.6rem)] leading-[1.08] font-bold tracking-[-0.015em]"
           >
-            <a
-              className="text-ink no-underline hover:underline focus-visible:outline-[0.125rem] focus-visible:outline-ink"
-              href={`/paper/${encodeURIComponent(id)}`}
-            >
-              {title}
-            </a>
+            {externalUrl === undefined ? title : (
+              <a
+                className="text-ink no-underline hover:underline focus-visible:outline-[0.125rem] focus-visible:outline-ink"
+                href={externalUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={onOpenSite}
+              >
+                {title}
+              </a>
+            )}
           </h2>
           <p className="mt-xs m-0 line-clamp-2 max-w-[62ch] font-body text-[0.95rem] leading-[1.4] text-ink-muted">
             {abstract}
@@ -340,18 +350,6 @@ export const PaperSlide = forwardRef<HTMLElement, PaperSlideProps>(
                 }`}
             </p>
             <div className="mt-2xs flex flex-wrap items-center gap-x-l">
-              {externalUrl === undefined
-                ? null
-                : (
-                  <LinkButton
-                    variant="ghost"
-                    href={externalUrl}
-                    target="_blank"
-                    aria-label={`Open source for ${title} in a new tab`}
-                  >
-                    Source
-                  </LinkButton>
-                )}
               <Button
                 variant="ghost"
                 onClick={onUnsave}
@@ -584,28 +582,14 @@ export const PaperSlide = forwardRef<HTMLElement, PaperSlideProps>(
                   </p>
 
                   <TagLine tags={tags} onTag={actions.onTag} />
-
-                  {externalUrl === undefined
-                    ? null
-                    : (
-                      <div className="mt-xs shrink-0 short:hidden">
-                        <LinkButton
-                          variant="ghost"
-                          href={externalUrl}
-                          target="_blank"
-                          aria-label="Open paper source in a new tab"
-                          onClick={actions.onOpenSite}
-                        >
-                          Read the paper →
-                        </LinkButton>
-                      </div>
-                    )}
                 </m.div>
               </div>
 
               <div
                 className={cx(
-                  "shrink-0 border-t border-rule-soft bg-paper pt-xs pb-[max(0.5rem,env(safe-area-inset-bottom))]",
+                  // The rule closes the paper under its actions; a rule above
+                  // them read as the start of the next paper.
+                  "shrink-0 border-b border-rule-soft bg-paper pt-xs pb-[max(0.5rem,env(safe-area-inset-bottom))]",
                   gutterClass,
                 )}
               >
@@ -646,12 +630,24 @@ export const PaperSlide = forwardRef<HTMLElement, PaperSlideProps>(
                       label="Hide paper"
                       onClick={actions.onHide}
                     />
+                    {externalUrl === undefined ? null : (
+                      <IconButton
+                        variant="primary"
+                        icon={ArrowUpRight}
+                        label="Read the paper"
+                        href={externalUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={actions.onOpenSite}
+                      />
+                    )}
                   </div>
 
                   <div
                     role="group"
                     aria-label="Paper navigation"
-                    className="flex items-center"
+                    // Five actions fill a very narrow phone; it pages by swipe.
+                    className="flex items-center max-[22.4rem]:hidden"
                   >
                     <IconButton
                       variant="plain"
@@ -670,6 +666,26 @@ export const PaperSlide = forwardRef<HTMLElement, PaperSlideProps>(
               </div>
             </>
           )}
+        {/* Above the rail; it takes no press. */}
+        <AnimatePresence>
+          {props.openHint === true && externalUrl !== undefined && !skeleton
+            ? (
+              <m.p
+                role="note"
+                className="pointer-events-none absolute right-[clamp(1rem,2.5vw,3rem)] bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-10 m-0 inline-flex max-w-[calc(100%-2rem)] items-center gap-xs rounded-full bg-ink px-m py-xs font-label text-control font-bold uppercase tracking-[0.12em] text-paper"
+                initial={enterFrom(motion, { opacity: 0 })}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={fade.calm}
+              >
+                <span className="inline-flex motion-safe:animate-nudge">
+                  <ArrowLeft aria-hidden="true" size="1rem" strokeWidth={2} />
+                </span>
+                Swipe left to read the paper
+              </m.p>
+            )
+            : null}
+        </AnimatePresence>
         <AnimatePresence>
           {hearts.map((heart) => (
             <m.span

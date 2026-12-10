@@ -1,15 +1,8 @@
 import { ApiClient } from "@/api/api-client"
 import { RateLimited } from "@/api/rate-limit-schema"
-import { curatedPapers } from "@/data/papers"
-import { ReaderStateRepository } from "@/db/reader-state-repository"
-import {
-  getPaperFeedSnapshot,
-  PapersApplicationLive,
-} from "@/features/papers/application"
-import { formatBibtex } from "@/features/papers/citation"
 import { rateLimits } from "@/lib/rate-limit"
-import { defaultReaderId, ReaderId, readerIdCookieName } from "@/lib/reader-id"
 import { expect, it } from "@effect/vitest"
+import * as Array from "effect/Array"
 import * as Clock from "effect/Clock"
 import * as ConfigProvider from "effect/ConfigProvider"
 import * as Context from "effect/Context"
@@ -21,19 +14,14 @@ import { RpcClient, RpcSerialization } from "effect/rpc"
 import { mkdtemp, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { vi } from "vitest"
 import {
   AllRoutes,
   createRpcLoggerHandler,
   HealthRoute,
-  paperBibtexFilename,
-  PaperBibtexRoute,
   Route,
   RpcLogger,
   RpcLoggerLive,
   RpcRouter,
-  savedBibtexFilename,
-  SavedBibtexRoute,
   serverRuntime,
   ServerRuntimeLive,
 } from "./$.ts"
@@ -97,16 +85,6 @@ it.effect("AllRoutes - layer is defined", () =>
     expect(AllRoutes).toBeDefined()
   }))
 
-it.effect("SavedBibtexRoute - layer is defined", () =>
-  Effect.sync(() => {
-    expect(SavedBibtexRoute).toBeDefined()
-  }))
-
-it.effect("PaperBibtexRoute - layer is defined", () =>
-  Effect.sync(() => {
-    expect(PaperBibtexRoute).toBeDefined()
-  }))
-
 it.effect("Route - is defined with handlers", () =>
   Effect.sync(() => {
     expect(Route).toBeDefined()
@@ -121,175 +99,6 @@ it.effect("ServerRuntimeLive - is defined", () =>
   Effect.sync(() => {
     expect(ServerRuntimeLive).toBeDefined()
   }))
-
-const readerId = "bib-reader-0001"
-
-/**
- * Boots the saved-BibTeX route on a temporary reader database.
- * @param dataDir - PGlite directory for the reader state.
- * @returns Web request handler for the route layer.
- */
-const bibHandler = (dataDir: string) =>
-  HttpRouter.toWebHandler(
-    SavedBibtexRoute.pipe(
-      Layer.provideMerge(PapersApplicationLive),
-      Layer.provide(
-        ConfigProvider.layer(
-          ConfigProvider.fromEnv({
-            env: { PGLITE_READER_STATE_DIR: dataDir },
-          }),
-        ),
-      ),
-    ),
-  )
-
-// Offline stub walks the source guard ladder (1s + 2s) before the fallback.
-it("serves the saved collection as a BibTeX attachment", {
-  timeout: 15_000,
-}, async () => {
-  const dataDir = await mkdtemp(join(tmpdir(), "academitok-bib-route-"))
-  vi.stubGlobal("fetch", () => Promise.reject(new Error("offline")))
-  const targets = curatedPapers.slice(0, 3)
-  let files: ReturnType<typeof bibHandler> | undefined
-
-  try {
-    await Effect.runPromise(
-      Effect
-        .gen(function*() {
-          const repository = yield* ReaderStateRepository
-          yield* repository.onboard({
-            keptPaperIds: [],
-            rejectedPaperIds: [],
-            skipped: true,
-          })
-          yield* getPaperFeedSnapshot({
-            query: { topics: [], tags: [], sort: "recommended" },
-            cursor: null,
-            sessionId: "bib-route",
-          })
-          for (const paper of targets) {
-            yield* repository.react({ paperId: paper.id, kind: "bookmark" })
-          }
-        })
-        .pipe(
-          Effect.provideService(ReaderId, readerId),
-          Effect.provide(PapersApplicationLive),
-          Effect.provide(
-            ConfigProvider.layer(
-              ConfigProvider.fromEnv({
-                env: { PGLITE_READER_STATE_DIR: dataDir },
-              }),
-            ),
-          ),
-          Effect.scoped,
-        ),
-    )
-
-    files = bibHandler(dataDir)
-    const handler = files.handler
-    const request = (cookie: string | undefined) =>
-      handler(
-        new Request("http://localhost/api/saved.bib", {
-          headers: cookie === undefined ? {} : { cookie },
-        }),
-      )
-
-    const cookie = `${readerIdCookieName}=${readerId}`
-    const first = await request(cookie)
-    const body = await first.text()
-    const second = await request(cookie)
-    const anonymous = await request(undefined)
-
-    expect(first.status).toBe(200)
-    expect(first.headers.get("content-type")).toBe(
-      "application/x-bibtex; charset=utf-8",
-    )
-    expect(first.headers.get("content-disposition")).toBe(
-      `attachment; filename="${savedBibtexFilename}"`,
-    )
-    expect(body.split("\n\n")).toHaveLength(3)
-    expect(body.match(/@article/g)).toHaveLength(3)
-    expect(await second.text()).toBe(body)
-    expect(anonymous.status).toBe(200)
-    expect(await anonymous.text()).toBe("")
-    expect(defaultReaderId).toBe("singleton")
-  } finally {
-    vi.unstubAllGlobals()
-    await files?.dispose()
-    await rm(dataDir, { recursive: true, force: true })
-  }
-})
-
-/**
- * Boots the single-clipping BibTeX route on a temporary reader database.
- * @param dataDir - PGlite directory for the reader state.
- * @returns Web request handler for the route layer.
- */
-const paperBibHandler = (dataDir: string) =>
-  HttpRouter.toWebHandler(
-    PaperBibtexRoute.pipe(
-      Layer.provideMerge(PapersApplicationLive),
-      Layer.provide(
-        ConfigProvider.layer(
-          ConfigProvider.fromEnv({
-            env: { PGLITE_READER_STATE_DIR: dataDir },
-          }),
-        ),
-      ),
-    ),
-  )
-
-it("serves one clipping as a BibTeX attachment", {
-  timeout: 15_000,
-}, async () => {
-  const dataDir = await mkdtemp(join(tmpdir(), "academitok-paper-bib-"))
-  vi.stubGlobal("fetch", () => Promise.reject(new Error("offline")))
-  const paper = curatedPapers[0]
-  if (paper === undefined) {
-    throw new Error("missing curated paper fixture")
-  }
-  const files = paperBibHandler(dataDir)
-  const query = encodeURIComponent(paper.id)
-  const entry = formatBibtex([paper])
-
-  try {
-    const request = (search: string, cookie?: string) =>
-      files.handler(
-        new Request(`http://localhost/api/paper.bib${search}`, {
-          headers: cookie === undefined ? {} : { cookie },
-        }),
-      )
-
-    const ok = await request(`?id=${query}`)
-    expect(ok.status).toBe(200)
-    expect(paperBibtexFilename).toBe("academitok-paper.bib")
-    expect(ok.headers.get("content-type")).toBe(
-      "application/x-bibtex; charset=utf-8",
-    )
-    expect(ok.headers.get("content-disposition")).toBe(
-      `attachment; filename="${paperBibtexFilename}"`,
-    )
-    expect(await ok.text()).toBe(entry)
-
-    const otherReader = await request(
-      `?id=${query}`,
-      `${readerIdCookieName}=other-reader-0001`,
-    )
-    expect(await otherReader.text()).toBe(entry)
-
-    const missing = await request("")
-    expect(missing.status).toBe(404)
-    expect(await missing.text()).toBe("")
-
-    const unknown = await request("?id=not-a-paper")
-    expect(unknown.status).toBe(404)
-    expect(await unknown.text()).toBe("")
-  } finally {
-    vi.unstubAllGlobals()
-    await files?.dispose()
-    await rm(dataDir, { recursive: true, force: true })
-  }
-})
 
 it("does not expose the removed /api/sentry-test route", async () => {
   const dataDir = await mkdtemp(join(tmpdir(), "academitok-routes-"))
@@ -442,54 +251,77 @@ const statusesOf = async (
   return [...statuses]
 }
 
+/** The cheapest limited call: who the reader is signed in as. */
+const session = ApiClient.use(({ rpc }) => rpc.auth_session())
+
+/** A sign-in request the server answers without sending a mail. */
+const requestSignIn = ApiClient.use(({ rpc }) =>
+  rpc.auth_requestSignIn({ input: unmailable })
+)
+
+/**
+ * A run of session calls through one client, one after another.
+ * @param times - How many calls to make.
+ * @returns Every answer, in order; fails on the first refusal.
+ */
+const sessions = (times: number) =>
+  Effect.all(Array.makeBy(times, () => session))
+
+/**
+ * What a run of admitted session calls answers a reader with no account.
+ * @param times - How many calls were made.
+ * @returns One signed-out session per call.
+ */
+const signedOut = (times: number) =>
+  Array.makeBy(times, () => ({ email: null }))
+
 it(
-  "refuses a client that has spent its calls, on every limited route and no other",
+  "refuses a client that has spent its calls, on every procedure and no probe",
   {
     timeout: 30_000,
   },
   async () => {
     const api = await bootApi()
     const { calls } = rateLimits
-    const session = ApiClient.use(({ rpc }) => rpc.auth_session())
+    const asAlice = Effect.provide(browserAt(api.handler, alice))
 
     try {
-      // Inside the budget nothing is refused: an unknown clipping is a 404.
-      expect(
-        await statusesOf(
-          calls.capacity,
-          () => api.get("/api/paper.bib", alice),
-        ),
-      )
-        .toEqual([404])
+      // Inside the budget nothing is refused.
+      expect(await Effect.runPromise(sessions(calls.capacity).pipe(asAlice)))
+        .toEqual(signedOut(calls.capacity))
 
-      const refused = await api.get("/api/paper.bib", alice)
-      expect(refused.status).toBe(429)
-      expect(refused.headers.get("retry-after")).toBe("1")
-      expect(await refused.text()).toBe("")
-      expect((await api.get("/api/saved.bib", alice)).status).toBe(429)
-
-      // The same budget covers RPC, where the refusal is a typed failure.
       const refusal = await Effect.runPromise(
-        Effect.flip(session).pipe(
-          Effect.provide(browserAt(api.handler, alice)),
-        ),
+        Effect.flip(session).pipe(asAlice),
       )
       expect(refusal).toBeInstanceOf(RateLimited)
       expect(refusal).toMatchObject({ retryAfterSeconds: 1 })
 
+      // The same budget covers every procedure: the wait is the call
+      // budget's second, not the sign-in budget's six minutes.
+      const other = await Effect.runPromise(
+        Effect.flip(requestSignIn).pipe(asAlice),
+      )
+      expect(other).toBeInstanceOf(RateLimited)
+      expect(other).toMatchObject({ retryAfterSeconds: 1 })
+
       // Neither a forged list nor a header inside the RPC message buys a new key.
-      expect((await api.get("/api/paper.bib", `${bob}, ${alice}`)).status)
-        .toBe(429)
+      expect(
+        await Effect.runPromise(
+          Effect.flip(session).pipe(
+            Effect.provide(browserAt(api.handler, `${bob}, ${alice}`)),
+          ),
+        ),
+      )
+        .toBeInstanceOf(RateLimited)
       const forged = await Effect.runPromise(
         Effect.flip(session).pipe(
           RpcClient.withHeaders({ "x-forwarded-for": bob }),
-          Effect.provide(browserAt(api.handler, alice)),
+          asAlice,
         ),
       )
       expect(forged).toBeInstanceOf(RateLimited)
 
       // Another client's budget is untouched, and so are the probes.
-      expect((await api.get("/api/paper.bib", bob)).status).toBe(404)
       expect(
         await Effect.runPromise(
           session.pipe(Effect.provide(browserAt(api.handler, bob))),
@@ -502,10 +334,13 @@ it(
       // One token comes back after a 240th of a minute, and not before.
       const tokenMs = calls.intervalMs / calls.capacity
       api.time.now += tokenMs - 1
-      expect((await api.get("/api/paper.bib", alice)).status).toBe(429)
+      expect(await Effect.runPromise(Effect.flip(session).pipe(asAlice)))
+        .toBeInstanceOf(RateLimited)
       api.time.now += 1
-      expect((await api.get("/api/paper.bib", alice)).status).toBe(404)
-      expect((await api.get("/api/paper.bib", alice)).status).toBe(429)
+      expect(await Effect.runPromise(session.pipe(asAlice)))
+        .toEqual({ email: null })
+      expect(await Effect.runPromise(Effect.flip(session).pipe(asAlice)))
+        .toBeInstanceOf(RateLimited)
     } finally {
       await api.dispose()
     }
@@ -517,9 +352,6 @@ it("runs out of sign-in requests long before it runs out of calls", {
 }, async () => {
   const api = await bootApi()
   const { signIn } = rateLimits
-  const requestSignIn = ApiClient.use(({ rpc }) =>
-    rpc.auth_requestSignIn({ input: unmailable })
-  )
   const asAlice = Effect.provide(browserAt(api.handler, alice))
 
   try {
@@ -535,13 +367,8 @@ it("runs out of sign-in requests long before it runs out of calls", {
     expect(refusal).toMatchObject({ retryAfterSeconds: 360 })
 
     // Every other call is still hers to make, and another client may sign in.
-    expect(
-      await Effect.runPromise(
-        ApiClient.use(({ rpc }) => rpc.auth_session()).pipe(asAlice),
-      ),
-    )
+    expect(await Effect.runPromise(session.pipe(asAlice)))
       .toEqual({ email: null })
-    expect((await api.get("/api/paper.bib", alice)).status).toBe(404)
     expect(
       await Effect.runPromise(
         requestSignIn.pipe(Effect.provide(browserAt(api.handler, bob))),
@@ -575,22 +402,24 @@ it("counts callers no proxy vouches for as one client, and never the probes", {
     expect(await statusesOf(calls.capacity + 10, () => api.get("/api/ready")))
       .toEqual([200])
 
-    expect(await statusesOf(calls.capacity, () => api.get("/api/paper.bib")))
-      .toEqual([404])
+    const unvouched = Effect.provide(browserAt(api.handler))
+    expect(await Effect.runPromise(sessions(calls.capacity).pipe(unvouched)))
+      .toEqual(signedOut(calls.capacity))
 
-    // The budget is spent for everyone without a forwarded address.
-    expect((await api.get("/api/saved.bib")).status).toBe(429)
-    expect(
-      await Effect.runPromise(
-        Effect.flip(ApiClient.use(({ rpc }) => rpc.auth_session())).pipe(
-          Effect.provide(browserAt(api.handler)),
-        ),
-      ),
-    )
+    // The budget is spent for everyone without a forwarded address, on
+    // every procedure.
+    expect(await Effect.runPromise(Effect.flip(session).pipe(unvouched)))
+      .toBeInstanceOf(RateLimited)
+    expect(await Effect.runPromise(Effect.flip(requestSignIn).pipe(unvouched)))
       .toBeInstanceOf(RateLimited)
 
     // A client the proxy names has its own, and the probes still answer.
-    expect((await api.get("/api/paper.bib", alice)).status).toBe(404)
+    expect(
+      await Effect.runPromise(
+        session.pipe(Effect.provide(browserAt(api.handler, alice))),
+      ),
+    )
+      .toEqual({ email: null })
     expect((await api.get("/api/health")).status).toBe(200)
     expect((await api.get("/api/ready")).status).toBe(200)
   } finally {

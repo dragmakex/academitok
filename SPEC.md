@@ -57,7 +57,7 @@ is what is wrong, and it is ~3 files.
 │  /desk                 account, share        │  P0 (drawer, not route)
 │  /saved                saved papers          │  P2 (route)
 │  /trending             the deck, trending    │  P1 (route)
-│  /paper/$id            permalink + cite      │  P2 (route)
+│  /paper/$id            permalink (shared)    │  P2 (route)
 │  /privacy              privacy and contact   │  P1 (route)
 └──────────────────────────────────────────────┘
 ```
@@ -70,11 +70,25 @@ The document itself never scrolls. The deck scrolls inside its sheet, and the pr
 (`/saved`, `/paper/$id`, `/privacy`) scroll inside their own `main`, so content below the fold
 stays reachable while the deck keeps the viewport.
 
+**Every full-screen surface is as tall as what the browser shows, not as tall as the layout.**
+The deck, the printed pages, sheets and the desk are `h-app`: `var(--app-height, 100dvh)`.
+`100dvh` is right wherever the browser reports its own chrome; `useAppHeight` (mounted by `Page`)
+tightens it to `visualViewport.height`, because a toolbar that floats over the page (iOS 26
+Safari), an in-app web view and a software keyboard cover part of the layout viewport without
+resizing it, and the rail pinned to the bottom edge would sit under them. Pinch zoom
+(`scale ≠ 1`) is magnification and changes nothing. With that height the slide is a flex column
+that cannot overflow: the rail is fixed, the abstract takes whatever lines are left, and a short
+screen drops furniture before content (§5.3). `FeedDeck.test.tsx` holds the contract on fifteen
+screens from a folded phone (280×653) to a 4K TV, in Chromium, Firefox and WebKit.
+
 `/saved` prints one blue bookmark as its icon-only heading, accessibly named **Saved papers**,
 with no visible title, subtitle, archive label or saved-count folio. When empty its only message is
 **No papers saved yet** — no explanation and no call-to-action.
-The normal back navigation remains; populated collections keep topic filters, remove/undo and
-BibTeX export without displaying saved totals.
+The normal back navigation remains; populated collections keep topic filters and remove/undo
+without displaying saved totals. A saved paper is a row whose headline is its one link: it opens
+the paper's own site in a new tab (and records `open-site`, like the deck). There is no "Source"
+label and no page in between. **Saved papers live in the reader's account in the database and
+nowhere else: nothing exports or downloads them** — no BibTeX, no citation copy, no file.
 
 The app is also installable: `public/manifest.json` declares scope, standalone display, any
 orientation and a white theme and launch colour (the paper), and a hand-rolled `public/sw.js` precaches the shell. The worker skips `/api/`
@@ -118,14 +132,24 @@ none. `deploy/Caddyfile` keeps HSTS, `nosniff`, `X-Frame-Options`, `Referrer-Pol
 | Double-tap / double-click / `l` / rail heart        | like             | needs an account (§5.8); the heart prints red; a double tap only likes  |
 | `s` / rail bookmark                                 | save             | needs an account (§5.8); the bookmark prints blue; no notice            |
 | `h` / rail eye-slash                                | hide             | removes from feed, topic affinity penalty, Hidden notice with Undo (5s) |
-| `o` / "Read the paper" / swipe left                 | open source      | new tab, `rel="noopener noreferrer"`, tracked; the sheet is no link     |
+| `o` / the rail's "Read the paper" / swipe left      | open source      | new tab, `rel="noopener noreferrer"`, tracked; the sheet is no link     |
 | a tag pill on the sheet                             | narrow the deck  | a topic tag adds the topic, any other tag the keyword (§5.7)            |
 | `d` / nameplate menu                                | open desk drawer | focus trap, `Esc` closes                                                |
 | `?`                                                 | shortcut sheet   | focus trap, `Esc` closes, rows read the key table                       |
 
 The rail is a band under the sheet, aligned to the text column: like, save, share and hide stamps
-at the leading edge, previous/next chevrons at the trailing edge. Notices float above it, never on
-it. Deck shortcuts are off while the onboarding picks hold the screen.
+and then "Read the paper", the one solid-ink control (a diagonal arrow, the mark of a link that
+leaves), at the leading edge; previous/next chevrons at the trailing edge. A hairline closes the
+paper **under** the rail, never above it: a rule between the text and its actions read as the
+start of the next paper (reader feedback). Below 22.4rem (a folded phone) the five actions fill
+the bar and the chevrons drop out; the deck pages by swipe. Notices float above the rail, never
+on it. Deck shortcuts are off while the onboarding picks hold the screen.
+
+**First visit, touch screens.** The first time the deck itself is shown to a coarse pointer, the
+current slide prints one ink pill above its rail: "← Swipe left to read the paper". It takes no
+press, leaves after 8 s or as soon as the paper is opened, and is claimed once per browser
+(`localStorage`, `academitok_swipe_hint_seen`; a browser that keeps no storage sees it again
+rather than never). A mouse has the rail's "Read the paper" and is shown nothing.
 
 ### 5.3 Slide anatomy (the paper)
 
@@ -147,10 +171,9 @@ it. Deck shortcuts are off while the onboarding picks hold the screen.
 │  │ abstract, fitted to the height left       │  │ body, 1.45 leading
 │  │                                           │  │
 │  │ (HEALTH) (SPARSE ROUTING) (MOE)           │  │ tag pills, one line, never wraps
-│  │ Read the paper →                          │  │ the one link; swipe left does the same
 │  └───────────────────────────────────────────┘  │ sheet: one centred column, 44rem
-├─────────────────────────────────────────────────┤
-│  ♥  ▢  ↑  ⊘                            ⌃   ⌄    │ rail: 44pt stamps like, save, share, hide; pager
+│  ♥  ▢  ↑  ⊘  [↗]                       ⌃   ⌄    │ rail: like, save, share, hide, read; pager
+├─────────────────────────────────────────────────┤ hairline under the rail
 └─────────────────────────────────────────────────┘
 ```
 
@@ -167,14 +190,14 @@ is here.
 - **Tags** — the topics the paper is filed under beyond the kicker, then up to five keywords the
   source assigned; six at most, as pills clipped to one line so they never take height from the
   abstract. In the deck each pill is a control that narrows the deck to its tag (§5.7).
-- **Source link** — "Read the paper" and a swipe to the left are the only ways out. The sheet is
+- **Source link** — "Read the paper" in the rail and a swipe to the left are the only ways out. The sheet is
   read, not pressed: a tap on the abstract does nothing, a double tap likes. A clipping without a
   link that addresses the work prints no prompt, ignores the swipe and records no open.
 
 The saved shelf and the permalink print the same venue and tags; there the tags are print.
 
 On a short screen (`max-height: 32rem`, a phone on its side) the headline widens to 48ch and
-clamps at three lines; the kicker, the venue line, the tags and the "Read the paper" prompt drop
+clamps at three lines; the kicker, the venue line and the tags drop
 out, and the filter pills under the nameplate fold into the Filter opener's count, so the abstract
 keeps its lines.
 
@@ -596,14 +619,14 @@ the order is the edition.
 Impressions are batched (flush on `visibilitychange` + every 10 events) so scrolling does not spam
 the server. `feed.next` is never called per reaction; the client keeps a 12-item queue.
 
-**Request ceiling.** Every RPC procedure and both BibTeX exports (`/api/saved.bib`,
-`/api/paper.bib`) spend from one token bucket per client: 240 calls, earned back evenly over a
+**Request ceiling.** Every RPC procedure spends from one token bucket per client: 240 calls,
+earned back evenly over a
 minute. `auth.requestSignIn` also spends from a second bucket of 10 an hour, on top of the
 per-address `maxLinksPerHour`. The limits live in one table, `rateLimits` in
 `src/lib/rate-limit.ts`. A bucket starts full, so a client may burst to its capacity and then
 keep the sustained pace; a refused call spends nothing. A refused procedure fails with
 `RateLimited {retryAfterSeconds}` — a typed failure the RPC client decodes, distinct from
-`RpcClientError` — and a refused export answers `429` with `Retry-After`. `/api/health` and
+`RpcClientError`. `/api/health` and
 `/api/ready` are never limited, and neither is server rendering, which does not go through the
 API. The client is the last entry of `X-Forwarded-For`, the one the single Caddy proxy writes
 from the connection it accepted; IPv6 callers are counted per /64; a request with no forwarded
@@ -725,11 +748,11 @@ after them are one more. The frozen seed edition remains the fallback when the p
 and the source fails, and it is never written to the pool.
 
 **P2 — breadth**
-arXiv/bioRxiv/Crossref sources, `/saved`, `/paper/$id` permalink with copyable citation, LLM dek
-behind a flag, saved-collection export (BibTeX).
+arXiv/bioRxiv/Crossref sources, `/saved`, `/paper/$id` permalink, LLM dek behind a flag.
 
-The saved set exports as `.bib` in the server layer: keys come from first author, year and title,
-DOI URLs become the `doi` field, and the generator makes no network calls.
+The permalink is where a shared paper lands: the paper, its record and one action, "Read the
+paper". It carries no citation tools. Export was built and then removed at the owner's request
+(see §5): saved papers are not downloadable in any format.
 
 **P3 — optional**
 Multi-reader with collaborative signals, shareable "editions", reading-time analytics, native shell.

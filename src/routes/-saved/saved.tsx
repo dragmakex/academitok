@@ -2,7 +2,6 @@ import type { Topic, TopicFilter } from "@/api/paper-schema"
 import { ChoiceGroup } from "@/design-system/components/ChoiceGroup"
 import { EmptyState } from "@/design-system/components/EmptyState"
 import { ErrorState } from "@/design-system/components/ErrorState"
-import { LinkButton } from "@/design-system/components/LinkButton"
 import { Masthead } from "@/design-system/components/Masthead"
 import { Notice, type NoticeAction } from "@/design-system/components/Notice"
 import { Page } from "@/design-system/components/Page"
@@ -15,7 +14,11 @@ import { clippingTags } from "@/features/papers/labels"
 import { useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react"
 import { Bookmark } from "lucide-react"
 import { useEffect, useState } from "react"
-import { savedPageAtom, toggleSavedPaperAtom } from "../-index/atoms"
+import {
+  reactToPaperAtom,
+  savedPageAtom,
+  toggleSavedPaperAtom,
+} from "../-index/atoms"
 import { backToFrontPage } from "../-lib/navigation"
 
 /**
@@ -29,6 +32,7 @@ export function SavedPage(
 ) {
   const pageAsync = useAtomValue(savedPageAtom)
   const toggleSaved = useAtomSet(toggleSavedPaperAtom)
+  const reactToPaper = useAtomSet(reactToPaperAtom)
   const refresh = useAtomRefresh(savedPageAtom)
   const [topic, setTopic] = useState<TopicFilter>("All")
   const [notice, setNotice] = useState<
@@ -61,26 +65,10 @@ export function SavedPage(
   const items = topic === "All"
     ? page?.items ?? []
     : (page?.items ?? []).filter((item) => item.paper.topics.includes(topic))
-  const hasSavedPapers = (page?.items.length ?? 0) > 0
 
   return (
     <Page
-      header={
-        <Masthead
-          back={backToFrontPage}
-          trailing={hasSavedPapers
-            ? (
-              <LinkButton
-                href="/api/saved.bib"
-                variant="secondary"
-                download="academitok-saved.bib"
-              >
-                BibTeX
-              </LinkButton>
-            )
-            : undefined}
-        />
-      }
+      header={<Masthead back={backToFrontPage} />}
     >
       <Stack gap="l">
         <PageHeader title="Saved papers" icon={Bookmark} />
@@ -143,6 +131,11 @@ export function SavedPage(
                           tags={clippingTags(item.paper)}
                           externalUrl={item.paper.externalUrl}
                           filedByOthers={audience[item.paper.id] ?? 0}
+                          onOpenSite={() =>
+                            reactToPaper({
+                              kind: "open-site",
+                              paperId: item.paper.id,
+                            })}
                           onUnsave={() => {
                             toggleSaved(item.paper.id)
                             setNotice({

@@ -7,22 +7,25 @@ import { page } from "vitest/browser"
 const store = vi.hoisted(() => ({
   saved: undefined as unknown,
   toggle: vi.fn(),
+  react: vi.fn(),
 }))
 
 vi.mock("@effect/atom-react", () => ({
   useAtomValue: () => ({ _tag: "Success", value: store.saved }),
-  useAtomSet: () => store.toggle,
+  useAtomSet: (atom: { readonly _tag: string }) =>
+    atom._tag === "ReactToPaperAtom" ? store.react : store.toggle,
   useAtomRefresh: () => () => {},
 }))
 
 vi.mock("@/routes/-index/atoms", () => ({
+  reactToPaperAtom: { _tag: "ReactToPaperAtom" },
   savedPageAtom: { _tag: "SavedPageAtom" },
   toggleSavedPaperAtom: { _tag: "ToggleSavedPaperAtom" },
 }))
 
 const clipping = {
   paper: {
-    id: "paper-bibtex",
+    id: "paper-kept",
     title: "A Kept Paper",
     authors: ["Ada Lovelace"],
     venue: "Journal of Kept Papers",
@@ -48,8 +51,9 @@ const savedPage = (items: ReadonlyArray<unknown>) => ({
   exploration: 0,
 })
 
-test("a saved row links its headline to the paper's permalink", async () => {
+test("a saved row is its headline, and the headline opens the paper's own site", async () => {
   store.saved = savedPage([clipping])
+  store.react.mockClear()
   await render(<SavedPage />)
 
   const headline = page.getByRole("link", {
@@ -59,14 +63,31 @@ test("a saved row links its headline to the paper's permalink", async () => {
   await expect.element(headline).toBeVisible()
   await expect
     .element(headline)
-    .toHaveAttribute("href", "/paper/paper-bibtex")
-  await expect.element(page.getByText("Source", { exact: true })).toBeVisible()
+    .toHaveAttribute("href", "https://example.com/kept")
+  await expect.element(headline).toHaveAttribute("target", "_blank")
+  await expect
+    .element(headline)
+    .toHaveAttribute("rel", "noopener noreferrer")
+  // The row holds one link, the headline: no "Source" label, no page in between.
+  const row = headline.element().closest("article")
+  expect(row?.querySelectorAll("a")).toHaveLength(1)
+  expect(page.getByText("Source", { exact: true }).elements()).toHaveLength(0)
   await expect
     .element(page.getByRole("button", { name: /Remove A Kept Paper/ }))
     .toBeVisible()
+
+  // Opening it is a signal the ranker reads; the test keeps the tab where it is.
+  headline.element().addEventListener("click", (event) => {
+    event.preventDefault()
+  })
+  await headline.click()
+  expect(store.react.mock.calls).toEqual([[{
+    kind: "open-site",
+    paperId: "paper-kept",
+  }]])
 })
 
-test("the saved page offers the BibTeX export without header furniture", async () => {
+test("the saved page has no export and no header furniture", async () => {
   store.saved = savedPage([clipping])
   await render(<SavedPage />)
 
@@ -89,19 +110,13 @@ test("the saved page offers the BibTeX export without header furniture", async (
     .getByRole("link", { name: "Front page" })
     .element()
     .closest("header")
-  expect(masthead?.textContent).toBe("Front pageBibTeXAcademiTok")
+  expect(masthead?.textContent).toBe("Front pageAcademiTok")
   await expect
     .element(page.getByRole("link", { name: "Front page" }))
     .toHaveAttribute("href", "/")
-
-  const exportLink = page.getByRole("link", { name: "BibTeX" })
-  await expect.element(exportLink).toBeVisible()
-  await expect
-    .element(exportLink)
-    .toHaveAttribute("href", "/api/saved.bib")
-  await expect
-    .element(exportLink)
-    .toHaveAttribute("download", "academitok-saved.bib")
+  // Saved papers stay in the reader's account: nothing here downloads them.
+  expect(document.querySelectorAll("a[download]")).toHaveLength(0)
+  expect(document.body.textContent).not.toMatch(/bibtex|export/i)
 })
 
 test("an empty saved page prints only its message and keeps back navigation", async () => {
@@ -132,7 +147,6 @@ test("an empty saved page prints only its message and keeps back navigation", as
       ?.textContent,
   )
     .toBe("Front pageAcademiTok")
-  expect(page.getByRole("link", { name: "BibTeX" }).elements()).toHaveLength(0)
   expect(page.getByRole("link", { name: "Read the front page" }).elements())
     .toHaveLength(0)
   await expect
@@ -150,7 +164,7 @@ test("removing a paper can be undone from the notice", async () => {
   await page.getByRole("button", { name: "Undo" }).click()
 
   // Remove and Undo are the same toggle on the same paper.
-  expect(store.toggle.mock.calls).toEqual([["paper-bibtex"], ["paper-bibtex"]])
+  expect(store.toggle.mock.calls).toEqual([["paper-kept"], ["paper-kept"]])
   // The notice leaves by fading: gone once its exit has played.
   await expect
     .element(page.getByRole("button", { name: "Undo" }))
@@ -191,5 +205,4 @@ test("topic choices omit saved counts and filter the populated shelf", async () 
   await expect
     .element(page.getByRole("link", { name: "A Kept Paper", exact: true }))
     .toBeVisible()
-  await expect.element(page.getByRole("link", { name: "BibTeX" })).toBeVisible()
 })

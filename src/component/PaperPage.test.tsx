@@ -1,24 +1,15 @@
 import { PaperPage } from "@/design-system/components/PaperPage"
 import { renderToStaticMarkup } from "react-dom/server"
-import { expect, test, vi } from "vitest"
+import { expect, test } from "vitest"
 import { render } from "vitest-browser-react"
 import { page } from "vitest/browser"
 
-const citation = "Ada Lovelace (1843). Notes on the Analytical Engine. "
-  + "Scientific Memoirs. https://example.com/notes"
-
-test("renders the clipping and copies its citation", async () => {
-  const writeText = vi
-    .spyOn(navigator.clipboard, "writeText")
-    .mockResolvedValue()
-
+test("renders the clipping and its record", async () => {
   await render(
     <PaperPage
       abstract="A full abstract supplied by the metadata source."
       accessLabel="Open access"
       authors={["Ada Lovelace"]}
-      bibtexHref="/api/paper.bib?id=10.1000%2Fa%20b"
-      citation={citation}
       citations={12}
       externalUrl="https://example.com/notes"
       hiddenByReaders={2}
@@ -44,24 +35,9 @@ test("renders the clipping and copies its citation", async () => {
   await expect
     .element(page.getByText("Saved by", { exact: true }))
     .toBeVisible()
-  await expect.element(page.getByText(citation)).toBeVisible()
-
-  await page.getByRole("button", { name: "Copy citation" }).click()
-
-  expect(writeText).toHaveBeenCalledWith(citation)
   await expect
-    .element(page.getByRole("status"))
-    .toHaveTextContent("Citation copied to the clipboard")
-  await expect
-    .element(page.getByRole("button", { name: "Copied" }))
-    .toBeVisible()
-
-  await expect
-    .element(page.getByRole("link", { name: "Export BibTeX" }))
-    .toHaveAttribute("href", "/api/paper.bib?id=10.1000%2Fa%20b")
-  await expect
-    .element(page.getByRole("link", { name: "Export BibTeX" }))
-    .toHaveAttribute("download", "academitok-paper.bib")
+    .element(page.getByRole("link", { name: "Read the paper" }))
+    .toHaveAttribute("href", "https://example.com/notes")
 })
 
 const markupFor = (
@@ -75,8 +51,6 @@ const markupFor = (
       abstract="A full abstract supplied by the metadata source."
       accessLabel="Open access"
       authors={["Ada Lovelace"]}
-      bibtexHref="/api/paper.bib?id=10.1000%2Fa%20b"
-      citation={citation}
       citations={12}
       externalUrl="https://example.com/notes"
       hiddenByReaders={hiddenByReaders}
@@ -142,13 +116,4 @@ test("names the reading time as the abstract's", () => {
 
   expect(markup).toContain("Abstract read time")
   expect(markup).toContain("6 min")
-})
-
-test("exports the clipping beside the citation control", () => {
-  const markup = markupFor(0)
-
-  expect(markup.match(/Export BibTeX/g)).toHaveLength(1)
-  expect(markup).toContain("href=\"/api/paper.bib?id=10.1000%2Fa%20b\"")
-  expect(markup).toContain("download=\"academitok-paper.bib\"")
-  expect(markup).toContain("Copy citation")
 })

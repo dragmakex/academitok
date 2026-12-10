@@ -143,8 +143,8 @@ edge, named for the screen it returns to, and at most one action at the trailing
   header={
     <Masthead
       back={backToFrontPage}
-      left="The morgue file"
-      trailing={exportLink}
+      left="Privacy"
+      trailing={action}
     />
   }
 >
