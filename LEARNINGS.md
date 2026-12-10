@@ -81,3 +81,20 @@ press "Continue" (or Escape) first, or every Keep click lands on the dialog.
   is necessary for visual checks. `tab.run` executes in the extension runtime, not the page: use
   `await page.$eval(...)` inside it for DOM/CSS assertions. In this runtime, `tab.evaluate` with
   a JavaScript function-expression string returned `{}` rather than the function's return value.
+- 2026-12-11: In JavaScriptCore (Bun), `for…of` and `.entries()` over a typed array go through
+  the generic iterator (`arrayIteratorNextHelper` in a CPU profile) and cost about five times an
+  indexed `for` loop; so does `copyWithin` on a 24-element array. In the ranker's inner loops,
+  index.
+- 2026-12-11: `bun --cpu-prof-md --cpu-prof-dir=<dir> run <script>` writes a grep-friendly CPU
+  profile. Inlined functions are charged to the wrong line, so trust totals per function, not lines.
+- 2026-12-11: PGlite runs one statement at a time and queues the rest. Summing the duration of
+  statements issued together counts the queue several times (four parallel 0.8 ms queries read as
+  2 ms each); time the span in which any statement is outstanding instead.
+- 2026-12-11: `dprint fmt` takes files or quoted globs (`"src/db/*.ts"`), not directories: a
+  directory formats nothing and exits 14.
+- 2026-12-11: postgres.js `unsafe(sql, params)` serialises a parameter cast `$1::jsonb` as JSON,
+  so a string that is already JSON is encoded twice. Cast through text: `$1::text::jsonb`.
+- 2026-12-11: Homebrew's Postgres 14 is on this machine (`initdb`, `pg_ctl`); a throwaway cluster
+  in `/tmp` on a spare port is enough to run `scripts/bench-feed.ts --database-url …` against the
+  storage production uses. Bun cannot count allocations; build the script for Node
+  (`bun build --target=node --packages=external`) and it samples them with V8's heap profiler.
