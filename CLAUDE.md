@@ -14,7 +14,8 @@ the feed.
 - One clipping per viewport. Snap deck, no panel heights, no duplicated slides to fake infinity.
 - Every impression, dwell, like, save, hide and open-source event changes the ranker.
 - Rotation is a bug: no repeated paper within a session page, no topic above 2 of 10.
-- Newspaper, not a card grid: serif display, hairlines, caps kickers, one accent ink.
+- Newspaper, not a card grid: serif display, hairlines, caps kickers, two spot inks with one job
+  each (red a like, blue a save).
 - Metadata and open access only. Never store or serve PDFs.
 - No `any`, no unjustified casts, no new dependencies without a written reason.
 
