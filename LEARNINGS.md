@@ -78,4 +78,6 @@ press "Continue" (or Escape) first, or every Keep click lands on the dialog.
   `matchMedia('(pointer: fine)')` rather than changing application gesture handlers.
 - 2026-12-10: Python `eval` exposes the Playwright `browser` extension directly. `browser.open()`
   and `tab.screenshot()` return the actual image to the active model; no model-routing shell helper
-  is necessary for visual checks.
+  is necessary for visual checks. `tab.run` executes in the extension runtime, not the page: use
+  `await page.$eval(...)` inside it for DOM/CSS assertions. In this runtime, `tab.evaluate` with
+  a JavaScript function-expression string returned `{}` rather than the function's return value.
