@@ -211,6 +211,11 @@ export function makePaperPool<
           fetchedAt,
         })))
       })
+      // Two saves inside one millisecond carry the same instant, so this
+      // process does not wait for the instant to tell it what it just wrote.
+      for (const paper of papers) {
+        held.delete(paper.id)
+      }
     },
 
     /**
