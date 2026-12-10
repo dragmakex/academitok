@@ -111,17 +111,17 @@ none. `deploy/Caddyfile` keeps HSTS, `nosniff`, `X-Frame-Options`, `Referrer-Pol
 
 ### 5.2 Navigation and actions
 
-| Input                                               | Action           | Notes                                                                  |
-| --------------------------------------------------- | ---------------- | ---------------------------------------------------------------------- |
-| Swipe up / wheel down / `ArrowDown` / `j` / `Space` | next paper       | `Space` respects focused element                                       |
-| Swipe down / wheel up / `ArrowUp` / `k`             | previous paper   | Re-emitting `previous` never re-arms the impression                    |
-| Double-tap / double-click / `l` / rail heart        | like             | needs an account (§5.8); the heart prints red; a double tap only likes |
-| `s` / rail bookmark                                 | save             | needs an account (§5.8); the bookmark prints blue; no notice           |
-| `h` / rail eye-slash                                | hide             | removes from feed, topic affinity penalty, undo via notice (5s)        |
-| `o` / "Read the paper" / swipe left                 | open source      | new tab, `rel="noopener noreferrer"`, tracked; the sheet is no link    |
-| a tag pill on the sheet                             | narrow the deck  | a topic tag adds the topic, any other tag the keyword (§5.7)           |
-| `d` / nameplate menu                                | open desk drawer | focus trap, `Esc` closes                                               |
-| `?`                                                 | shortcut sheet   | focus trap, `Esc` closes, rows read the key table                      |
+| Input                                               | Action           | Notes                                                                   |
+| --------------------------------------------------- | ---------------- | ----------------------------------------------------------------------- |
+| Swipe up / wheel down / `ArrowDown` / `j` / `Space` | next paper       | `Space` respects focused element                                        |
+| Swipe down / wheel up / `ArrowUp` / `k`             | previous paper   | Re-emitting `previous` never re-arms the impression                     |
+| Double-tap / double-click / `l` / rail heart        | like             | needs an account (§5.8); the heart prints red; a double tap only likes  |
+| `s` / rail bookmark                                 | save             | needs an account (§5.8); the bookmark prints blue; no notice            |
+| `h` / rail eye-slash                                | hide             | removes from feed, topic affinity penalty, Hidden notice with Undo (5s) |
+| `o` / "Read the paper" / swipe left                 | open source      | new tab, `rel="noopener noreferrer"`, tracked; the sheet is no link     |
+| a tag pill on the sheet                             | narrow the deck  | a topic tag adds the topic, any other tag the keyword (§5.7)            |
+| `d` / nameplate menu                                | open desk drawer | focus trap, `Esc` closes                                                |
+| `?`                                                 | shortcut sheet   | focus trap, `Esc` closes, rows read the key table                       |
 
 The rail is a band under the sheet, aligned to the text column: like, save, share and hide stamps
 at the leading edge, previous/next chevrons at the trailing edge. Notices float above it, never on

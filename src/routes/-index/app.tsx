@@ -580,7 +580,7 @@ export function App() {
     setLeaving(item.paper.id)
     reactToPaper({ kind: "hide", paperId: item.paper.id })
     setNotice({
-      label: "Clipped out",
+      label: "Hidden",
       action: {
         label: "Undo",
         onAction: () => {
