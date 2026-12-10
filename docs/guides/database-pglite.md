@@ -70,7 +70,9 @@ concurrently. The reader-state store therefore takes an exclusive
 launch with the owning pid, and a stale lock from a killed process is taken
 over. If a directory cannot be opened at all (damaged by an earlier concurrent
 launch), it is moved to `<data-dir>.corrupt-<timestamp>` untouched and a fresh
-store starts in its place, so a launch never bricks on old state.
+store starts in its place, so a launch never bricks on old state. Only opening
+is recovered this way: a migration that fails on a directory that opens fails
+the boot and leaves the directory where it is (see Migrations).
 
 ---
 
@@ -148,7 +150,53 @@ constructing clients ad hoc.
 
 ## Migrations
 
-Keep migrations derived from the Drizzle schema.
+The schema changes through `src/db/migrations.ts`, not through drizzle-kit: an
+ordered list of `{ id, sql }`. Both storages hand the same runner an executor
+at boot. The runner creates `schema_migrations (id, applied_at)`, reads it and
+applies every migration the database has not recorded, in list order, each in
+one transaction together with its record. A change therefore runs once per
+database and does not have to be idempotent, and the ledger says which build's
+schema a database holds.
+
+`0001` is the baseline: everything boot used to run whole on every start. It is
+idempotent, so a database older than the ledger adopts it by running it once
+more.
+
+### Adding a migration
+
+1. Append an entry to `migrations` with the next id (`0002`, `0003`, …). Never
+   edit, reorder or remove an entry that has shipped: a database that recorded
+   it will not run it again, and a repeated id is taken for applied.
+2. Write SQL that PGlite and Postgres both accept. It runs inside a
+   transaction, so leave out what refuses one (`CREATE INDEX CONCURRENTLY`,
+   `VACUUM`).
+3. Change `src/db/schema.ts` in the same commit, so Drizzle's types match the
+   tables.
+4. Keep the previous build working against the new schema (add a column with a
+   default now, drop the old one a release later). During a deploy, and after
+   a rollback, an older build meets a ledger with ids it does not know; it
+   ignores them and boots.
+5. Run `bunx vitest run src/schema-migrations.test.ts src/reader-state-repository.test.ts`.
+
+### What boot guarantees
+
+- **A failing migration fails the boot.** Its statements and its record roll
+  back together, later migrations are not attempted, the repository layer does
+  not build and `/api/ready` does not answer `OK`. The next boot of a repaired
+  build resumes at the same migration.
+- **Two servers booting at once do not apply a migration twice.** A migration's
+  transaction starts by inserting its ledger row. A second server's insert of
+  the same id waits on that uncommitted row: if the first commits, the conflict
+  inserts nothing and the second skips the migration; if the first rolls back,
+  the second's row goes in and it applies the migration itself. On a brand-new
+  Postgres both servers can also collide creating the ledger; the loser's
+  error is retried by `migrateWithRetry`, which is there for a database that
+  restarts under a booting server.
+- **Boot steps are not migrations.** Work that must happen on every start, like
+  the teaser sweep (SPEC §7), stays in `prepareSchema` in
+  `src/db/reader-state-repository.ts` and runs after the migrations.
+
+### The legacy JSON blob
 
 AcademiTok's reader data lives in `papers`, `impressions`, `reactions`,
 `reader_profiles`, and `feed_sessions`. On the first repository access after an
@@ -157,18 +205,6 @@ row, writes its profile and events to the normalized tables in one transaction,
 and deletes the source row only after those writes succeed. New code never
 writes the JSON blob. A restart therefore reads only normalized rows while a
 failed migration leaves the source available for retry.
-
-Example `drizzle.config.ts`:
-
-```ts
-import type { Config } from "drizzle-kit"
-
-export default {
-  schema: "./src/db/schema.ts",
-  out: "./src/db/migrations",
-  dialect: "postgresql",
-} satisfies Config
-```
 
 PGlite should share the same Postgres-oriented schema model. Do not introduce a
 second local schema just because the database is embedded.
@@ -211,6 +247,7 @@ both environments through the exact same low-level driver.
 ## Practical Rules
 
 - keep SQL structure in Drizzle `pg-core`
+- change the schema by appending a migration, never by editing a shipped one
 - inject the database through an Effect service
 - use PGlite for local and test, PostgreSQL for shared environments
 - avoid a separate SQLite path
