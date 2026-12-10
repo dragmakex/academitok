@@ -21,6 +21,7 @@ import { Page } from "@/design-system/components/Page"
 import { PaperPick } from "@/design-system/components/PaperPick"
 import { PaperSlide } from "@/design-system/components/PaperSlide"
 import { ShortcutSheet } from "@/design-system/components/ShortcutSheet"
+import { SwipeCoach } from "@/design-system/components/SwipeCoach"
 import { Text } from "@/design-system/components/Text"
 import { media } from "@/design-system/foundation/motion"
 import { useMedia } from "@/design-system/foundation/MotionProvider"
@@ -88,8 +89,6 @@ type VisiblePaperSlideProps = {
   readonly onNavigate: (index: number) => void
   /** The reader went to the paper's source, by link or by swipe. */
   readonly onOpened: () => void
-  /** Whether this clipping prints the first-visit swipe hint. */
-  readonly openHint: boolean
   readonly onVisible: (index: number) => void
   /** Registers the slide's node at its index; returns how to take it back. */
   readonly registerNode: (index: number, node: HTMLElement) => () => void
@@ -112,7 +111,6 @@ type VisiblePaperSlideProps = {
  * @param root0.onNavigate - Navigation callback.
  * @param root0.onVisible - Visibility callback.
  * @param root0.onOpened - Called when the reader opens the source.
- * @param root0.openHint - Whether the first-visit swipe hint is printed.
  * @param root0.registerNode - Slide registration callback.
  * @returns Tracked paper slide.
  */
@@ -129,7 +127,6 @@ function VisiblePaperSlide({
   onTag,
   onNavigate,
   onOpened,
-  openHint,
   onVisible,
   registerNode,
   total,
@@ -291,7 +288,6 @@ function VisiblePaperSlide({
       skeleton={!active}
       current={current}
       leaving={leaving}
-      openHint={openHint}
       // Its text gone, the deck moves on to the next clipping.
       onLeft={() => onNavigate(index + 1)}
       actions={{
@@ -488,8 +484,13 @@ export function App() {
   const [activeIndex, setActiveIndex] = useState(0)
   // The clipping the reader just hid, while its text slides away.
   const [leaving, setLeaving] = useState<string | null>(null)
-  // A first visit on a touch screen: how a swipe opens the paper.
-  const [swipeHint, setSwipeHint] = useState(false)
+  // A fresh reader's first look at the deck on a touch screen: how a swipe
+  // opens the paper. `arrivedFresh` remembers that this page load began with
+  // the onboarding picks — a browser with no reader cookie, or one that never
+  // set its front page — which a returning reader or an account never sees.
+  const [swipeCoach, setSwipeCoach] = useState(false)
+  const [arrivedFresh, setArrivedFresh] = useState(false)
+  const endSwipeCoach = useCallback(() => setSwipeCoach(false), [])
   const touch = useMedia(media.coarse)
   const [origin, setOrigin] = useState("")
   const [query, setQuery] = useState<FeedQuery>({
@@ -735,25 +736,26 @@ export function App() {
   const deck = deckState === "papers" ? snapshot : undefined
   const deckShown = deck !== undefined && !onboarding
 
-  // Claimed once per browser, the first time the deck itself is on a touch
-  // screen; it leaves after a moment or as soon as the paper is opened.
+  useEffect(() => {
+    if (onboarding) {
+      setArrivedFresh(true)
+    }
+  }, [onboarding])
+
+  // Once per browser as well: a reader who signs out here is handed a fresh
+  // reader and onboards again, and is not taught the swipe twice.
   useEffect(() => {
     if (
       deckShown
+      && arrivedFresh
+      && anonymous
       && touch
       && claimOnce(() => window.localStorage, swipeHintKey)
     ) {
-      setSwipeHint(true)
+      setSwipeCoach(true)
     }
-  }, [deckShown, touch])
+  }, [anonymous, arrivedFresh, deckShown, touch])
 
-  useEffect(() => {
-    if (!swipeHint) {
-      return
-    }
-    const timer = window.setTimeout(() => setSwipeHint(false), 8000)
-    return () => window.clearTimeout(timer)
-  }, [swipeHint])
   const activeItem = snapshot?.items[activeIndex]
   const announcement = activeItem === undefined
     ? undefined
@@ -912,6 +914,8 @@ export function App() {
         items={shortcutRows}
       />
 
+      <SwipeCoach open={swipeCoach} onDone={endSwipeCoach} />
+
       <Notice
         placement="rail"
         label={reactionFailure === null
@@ -958,8 +962,7 @@ export function App() {
                   active={Math.abs(index - activeIndex) <= 1}
                   current={index === activeIndex}
                   leaving={item.paper.id === leaving}
-                  openHint={swipeHint && index === activeIndex}
-                  onOpened={() => setSwipeHint(false)}
+                  onOpened={endSwipeCoach}
                   onShare={() => {
                     void share(paperShare({
                       authors: item.paper.authors[0] ?? "Unknown",

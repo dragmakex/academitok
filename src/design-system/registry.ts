@@ -108,6 +108,8 @@ export const registry = {
       "Canonical permalink surface — full broadsheet clipping with the record of the paper and the link to read it",
     "components/Notice.tsx":
       "Transient notice line — save confirmation, undoable hide and remove; floats above the deck rail so it never covers a control",
+    "components/SwipeCoach.tsx":
+      "First-visit gesture coach — blurs the page and sweeps a fingertip with a left arrow to show, without words, that a swipe opens the paper; takes no press so the reader's own swipe goes through",
     "components/ShortcutSheet.tsx":
       "Keyboard reference sheet — key/action list on the shared Dialog, rendered from the deck binding table",
   },

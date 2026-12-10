@@ -123,6 +123,14 @@ abreast, however many agents there are; tasks cut by ownership can all run at on
       diagonal arrow, replacing the text line under the abstract.
       Accept: no rule above the bar, one below; five actions in order on every screen without
       touching or leaving the viewport; the pager drops out only below 22.4rem.
+- [x] **88. Teach the swipe with a gesture, not a sentence (owner request).** Replace the text
+      pill of task 84 with a coach mark after Apple's guidance: the page blurs, a fingertip with a
+      left arrow sweeps left three times, no banner or text. Only a fresh reader (the page load
+      began with onboarding, anonymous session) on a touch screen, once per browser; a reader
+      cookie that already holds a front page, or an account, never sees it.
+      Accept: the veil carries no text and blurs the page; the fingertip starts right of centre
+      and ends left of it; a press goes through the veil to the deck and lifts it; it lifts by
+      itself after the last sweep; a reload, and a returning reader in a fresh browser, see none.
 
 ---
 
