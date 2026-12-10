@@ -1,4 +1,5 @@
 import { SavedPage } from "@/routes/-saved/saved"
+import "@/styles.css"
 import { expect, test, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { page } from "vitest/browser"
@@ -75,7 +76,15 @@ test("the saved page offers the BibTeX export without header furniture", async (
   const heading = page
     .getByRole("heading", { name: "Saved papers", exact: true })
     .element()
-  expect(heading.closest("header")?.textContent).toBe("Saved papers")
+  expect(heading.querySelectorAll("svg")).toHaveLength(1)
+  expect(heading.querySelector(".sr-only")?.textContent).toBe("Saved papers")
+  expect(heading.childElementCount).toBe(2)
+  await expect
+    .poll(() => {
+      const icon = heading.querySelector("svg")
+      return icon === null ? null : getComputedStyle(icon).color
+    })
+    .toBe("rgb(29, 78, 216)")
   const masthead = page
     .getByRole("link", { name: "Front page" })
     .element()

@@ -7,7 +7,7 @@ import * as m from "motion/react-m"
 type ReactionButtonProps = {
   /** Glyph from the one icon set the sheet uses. */
   readonly icon: LucideIcon
-  /** The spot ink the reaction prints in: red for a like, blue for a save. */
+  /** The spot ink the reaction prints at rest: red for a like, blue for a save. */
   readonly ink: "red" | "blue"
   /** Accessible name and pointer tooltip, saying what a press will do. */
   readonly label: string

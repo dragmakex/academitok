@@ -70,8 +70,9 @@ The document itself never scrolls. The deck scrolls inside its sheet, and the pr
 (`/saved`, `/paper/$id`, `/privacy`) scroll inside their own `main`, so content below the fold
 stays reachable while the deck keeps the viewport.
 
-`/saved` prints one title, **Saved papers**, with no subtitle, archive label or saved-count folio.
-When empty its only message is **No papers saved yet** — no explanation and no call-to-action.
+`/saved` prints one blue bookmark as its icon-only heading, accessibly named **Saved papers**,
+with no visible title, subtitle, archive label or saved-count folio. When empty its only message is
+**No papers saved yet** — no explanation and no call-to-action.
 The normal back navigation remains; populated collections keep topic filters, remove/undo and
 BibTeX export without displaying saved totals.
 
@@ -184,8 +185,8 @@ without tiling on wide screens. The masthead always spans the viewport, and the 
 the bottom edge. Below 48rem the feed spans the same width as the masthead and the texture is shown
 only in the masthead; from 48rem up the sheet is `min(92%, 52rem)` wide, so a wide screen shows
 more newspaper, not a longer line. At every width the nameplate band is three cells: the reading
-desk opener at the leading edge, the wordmark centred, the saved clippings at the trailing edge,
-drawn as a book with its ribbon so the shelf is not mistaken for the rail's save.
+desk opener at the leading edge, the wordmark centred, saved papers at the trailing edge,
+drawn as a blue book with a ribbon so the shelf is not mistaken for the rail's save.
 The side cells are 44pt squares, so nothing can cover the wordmark or hang over the rule.
 
 Above a 1920×1080 canvas the root font size scales with the screen
@@ -215,9 +216,11 @@ Extend `src/styles.css` `@theme`; never hardcode colour in components.
 | `--text-control`     | `0.75rem`   | every control label                          |
 | `--spacing-touch`    | `2.75rem`   | 44pt: the smallest control edge              |
 
-Ink on paper, plus two spot inks with one job each: red marks what a reader liked (and a pick they
-skipped), blue what they saved (and a pick they kept). A pressed like or save is answered by its
-colour alone, never by a notice. Nothing else is coloured. No scrollbar is drawn anywhere
+Ink on paper, plus two spot inks with one job each: red marks a like (and a skipped pick), blue a
+save (and a kept pick), including the saved-page and shelf bookmarks. The like and bookmark glyphs
+use their inks before selection too; a pressed control inverts to a paper-colored glyph on its ink.
+A pressed like or save is answered by its colour alone, never by a notice. No unrelated furniture
+takes an accent. No scrollbar is drawn anywhere
 (`scrollbar-width: none`, `::-webkit-scrollbar`): the deck pages by swipe, wheel and keys.
 There is no dark mode; the paper is printed once. `--font-masthead` is Chomsky (SIL OFL) and is used
 for the nameplate and nothing else; `--font-display`/`--font-body` are Times New Roman; `--font-label`

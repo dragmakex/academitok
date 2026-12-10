@@ -804,7 +804,12 @@ export function App() {
     />
   )
   const savedLink = (
-    <IconButton href="/saved" icon={BookMarked} label="Saved papers" />
+    <IconButton
+      href="/saved"
+      icon={BookMarked}
+      label="Saved papers"
+      variant="blue"
+    />
   )
 
   return (

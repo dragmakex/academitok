@@ -51,6 +51,23 @@ abreast, however many agents there are; tasks cut by ownership can all run at on
       passed at eight viewport sizes plus keyboard-sized height; settled WebKit SE screenshot
       confirms both footer actions fully visible. Separate runtime warnings are recorded below.
 
+- [x] **76. Icon-only saved-page heading.** Replace the visible Saved papers title with a blue
+      bookmark. Preserve the accessible heading name, the bare empty message, back navigation and
+      populated filtering, undo and export. Verify the saved link is blue too.
+      Verified by saved-page and partial-layout tests in all three engines and a visually inspected
+      native mobile saved page: only the icon is visible; its accessible title remains Saved papers.
+- [x] **77. Mobile desk opens on the first tap.** Audit the native opener, touch/click sequence,
+      motion reversal and development-only overlays. Keep React Grab out of coarse-pointer
+      development sessions, where its overlay intercepts touches; retain it for fine pointers.
+      Accept: native taps open production repeatedly; no React Grab element exists in mobile dev;
+      the drawer reverses safely while its exit plays.
+      Coarse/fine pointer unit tests and four rapid reversal cycles in every engine pass. Twelve
+      first-tap cycles passed in mobile-dev Chromium and built Chromium/WebKit. Zero inspector
+      elements exist after the gate. The independent WebKit transport warning is retained below.
+- [x] **78. Like red, save blue.** Print the unselected like glyph red and bookmark glyph blue,
+      in addition to the existing selected-state inversion. Do not recolor unrelated controls.
+      Accept: computed-style checks for both resting glyphs pass in all three browser engines.
+
 ---
 
 ## Wave 1 — implemented, awaiting review and merge
