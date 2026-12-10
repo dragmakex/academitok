@@ -8,18 +8,13 @@ import {
   type TrackPaperViewInput,
 } from "@/api/paper-schema"
 import {
-  candidatePapers,
   type CatalogStream,
-  loadCatalogStreams,
-  paperRows,
+  makePaperPool,
   type PoolWindow,
-  saveCatalogStream,
-  storedPaper,
 } from "@/db/paper-pool"
 import {
   feedSessionsTable,
   impressionsTable,
-  papersTable,
   reactionsTable,
   readerProfilesTable,
   readerStateTable,
@@ -508,6 +503,7 @@ function makeStorage<
   db: PgDatabase<Result, Tables>,
   adapter: Pick<StateStorage, "accounts" | "ping">,
 ): StateStorage {
+  const pool = makePaperPool(db)
   /** Guests share one reader id, so their reactions say nothing of an audience. */
   const identified = ne(reactionsTable.readerId, defaultReaderId)
 
@@ -613,31 +609,11 @@ function makeStorage<
           setWhere: eq(feedSessionsTable.readerId, readerId),
         })
     },
-    savePapers: async (papers) => {
-      if (papers.length === 0) {
-        return
-      }
-      const rows = paperRows(papers, new Date())
-      await db.transaction(async (tx) => {
-        await tx
-          .delete(papersTable)
-          .where(inArray(papersTable.id, rows.map((row) => row.id)))
-        await tx.insert(papersTable).values(rows)
-      })
-    },
-    papersByIds: async (ids) => {
-      if (ids.length === 0) {
-        return []
-      }
-      const rows = await db
-        .select()
-        .from(papersTable)
-        .where(inArray(papersTable.id, ids))
-      return rows.map(storedPaper)
-    },
-    candidatePapers: (window) => candidatePapers(db, window),
-    catalogStreams: () => loadCatalogStreams(db),
-    saveCatalogStream: (stream) => saveCatalogStream(db, stream),
+    savePapers: pool.save,
+    papersByIds: pool.byIds,
+    candidatePapers: pool.candidates,
+    catalogStreams: pool.streams,
+    saveCatalogStream: pool.saveStream,
     onboard: async (readerId, input) => {
       const createdAt = new Date()
       await db.transaction(async (tx) => {
