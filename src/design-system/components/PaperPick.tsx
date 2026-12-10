@@ -36,7 +36,7 @@ export function PaperPick({
   return (
     <article
       className={cx(
-        "border border-l-[0.1875rem] bg-paper px-s py-s transition-colors duration-100 sm:px-l sm:py-m",
+        "border border-l-[0.1875rem] bg-paper px-s py-s transition-colors sm:px-l sm:py-m",
         kept
           ? "border-ink-blue border-l-ink-blue"
           : discarded

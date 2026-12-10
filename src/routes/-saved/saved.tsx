@@ -9,6 +9,7 @@ import { Page } from "@/design-system/components/Page"
 import { PageHeader } from "@/design-system/components/PageHeader"
 import { PaperSlide } from "@/design-system/components/PaperSlide"
 import { Text } from "@/design-system/components/Text"
+import { Presence } from "@/design-system/primitives/Presence"
 import { Stack } from "@/design-system/primitives/Stack"
 import { clippingTags } from "@/features/papers/labels"
 import { useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react"
@@ -137,52 +138,53 @@ export function SavedPage(
                 )
                 : (
                   <Stack gap="xs">
-                    {items.map((item) => (
-                      <PaperSlide
-                        key={item.paper.id}
-                        variant="compact"
-                        id={item.paper.id}
-                        title={item.paper.title}
-                        authors={item.paper.authors.join(", ")}
-                        venue={item.paper.venue}
-                        year={item.paper.year}
-                        abstract={item.paper.summary}
-                        accessLabel={item.paper.access === "open"
-                          ? "Open access"
-                          : item.accessible
-                          ? "Institution access"
-                          : "Source access"}
-                        siteLabel={item.paper.site}
-                        citations={item.paper.citations}
-                        readMinutes={item.paper.readMinutes}
-                        topics={item.paper.topics}
-                        tags={clippingTags(item.paper)}
-                        externalUrl={item.paper.externalUrl}
-                        filedByOthers={audience[item.paper.id] ?? 0}
-                        onUnsave={() => {
-                          toggleSaved(item.paper.id)
-                          setNotice({
-                            label: "Removed",
-                            action: {
-                              label: "Undo",
-                              onAction: () => {
-                                setNotice(null)
-                                toggleSaved(item.paper.id)
+                    {/* A removed clipping leaves; the rows under it close the gap. */}
+                    <Presence>
+                      {items.map((item) => (
+                        <PaperSlide
+                          key={item.paper.id}
+                          variant="compact"
+                          id={item.paper.id}
+                          title={item.paper.title}
+                          authors={item.paper.authors.join(", ")}
+                          venue={item.paper.venue}
+                          year={item.paper.year}
+                          abstract={item.paper.summary}
+                          accessLabel={item.paper.access === "open"
+                            ? "Open access"
+                            : item.accessible
+                            ? "Institution access"
+                            : "Source access"}
+                          siteLabel={item.paper.site}
+                          citations={item.paper.citations}
+                          readMinutes={item.paper.readMinutes}
+                          topics={item.paper.topics}
+                          tags={clippingTags(item.paper)}
+                          externalUrl={item.paper.externalUrl}
+                          filedByOthers={audience[item.paper.id] ?? 0}
+                          onUnsave={() => {
+                            toggleSaved(item.paper.id)
+                            setNotice({
+                              label: "Removed",
+                              action: {
+                                label: "Undo",
+                                onAction: () => {
+                                  setNotice(null)
+                                  toggleSaved(item.paper.id)
+                                },
                               },
-                            },
-                          })
-                        }}
-                      />
-                    ))}
+                            })
+                          }}
+                        />
+                      ))}
+                    </Presence>
                   </Stack>
                 )}
             </>
           )}
       </Stack>
 
-      {notice === null
-        ? null
-        : <Notice label={notice.label} action={notice.action} />}
+      <Notice label={notice?.label} action={notice?.action} />
     </Page>
   )
 }

@@ -1,6 +1,6 @@
 # AcademiTok — Build Specification
 
-> Status: P0–P3 shipped (§16); open work is in `TASKS.md` · Owner: feed
+> Status: core feed shipped; launch hardening and optional work in `TASKS.md` · Owner: feed
 
 ## 1. Product
 
@@ -217,9 +217,21 @@ is the system serif set in caps for kickers.
 
 ### 5.5 Motion
 
-Scroll-snap does the heavy lifting. Only three animations exist: snap settle (240ms
-`cubic-bezier(.2,.8,.2,1)`), stamp press (scale .97 while pressed, 100ms), the desk sliding in
-(200ms). All wrapped in `@media (prefers-reduced-motion: reduce)` → no transform, no transition.
+Native scroll-snap moves the deck; no script drags it. Framer Motion supplies interruptible
+springs, exits and gesture feedback inside the design system. `foundation/motion.ts` names every
+spring, fade and distance: surfaces settle without overshoot; only reaction glyphs and the
+double-tap heart bounce. Sheets rise from the bottom on phones and settle as cards on wide
+screens; the desk slides from the leading edge. Both fade their scrim, drag shut and release focus
+as soon as they close, while their inert exit finishes. Filter pills, notices, saved rows and
+loading states enter and leave instead of popping. The active clipping's text settles without
+moving its snap boundary; source swipes follow the finger and a hide slides the text away.
+
+Every control built from `controlClass` shares one delegated press listener (scale .97, then
+spring back), loaded with the animation engine after hydration. Server markup starts visible;
+until the engine arrives controls still work and surfaces stay at rest. First paint fades the
+line and clipping in after the nameplate without changing geometry. Reduce Motion removes
+travel, scale and smooth scrolling, leaving opacity feedback. Cross-document navigations fade
+where the browser supports View Transitions.
 
 ### 5.6 Interface standard
 
@@ -601,12 +613,16 @@ is full again is forgotten within one further interval.
 | -------------------------- | -------------------- |
 | `feed.next` p95 (server)   | < 120ms warm         |
 | Page payload               | ≤ 40KB gzipped JSON  |
-| JS on `/`                  | ≤ 220KB gzipped      |
+| JS on `/` to hydrate       | ≤ 235KB gzipped      |
 | LCP (mobile, throttled 4G) | ≤ 1.8s               |
 | Mounted slides             | 3 (visible ±1)       |
 | Scroll jank (long task)    | 0 > 50ms during snap |
 
 No cover images in P0 — that is a newspaper, and it keeps the budget honest.
+
+The deferred motion engine loads after hydration (approximately 42KB gzipped); it does not block
+first paint. The hydration budget includes the eagerly imported React motion components. Keep
+the enforced entry, async-chunk and total-client budgets in `scripts/check-bundle-size.ts` green.
 
 ## 12. Accessibility
 
