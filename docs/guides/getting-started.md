@@ -104,11 +104,10 @@ effect-tanstack-start/
 │   │   └── paper-schema.ts        # Shared schemas
 │   ├── lib/                       # Shared utilities
 │   │   ├── atom-utils.ts          # Atom helpers
-│   │   ├── logger-loki.ts         # Loki logger
-│   │   ├── posthog-client.ts      # PostHog browser
-│   │   ├── posthog-server.ts      # PostHog server
-│   │   ├── telemetry-client.ts    # Sentry browser
-│   │   └── telemetry-server.ts    # Sentry server
+│   │   ├── observability.ts       # Server traces and logs (OTLP)
+│   │   ├── sentry-effect.ts       # Sentry server layer
+│   │   ├── client-init.ts         # Sentry and PostHog in the browser
+│   │   └── feed-analytics.ts      # Feed health events
 │   ├── routes/                    # File-based routing
 │   │   ├── -index/                # Index route components
 │   │   ├── api/                   # API routes
@@ -116,8 +115,6 @@ effect-tanstack-start/
 │   │   └── index.tsx              # Index page
 │   ├── component/                 # Component tests
 │   ├── visual/                    # Visual regression tests
-│   ├── example.test.ts            # Effect-based unit tests
-│   ├── telemetry-example.ts       # Telemetry demo
 │   └── styles.css                 # Global styles
 ├── Dockerfile                     # Docker build configuration
 ├── package.json                   # Dependencies and scripts
@@ -136,7 +133,7 @@ effect-tanstack-start/
 
 **`src/lib/`** - Shared libraries
 
-- Telemetry integrations (Sentry, PostHog, Loki)
+- Observability (OpenTelemetry, Sentry, PostHog)
 - Utility functions
 - Reusable Effect-based logic
 
@@ -346,8 +343,8 @@ SENTRY_DSN=
 VITE_POSTHOG_KEY=
 VITE_POSTHOG_HOST=http://localhost:8001
 
-# Loki (auto-configured in Docker)
-LOKI_ENDPOINT=http://localhost:3100/loki/api/v1/push
+# Loki OTLP receiver for logs (base URL, no path suffix)
+LOKI_OTLP_ENDPOINT=http://localhost:3100/otlp
 
 # Environment
 NODE_ENV=development
@@ -356,12 +353,8 @@ NODE_ENV=development
 ### Optional Environment Variables
 
 ```env
-# OTLP for traces (auto-configured in Docker)
-OTLP_ENDPOINT=http://localhost:4318/v1/traces
-
-# Server-side PostHog
-POSTHOG_API_KEY=
-POSTHOG_HOST=http://localhost:8000
+# OTLP for traces (Tempo, base URL, no path suffix)
+OTLP_ENDPOINT=http://localhost:4318
 ```
 
 ---
@@ -422,12 +415,11 @@ sudo sysctl -p
 Now that you're set up, explore these guides:
 
 1. **[Testing Guide](testing.md)** - Learn how to write and run tests
-2. **[Telemetry Guide](telemetry.md)** - Set up monitoring and observability
-3. **[PostHog Guide](posthog.md)** - Integrate analytics and feature flags
-4. **[Observability Setup](./observability-setup.md)** - LAOS stack setup
-5. **[App Docker Guide](./app-docker.md)** - Containerize the app
-6. **[Architecture Overview](../architecture/overview.md)** - Understand the system design
-7. **[Effect v4 Migration Guide](effect-v4-migration.md)** - Upgrade guidance and API mapping
+2. **[PostHog Guide](posthog.md)** - Product analytics and feed health events
+3. **[Observability Setup](./observability-setup.md)** - Monitoring, tracing and the LAOS stack
+4. **[App Docker Guide](./app-docker.md)** - Containerize the app
+5. **[Architecture Overview](../architecture/overview.md)** - Understand the system design
+6. **[Effect v4 Migration Guide](effect-v4-migration.md)** - Upgrade guidance and API mapping
 
 ---
 

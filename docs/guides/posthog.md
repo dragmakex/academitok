@@ -1,125 +1,32 @@
 # PostHog Guide
 
-Complete guide to analytics and feature flags with PostHog.
+How AcademiTok sends product analytics to PostHog.
 
 ## Overview
 
 ```mermaid
 graph TB
     Browser[Browser] -->|Events| PostHog
-    Server[Server] -->|Events| PostHog
     PostHog --> ClickHouse[(ClickHouse)]
     PostHog --> Dashboard[Analytics Dashboard]
-    PostHog --> Flags[Feature Flags]
 ```
 
-## Quick Start
+PostHog runs in the browser only. The server holds no PostHog client, and the
+app uses neither feature flags nor PostHog session recording.
 
-### Client-Side
+## Wiring
 
-```typescript
-import { initPostHog, trackEvent } from "./lib/posthog-client"
+- [`src/lib/client-init.ts`](../../src/lib/client-init.ts): the root route calls
+  `initClient()` once. `posthog-js` is imported lazily, and only when
+  `VITE_POSTHOG_KEY` is set, so the SDK stays out of the critical path and an
+  unconfigured deployment sends nothing. `VITE_POSTHOG_HOST` selects the
+  instance. Page views are captured explicitly (`capture_pageview: false`).
+- [`src/lib/feed-analytics.ts`](../../src/lib/feed-analytics.ts): the only place
+  that captures custom events. It obtains the client through
+  `getPostHogClient()`, which resolves to `null` when analytics is disabled.
 
-// Initialize
-initPostHog({
-  apiKey: import.meta.env.VITE_POSTHOG_KEY,
-  apiHost: import.meta.env.VITE_POSTHOG_HOST,
-})
-
-// Track events
-trackEvent("button_clicked", {
-  button_id: "signup",
-  page: "/landing",
-})
-
-// Identify users
-identifyUser({
-  userId: "user-123",
-  email: "user@example.com",
-  plan: "pro",
-})
-
-// Feature flags
-if (isFeatureFlagEnabled("new_dashboard")) {
-  // Show new dashboard
-}
-```
-
-### Server-Side
-
-```typescript
-import { Effect } from "effect"
-import {
-  createPostHogLayer,
-  identifyServerUser,
-  trackServerEvent,
-} from "./lib/posthog-server"
-
-const PostHogLive = createPostHogLayer({
-  apiKey: process.env.POSTHOG_API_KEY,
-  host: process.env.POSTHOG_HOST,
-})
-
-const program = Effect.gen(function*() {
-  // Track events
-  yield* trackServerEvent("user_signed_up", {
-    distinctId: "user-123",
-    plan: "premium",
-  })
-
-  // Identify users
-  yield* identifyServerUser("user-123", {
-    email: "user@example.com",
-    name: "John Doe",
-  })
-})
-
-Effect.runPromise(program.pipe(Effect.provide(PostHogLive)))
-```
-
-## Features
-
-### Event Tracking
-
-```typescript
-// Page views
-trackPageView("/dashboard")
-
-// Custom events
-trackEvent("purchase_completed", {
-  amount: 99.99,
-  product_id: "prod-123",
-})
-```
-
-### Feature Flags
-
-```typescript
-// Client-side
-const canAccessBeta = isFeatureFlagEnabled("beta_access")
-
-// Server-side
-const program = Effect.gen(function*() {
-  const canAccessBeta = yield* isServerFeatureFlagEnabled(
-    "beta_access",
-    "user-123",
-  )
-
-  if (canAccessBeta) {
-    // Show beta features
-  }
-})
-```
-
-### Session Recording
-
-```typescript
-// Start recording
-startSessionRecording()
-
-// Stop recording
-stopSessionRecording()
-```
+New events belong in `feed-analytics.ts` next to the existing ones, so the
+reader-identifier hashing below applies to them too.
 
 ## Feed health events
 
@@ -143,18 +50,5 @@ and empty cold-start `feed.next` responses. Local events appear in PostHog when
 
 ## Dashboard
 
-Access PostHog at http://localhost:8001 to view:
-
-- Analytics dashboards
-- User funnels
-- Session recordings
-- Feature flag management
-- A/B test results
-
-## Best Practices
-
-1. **Track User Actions** - Not just page views
-2. **Use Descriptive Event Names** - `purchase_completed` not `click`
-3. **Add Context** - Include relevant properties
-4. **Respect Privacy** - Mask sensitive data
-5. **Test Flags** - Verify feature flags work correctly
+Access PostHog at http://localhost:8001 to view analytics dashboards and
+funnels built on the events above.

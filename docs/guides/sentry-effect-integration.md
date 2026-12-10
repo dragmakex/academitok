@@ -156,10 +156,6 @@ export const ServerRuntimeLive = PapersApplicationLive.pipe(
 Ensure you have the LAOS stack cloned and running:
 
 ```bash
-# Option 1: Use the setup script
-./scripts/setup-laos-test.sh
-
-# Option 2: Manual setup
 git clone https://github.com/dtechvision/laos.git ../laos
 cd ../laos
 docker compose up -d
@@ -172,20 +168,13 @@ docker compose exec sentry-web sentry createuser \
 
 ### Environment Configuration
 
-Use `.env.laos` for LAOS testing:
-
-```bash
-# Copy LAOS-specific environment
-cp .env.laos .env
-```
-
-Or create manually:
+Set these in `.env`:
 
 ```env
 SENTRY_DSN=http://ec6dd66bd505682235c3bba04bdcdadc@localhost:9000/2
 VITE_SENTRY_DSN=http://ec6dd66bd505682235c3bba04bdcdadc@localhost:9000/2
-LOKI_ENDPOINT=http://localhost:3100/loki/api/v1/push
-OTLP_ENDPOINT=http://localhost:4318/v1/traces
+LOKI_OTLP_ENDPOINT=http://localhost:3100/otlp
+OTLP_ENDPOINT=http://localhost:4318
 PYROSCOPE_SERVER_ADDRESS=http://localhost:4040
 SERVICE_NAME=effect-tanstack-start-master
 NODE_ENV=development
