@@ -1,6 +1,6 @@
 # AcademiTok — Build Specification
 
-> Status: P0 candidate · Owner: feed · Supersedes: implicit prototype intent in `src/routes/-index/`
+> Status: P0–P3 shipped (§16); open work is in `TASKS.md` · Owner: feed
 
 ## 1. Product
 
@@ -51,10 +51,11 @@ is what is wrong, and it is ~3 files.
 ```
 ┌──────────────────────────────────────────────┐
 │  /                     full-screen feed deck │  P0
-│  /desk         filters, saved, account, share │  P0 (drawer, not route)
+│  /desk                 account, share        │  P0 (drawer, not route)
 │  /saved                saved clippings       │  P2 (route)
 │  /trending             the deck, trending    │  P1 (route)
 │  /paper/$id            permalink + cite      │  P2 (route)
+│  /privacy              privacy and contact   │  P1 (route)
 └──────────────────────────────────────────────┘
 ```
 
@@ -63,13 +64,27 @@ its full-screen contract. Its top holds Close and nothing else; below it are two
 link (§5.6).
 
 The document itself never scrolls. The deck scrolls inside its sheet, and the printed pages
-(`/saved`, `/paper/$id`) scroll inside their own `main`, so content below the fold stays reachable
-while the deck keeps the viewport.
+(`/saved`, `/paper/$id`, `/privacy`) scroll inside their own `main`, so content below the fold
+stays reachable while the deck keeps the viewport.
 
 The app is also installable: `public/manifest.json` declares scope, standalone display, any
 orientation and a white theme and launch colour (the paper), and a hand-rolled `public/sw.js` precaches the shell. The worker skips `/api/`
 by construction — an RPC answer must never be replayed from cache — and registration is gated on
 `import.meta.env.PROD` so no dev server can serve a stale shell.
+
+Every rendered document carries exactly one `Content-Security-Policy`, and the app sends it, not
+the proxy: only the renderer knows the nonce it printed on the scripts it inlines for hydration.
+`src/router.tsx` mints a nonce per request, TanStack Start prints it on each inline script, and
+the root route sends the policy `src/content-security-policy.ts` builds: `default-src 'self'`;
+`script-src 'self' 'nonce-…'` with neither `'unsafe-inline'` nor `'unsafe-eval'`;
+`style-src 'self' 'unsafe-inline'` (the interface animations write inline styles);
+`connect-src 'self'`; and `frame-ancestors 'none'; base-uri 'none'; form-action 'self';
+object-src 'none'`. The browser's PostHog and Sentry clients are compiled in from `VITE_*`
+constants and the policy is derived from the same constants: a build with neither reaches nothing
+but its own origin, and a build with one names exactly the hosts that client calls plus
+`worker-src 'self' blob:`. Responses that are not documents carry no policy and `vite dev` sends
+none. `deploy/Caddyfile` keeps HSTS, `nosniff`, `X-Frame-Options`, `Referrer-Policy` and
+`Permissions-Policy` and must not set a policy of its own.
 
 ## 5. Interaction spec
 
@@ -215,7 +230,8 @@ The newspaper is the look; Apple's Human Interface Guidelines are the floor unde
   `foundation/control.ts`: 44pt on both edges, caps label, press stamp, rem focus ring, pressed
   state from `aria-pressed`. One `primary` per screen.
 - **Navigation where Apple puts it.** The deck: desk opener leading, saved clippings trailing.
-  Every printed page (`/saved`, `/paper/$id`, sign-in, not found, error): a back control at the
+  Every printed page (`/saved`, `/paper/$id`, `/privacy`, sign-in, not found, error): a back
+  control at the
   leading edge named for its destination ("Front page"), the page's one extra action trailing.
 - **The desk is two buttons and a link.** Sign in (or Sign out, the address under it), Share
   AcademiTok, which opens the share sheet or copies the link, and Privacy and contact. Close is
@@ -276,6 +292,21 @@ Drizzle (`src/db/schema.ts`):
 Keep the existing JSON `reader_state` blob **only** as a migration source; P0 may continue writing
 it behind `ReaderStateRepository` until the tables land, but the feed API must speak in
 `FeedPage`, not "the whole sorted catalog".
+
+**Schema changes are recorded.** The schema changes only through `src/db/migrations.ts`: an
+ordered list of `{ id, sql }`. At boot both storages hand one runner an executor; it creates
+`schema_migrations` (`id` PK, `applied_at`), reads it and applies each migration the database has
+not recorded, in list order, each in one transaction with its record. A migration therefore runs
+once per database and need not be idempotent, and the ledger says which build's schema a database
+holds. `0001` is the baseline (everything boot used to run whole on every start); it is
+idempotent, so a database older than the ledger adopts it by running it once more. A migration
+that fails rolls back with its record, later ones are not attempted, and the boot fails: the
+repository does not build and `/api/ready` does not answer `OK`. On PGlite that is not treated as
+a damaged directory, so nothing is moved aside. Two servers booting against one Postgres do not
+apply a migration twice: the transaction inserts the ledger row first, so the second server waits
+on it and then skips, or applies the migration itself if the first rolled back. An older build
+ignores ledger ids it does not know, so a rollback boots. Work that belongs to every start, the
+teaser sweep of §7, is a boot step that runs after the migrations, not a migration.
 
 Retention: impressions 90 days, reactions forever, papers forever. The pool does not expire: it
 only grows, one stream page at a time (§7).
@@ -536,6 +567,21 @@ the order is the edition.
 Impressions are batched (flush on `visibilitychange` + every 10 events) so scrolling does not spam
 the server. `feed.next` is never called per reaction; the client keeps a 12-item queue.
 
+**Request ceiling.** Every RPC procedure and both BibTeX exports (`/api/saved.bib`,
+`/api/paper.bib`) spend from one token bucket per client: 240 calls, earned back evenly over a
+minute. `auth.requestSignIn` also spends from a second bucket of 10 an hour, on top of the
+per-address `maxLinksPerHour`. The limits live in one table, `rateLimits` in
+`src/lib/rate-limit.ts`. A bucket starts full, so a client may burst to its capacity and then
+keep the sustained pace; a refused call spends nothing. A refused procedure fails with
+`RateLimited {retryAfterSeconds}` — a typed failure the RPC client decodes, distinct from
+`RpcClientError` — and a refused export answers `429` with `Retry-After`. `/api/health` and
+`/api/ready` are never limited, and neither is server rendering, which does not go through the
+API. The client is the last entry of `X-Forwarded-For`, the one the single Caddy proxy writes
+from the connection it accepted; IPv6 callers are counted per /64; a request with no forwarded
+address shares one key. The key is read from the HTTP request, never from headers inside the RPC
+message. Buckets are in memory, per process (the deployment is one instance), and a bucket that
+is full again is forgotten within one further interval.
+
 ## 10. Client state
 
 - `feedAtom` (queue + cursor), `profileAtom`, `savedAtom` — all Effect atoms with `Atom.family`
@@ -593,8 +639,14 @@ No cover images in P0 — that is a newspaper, and it keeps the budget honest.
 Effect spans already exist (`PapersApp.snapshot`); keep the naming convention:
 `feed.next`, `feed.source`, `catalog.refresh`, `impression.flush`. Attributes: `topic`, `sort`,
 `order`, `page`, `reader.id` hashed. PostHog events mirror the server ones so client and server
-stories can be reconciled. Alert on `catalog.refresh` failure streak and on `feed.next` p95 >
-400ms.
+stories can be reconciled.
+
+Alert on the catalog failure streak and on `feed.next` p95 > 400ms. The streak's signal is the
+warning `catalog.breaker.opened` (annotations `source`, `streak`), logged once each time a
+source's circuit breaker opens, under the `catalog.refresh` span of the request that opened it;
+the span itself ends without an error, because a failed read is caught so the feed can serve
+from the pool. Both rules, with thresholds, windows and what to do when they fire, are in
+`docs/guides/observability-setup.md` §7.
 
 ## 15. Legal and ethics
 
@@ -606,6 +658,15 @@ stories can be reconciled. Alert on `catalog.refresh` failure streak and on `fee
   behaviour.
 - "Why this" exists partly as an ethical requirement: opaque feeds are not acceptable for
   scientific literature. Never ship a score without a reason.
+- The reader is told. `/privacy` is a static printed page that states what §6 and §17 settle: the
+  `academitok_reader_id` cookie and its year from the last visit, impressions kept 90 days,
+  reactions kept and shown only as anonymous counts, the account's e-mail address, the 15-minute
+  single-use sign-in link stored as a SHA-256 digest, mail sent through Resend, PostHog and Sentry
+  (including Sentry's session replay) only where configured, metadata and open-access links and
+  never a PDF, and that clearing the cookie starts over. A change to a retention or lifetime
+  constant changes this page in the same commit.
+- One contact address, `contactAddress` in `src/routes/-privacy/privacy.tsx`, serves feedback,
+  deletion and every other request. Deletion is by request until an in-app control exists.
 
 ## 16. Delivery plan
 
