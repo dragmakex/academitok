@@ -95,6 +95,35 @@ abreast, however many agents there are; tasks cut by ownership can all run at on
       Verified by 27 responsive/nameplate tests across three engines and native Python-Playwright
       screenshots at 1440×900 and 390×844. Full-viewport and border CSS assertions pass.
 
+- [x] **83. Every part of a slide on every screen.** A full-screen surface was as tall as the
+      layout viewport (`100dvh`), so wherever the browser covers part of it without resizing it
+      (a floating toolbar, an in-app web view, a keyboard) the rail and the source link sat under
+      the cover. Size every full-screen surface from the visible height instead (`h-app`,
+      `useAppHeight`).
+      Accept: the six rail controls, the headline, the source link and at least one abstract line
+      are inside the viewport on fifteen screens from 280×653 to 3840×2160 in Chromium, Firefox
+      and WebKit; with 84px of an iPhone 17 viewport covered the deck ends at 790px.
+      Verified by `FeedDeck.test.tsx` and a touch-emulated 402×874 run of the real app.
+- [x] **84. Say how to open the paper.** First visit on a touch screen: "Swipe left to read the
+      paper" on the current slide, once per browser, gone after 8 s or on opening.
+      Verified by `first-visit.test.ts`, `PaperSlide.test.tsx` and the live run (shown, left by
+      itself, absent after a reload).
+- [x] **85. No BibTeX, no export.** Saved papers stay in the account. Remove both `.bib` routes,
+      the citation block and `CopyBlock`; a saved row's headline opens the paper's own site and
+      the "Source" label goes. The permalink stays as the share landing page without citation
+      tools.
+- [x] **86. A contact address robots cannot harvest.** The privacy page prints it spelled out
+      ("ät", "dot") and assembles the real one only when the reader presses "Write an e-mail":
+      no `mailto:` and no `name@host` in the HTML or in any built file.
+      Note: the address was printed whole in earlier commits of this file and in PR #16's
+      description; git history cannot be unsaid.
+- [x] **87. The actions belong to the paper on screen (reader feedback).** A reader took the
+      action bar for the next paper's, because a rule separated it from the text above. Move the
+      rule under the bar, and put "Read the paper" in the bar as the one solid-ink control with a
+      diagonal arrow, replacing the text line under the abstract.
+      Accept: no rule above the bar, one below; five actions in order on every screen without
+      touching or leaving the viewport; the pager drops out only below 22.4rem.
+
 ---
 
 ## Wave 1 — implemented, awaiting review and merge
@@ -181,7 +210,7 @@ flowchart LR
       settle: the cookie and its lifetime, impressions kept 90 days, reactions kept and counted
       anonymously, the address and the 15-minute single-use token stored as a digest, mail sent
       through Resend, analytics only when configured, metadata only and never a PDF, and how to
-      reach the owner — `xyxlt0fb3@mozmail.com`, for feedback, deletion and any other request,
+      reach the owner — the contact address, for feedback, deletion and any other request,
       held in one exported constant. Build it from the registered `Page`, `PageHeader`,
       `Heading` and `Text`, and give it a name and description like every other surface (task
       36). The links to it from the desk and the sign-in sheet belong to task 72. No new
@@ -190,7 +219,7 @@ flowchart LR
       `src/routeTree.gen.ts`.
       Accept: `/privacy` renders server-side with its own title and description; every claim on
       it matches a number in the spec (one year, 90 days, 15 minutes); the contact address is a
-      `mailto:` link read from the constant; it links back to the papers; it scrolls as a page,
+      link read from the constant; it links back to the papers; it scrolls as a page,
       not a deck; the route carries no `className`.
       — `37c39d9`
 

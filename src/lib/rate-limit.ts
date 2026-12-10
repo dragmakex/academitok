@@ -15,7 +15,7 @@ export type RateLimit = {
  * the one place a limit is set.
  */
 export const rateLimits = {
-  /** Any call: every RPC procedure and the BibTeX exports, together. */
+  /** Any call: every RPC procedure, together. */
   calls: { capacity: 240, intervalMs: 60_000 },
   /** Requests for a sign-in link; each can put a mail in someone's inbox. */
   signIn: { capacity: 10, intervalMs: 60 * 60_000 },

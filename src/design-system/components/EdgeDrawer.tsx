@@ -78,7 +78,7 @@ function Desk(
       ref={viewportRef}
       inert={!present}
       aria-hidden={!present}
-      className="fixed inset-x-0 top-0 z-40 h-[100dvh]"
+      className="fixed inset-x-0 top-0 z-40 h-app"
     >
       <m.button
         type="button"

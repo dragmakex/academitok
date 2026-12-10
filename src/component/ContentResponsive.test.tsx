@@ -57,8 +57,6 @@ test("paper details keep long titles, authors and citation metadata inside the p
         year={2026}
         abstract={`An abstract with an unbroken source identifier: ${identifier}`}
         accessLabel="Open access"
-        bibtexHref="/api/paper.bib?id=responsive"
-        citation={`Researcher (2026). ${identifier}. https://example.com/${identifier}`}
         citations={123}
         externalUrl="https://example.com/paper"
         hiddenByReaders={0}

@@ -32,8 +32,7 @@ const getSavedAudienceCount = createServerFn({ method: "GET" }).handler(
 export const savedHead = () =>
   pageHead({
     title: "AcademiTok",
-    description:
-      "The papers you saved from the AcademiTok reading deck, exportable as BibTeX.",
+    description: "The papers you saved from the AcademiTok reading deck.",
     noindex: true,
   })
 

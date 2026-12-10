@@ -1,4 +1,5 @@
 import { usePressAnswer } from "@/design-system/foundation/motion-engine"
+import { useAppHeight } from "@/design-system/foundation/useAppHeight"
 import type { ReactNode } from "react"
 
 type PageProps = {
@@ -17,7 +18,9 @@ type PageProps = {
  * Renders as `<main>` — the browser's primary content landmark. The document
  * itself never scrolls (the deck owns the viewport), so a constrained page is
  * its own scroll container; without that, anything below the fold is
- * unreachable. Side and bottom padding clear the device's safe areas.
+ * unreachable. Side and bottom padding clear the device's safe areas. Its
+ * height is `h-app`: the area the browser really shows (`useAppHeight`), so
+ * nothing pinned to the bottom edge sits under a toolbar or a keyboard.
  *
  * Every screen is composed on a `Page`, so this is where every control learns
  * to answer a press (`usePressAnswer`). A printed page arrives in order: the
@@ -36,17 +39,18 @@ export function Page(
   { centered = false, children, fullBleed = false, header }: PageProps,
 ) {
   usePressAnswer()
+  useAppHeight()
 
   if (fullBleed) {
     return (
-      <main className="min-h-screen bg-paper">
+      <main className="h-app overflow-hidden bg-paper">
         {children}
       </main>
     )
   }
 
   return (
-    <main className="h-[100dvh] overflow-y-auto overscroll-y-contain bg-paper">
+    <main className="h-app overflow-y-auto overscroll-y-contain bg-paper">
       <div className="mx-auto flex min-h-full max-w-[66rem] flex-col px-[max(1rem,env(safe-area-inset-left),env(safe-area-inset-right))] pb-[max(2rem,env(safe-area-inset-bottom))] sm:px-[max(1.5rem,env(safe-area-inset-left),env(safe-area-inset-right))]">
         {header}
         {centered
