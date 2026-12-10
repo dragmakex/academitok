@@ -12,6 +12,7 @@ import {
   useMotion,
 } from "@/design-system/foundation/MotionProvider"
 import { useFocusTrap } from "@/design-system/foundation/useFocusTrap"
+import { useVisualViewport } from "@/design-system/foundation/useVisualViewport"
 import { X } from "lucide-react"
 import {
   AnimatePresence,
@@ -21,7 +22,7 @@ import {
 } from "motion/react"
 import * as m from "motion/react-m"
 import { useEffect, useRef } from "react"
-import type { ReactNode } from "react"
+import type { ReactNode, RefObject } from "react"
 
 type EdgeDrawerProps = {
   readonly children: ReactNode
@@ -47,17 +48,19 @@ const away = {
  * @param props.children - Desk content.
  * @param props.onClose - Closes the desk.
  * @param props.title - Accessible name.
+ * @param props.drawerRef - Focus trap owned by the mounted drawer lifecycle.
  * @returns Scrim and desk.
  */
 function Desk(
-  { children, onClose, title }: {
+  { children, drawerRef, onClose, title }: {
     readonly children: ReactNode
     readonly title: string
     readonly onClose: () => void
+    readonly drawerRef: RefObject<HTMLElement | null>
   },
 ) {
   const present = useIsPresent()
-  const drawerRef = useFocusTrap<HTMLElement>({ active: present, onClose })
+  const viewportRef = useVisualViewport<HTMLDivElement>(present)
   const motion = useMotion()
   const dragControls = useDragControls()
   const hidden = motion.reduce ? away.faded : away.edge
@@ -71,7 +74,12 @@ function Desk(
   }
 
   return (
-    <div inert={!present} aria-hidden={!present} className="fixed inset-0 z-40">
+    <div
+      ref={viewportRef}
+      inert={!present}
+      aria-hidden={!present}
+      className="fixed inset-x-0 top-0 z-40 h-[100dvh]"
+    >
       <m.button
         type="button"
         tabIndex={-1}
@@ -95,7 +103,7 @@ function Desk(
         aria-label={title}
         aria-modal="true"
         role="dialog"
-        className="absolute inset-y-0 left-0 flex w-[min(24rem,88vw)] touch-pan-y flex-col border-r-[0.125rem] border-ink bg-paper"
+        className="absolute inset-y-0 left-0 flex min-h-0 w-[min(24rem,88vw)] touch-pan-y flex-col border-r-[0.125rem] border-ink bg-paper"
         initial={enterFrom(motion, hidden)}
         animate={{ opacity: 1, x: 0 }}
         exit={hidden}
@@ -159,6 +167,10 @@ export function EdgeDrawer(
   { children, onOpenChange, open, title }: EdgeDrawerProps,
 ) {
   const touchStart = useRef<{ x: number; y: number } | null>(null)
+  const drawerRef = useFocusTrap<HTMLElement>({
+    active: open,
+    onClose: () => onOpenChange(false),
+  })
 
   // The opening swipe starts outside the desk, on whatever the leading edge
   // of the screen shows, so it is read from the window.
@@ -216,7 +228,12 @@ export function EdgeDrawer(
       <AnimatePresence>
         {open
           ? (
-            <Desk key="desk" title={title} onClose={() => onOpenChange(false)}>
+            <Desk
+              key="desk"
+              title={title}
+              drawerRef={drawerRef}
+              onClose={() => onOpenChange(false)}
+            >
               {children}
             </Desk>
           )

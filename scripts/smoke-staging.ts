@@ -239,7 +239,7 @@ async function checkBrowserJourney(): Promise<void> {
     const firstArticle = page.locator("article").first()
     await firstArticle.waitFor({ state: "visible", timeout: 15_000 })
     const headline = await firstArticle.locator("h2").first().innerText()
-    assert(headline.trim().length > 0, "First clipping headline was empty")
+    assert(headline.trim().length > 0, "First paper headline was empty")
 
     // Likes and saves need an account (SPEC §5.8): the heart answers an
     // anonymous reader with the sign-in sheet, which only hydrated React opens.
@@ -260,7 +260,7 @@ async function checkBrowserJourney(): Promise<void> {
       .pathname
     assert(
       paperHref.startsWith("/paper/"),
-      `Sharing a clipping copied "${paperHref}", not its permalink`,
+      `Sharing a paper copied "${paperHref}", not its permalink`,
     )
 
     const deck = page.getByRole("region", { name: "Academic paper feed" })
@@ -306,7 +306,7 @@ async function checkBrowserJourney(): Promise<void> {
     )
     assert(
       savedBib.body === "",
-      "/api/saved.bib exported clippings for a reader who saved none",
+      "/api/saved.bib exported papers for a reader who saved none",
     )
     console.log("  ✓ /api/saved.bib answered an empty BibTeX export")
 

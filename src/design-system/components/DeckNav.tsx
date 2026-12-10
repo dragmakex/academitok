@@ -67,7 +67,7 @@ export function DeckNav(
       layoutDependency={filtered}
     >
       <div className="flex items-center justify-between gap-xs">
-        <div className="flex items-center">
+        <div className="flex min-w-0 flex-1 items-center [&>a]:shrink">
           {sections.map((section) => (
             <a
               key={section.href}

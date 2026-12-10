@@ -262,6 +262,7 @@ it("serves one clipping as a BibTeX attachment", {
 
     const ok = await request(`?id=${query}`)
     expect(ok.status).toBe(200)
+    expect(paperBibtexFilename).toBe("academitok-paper.bib")
     expect(ok.headers.get("content-type")).toBe(
       "application/x-bibtex; charset=utf-8",
     )

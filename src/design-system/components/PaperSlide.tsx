@@ -301,7 +301,7 @@ export const PaperSlide = forwardRef<HTMLElement, PaperSlideProps>(
           aria-labelledby={headlineId}
           // A row on its way out cannot be removed twice.
           inert={!present}
-          className="border-t border-rule-soft bg-paper py-m text-ink first:border-t-0"
+          className="min-w-0 wrap-anywhere border-t border-rule-soft bg-paper py-m text-ink first:border-t-0"
           layout="position"
           initial={enterFrom(motion, gone)}
           animate={{ opacity: 1, x: 0 }}
@@ -469,7 +469,7 @@ export const PaperSlide = forwardRef<HTMLElement, PaperSlideProps>(
         aria-labelledby={headlineId}
         // Removed from the deck, it stays until its text is gone; nothing on it acts.
         inert={!present}
-        className="relative flex h-full min-h-full touch-pan-y touch-pinch-zoom snap-start snap-always flex-col text-ink"
+        className="relative flex h-full min-h-full min-w-0 wrap-anywhere touch-pan-y touch-pinch-zoom snap-start snap-always flex-col text-ink"
         onPointerDown={(event) => {
           lastPointer.current = event.pointerType
           // Under a finger the text follows a swipe toward the source.
@@ -495,7 +495,7 @@ export const PaperSlide = forwardRef<HTMLElement, PaperSlideProps>(
                 metaClass,
               )}
             >
-              Setting the next clipping…
+              Setting the next paper…
             </div>
           )
           : (
@@ -554,7 +554,7 @@ export const PaperSlide = forwardRef<HTMLElement, PaperSlideProps>(
 
                   <h2
                     id={headlineId}
-                    className="mt-s line-clamp-8 shrink-0 m-0 max-w-[27ch] overflow-wrap-anywhere font-display text-[clamp(1.2rem,min(4.2vh,5.5vw),2.85rem)] font-bold leading-[1.06] tracking-[-0.02em] md:line-clamp-7 short:mt-2xs short:line-clamp-3 short:max-w-[48ch]"
+                    className="mt-s line-clamp-8 shrink-0 m-0 max-w-[27ch] font-display text-[clamp(1.2rem,min(4.2vh,5.5vw),2.85rem)] font-bold leading-[1.06] tracking-[-0.02em] md:line-clamp-7 short:mt-2xs short:line-clamp-3 short:max-w-[48ch]"
                   >
                     {title}
                   </h2>

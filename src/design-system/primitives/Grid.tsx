@@ -1,7 +1,8 @@
 import type { FormHTMLAttributes, ReactNode } from "react"
 
 const layoutClass = {
-  stats: "grid gap-m grid-cols-[repeat(auto-fit,minmax(12rem,1fr))]",
+  actions: "grid min-w-0 grid-cols-2 gap-s",
+  stats: "grid gap-m grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))]",
   dashboard:
     "grid gap-l grid-cols-1 min-[960px]:grid-cols-[minmax(0,1.8fr)_minmax(18rem,0.9fr)]",
   form:

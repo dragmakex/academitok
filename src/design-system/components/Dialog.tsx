@@ -18,6 +18,7 @@ import {
   useMotion,
 } from "@/design-system/foundation/MotionProvider"
 import { useFocusTrap } from "@/design-system/foundation/useFocusTrap"
+import { useVisualViewport } from "@/design-system/foundation/useVisualViewport"
 import { Stack } from "@/design-system/primitives/Stack"
 import { X } from "lucide-react"
 import {
@@ -27,7 +28,7 @@ import {
   useIsPresent,
 } from "motion/react"
 import * as m from "motion/react-m"
-import { type ReactNode, useId, useState } from "react"
+import { type ReactNode, type RefObject, useId, useState } from "react"
 
 type SheetProps = {
   readonly children: ReactNode
@@ -75,6 +76,7 @@ const away = {
  * @param props.onClose - Close callback.
  * @param props.onThrown - Reports a drag that dismissed.
  * @param props.prominent - Large title.
+ * @param props.sheetRef - Focus trap owned by the mounted dialog lifecycle.
  * @param props.thrown - Whether a drag dismissed it; the exit follows the finger.
  * @param props.title - Heading and accessible name.
  * @returns Scrim and sheet.
@@ -88,16 +90,18 @@ function Sheet(
     onClose,
     onThrown,
     prominent = false,
+    sheetRef,
     thrown,
     title,
   }: SheetProps & {
     readonly thrown: boolean
+    readonly sheetRef: RefObject<HTMLDivElement | null>
     readonly onThrown: () => void
   },
 ) {
   const titleId = useId()
   const present = useIsPresent()
-  const sheetRef = useFocusTrap<HTMLDivElement>({ active: present, onClose })
+  const viewportRef = useVisualViewport<HTMLDivElement>(present)
   const motion = useMotion()
   const wide = useMedia(media.wide)
   const dragControls = useDragControls()
@@ -115,9 +119,10 @@ function Sheet(
 
   return (
     <div
+      ref={viewportRef}
       inert={!present}
       aria-hidden={!present}
-      className="fixed inset-0 z-40 grid place-items-end pt-[max(0.75rem,env(safe-area-inset-top))] sm:place-items-center sm:pr-[max(0.75rem,env(safe-area-inset-right))] sm:pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:pl-[max(0.75rem,env(safe-area-inset-left))]"
+      className="fixed inset-x-0 top-0 z-40 grid h-[100dvh] grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] place-items-end pt-[max(0.75rem,env(safe-area-inset-top))] sm:place-items-center sm:pr-[max(0.75rem,env(safe-area-inset-right))] sm:pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:pl-[max(0.75rem,env(safe-area-inset-left))]"
     >
       {closeLabel === undefined
         ? (
@@ -149,7 +154,7 @@ function Sheet(
         aria-labelledby={titleId}
         aria-modal="true"
         role="dialog"
-        className="relative flex max-h-full w-full flex-col border-t-[0.125rem] border-ink bg-paper pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] sm:w-[min(30rem,100%)] sm:border-[0.125rem] sm:p-0"
+        className="relative flex max-h-full min-h-0 w-full flex-col border-t-[0.125rem] border-ink bg-paper pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] sm:w-[min(30rem,100%)] sm:border-[0.125rem] sm:p-0"
         custom={thrown}
         variants={{
           away: (flung: boolean) =>
@@ -169,7 +174,7 @@ function Sheet(
         onDragEnd={onDragEnd}
       >
         <div
-          className="flex shrink-0 touch-none items-start justify-between gap-m px-m pt-m sm:px-l sm:pt-l"
+          className="flex shrink-0 touch-none items-start justify-between gap-m px-m pt-m sm:px-l sm:pt-l short:pt-s"
           onPointerDown={(event) => {
             // A finger or a pen drags the sheet; a mouse keeps selecting text.
             if (event.pointerType !== "mouse") {
@@ -201,14 +206,14 @@ function Sheet(
             )}
         </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-m py-m sm:px-l">
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-m py-m sm:px-l short:py-xs">
           {children}
         </div>
 
         {footer === undefined
           ? null
           : (
-            <div className="shrink-0 border-t border-rule-soft px-m py-m sm:px-l">
+            <div className="shrink-0 border-t border-rule-soft px-m py-m sm:px-l short:py-s">
               {footer}
             </div>
           )}
@@ -240,6 +245,10 @@ function Sheet(
  * @returns Modal sheet, or nothing once it has left.
  */
 export function Dialog({ open, ...sheet }: DialogProps) {
+  const sheetRef = useFocusTrap<HTMLDivElement>({
+    active: open,
+    onClose: sheet.onClose,
+  })
   // Set by a drag that dismissed; the exit reads it through `custom`, the one
   // value a sheet that has already been removed still receives.
   const [thrown, setThrown] = useState(false)
@@ -255,6 +264,7 @@ export function Dialog({ open, ...sheet }: DialogProps) {
             <Sheet
               key="sheet"
               {...sheet}
+              sheetRef={sheetRef}
               thrown={thrown}
               onThrown={() => setThrown(true)}
             />

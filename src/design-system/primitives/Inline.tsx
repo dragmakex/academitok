@@ -31,7 +31,7 @@ export function Inline(
   return (
     <div
       className={cx(
-        "flex",
+        "flex min-w-0",
         wrap ? "flex-wrap" : "flex-nowrap",
         spaceClass[gap],
         alignClass[align],

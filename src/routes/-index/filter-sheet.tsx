@@ -4,7 +4,7 @@ import { ChoiceGroup } from "@/design-system/components/ChoiceGroup"
 import { Dialog } from "@/design-system/components/Dialog"
 import { PillGroup } from "@/design-system/components/PillGroup"
 import { Text } from "@/design-system/components/Text"
-import { Inline } from "@/design-system/primitives/Inline"
+import { Grid } from "@/design-system/primitives/Grid"
 import { Stack } from "@/design-system/primitives/Stack"
 import { useState } from "react"
 
@@ -65,7 +65,7 @@ export function FilterSheet(
       closeLabel="Close"
       onClose={onClose}
       footer={
-        <Inline gap="s" align="between">
+        <Grid layout="actions">
           <Button
             variant="secondary"
             onClick={() =>
@@ -80,7 +80,7 @@ export function FilterSheet(
           <Button onClick={() => onApply(draft)}>
             Show papers
           </Button>
-        </Inline>
+        </Grid>
       }
     >
       <Stack gap="l">

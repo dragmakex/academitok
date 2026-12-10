@@ -24,7 +24,11 @@ type StackProps = {
  */
 export function Stack({ align = "stretch", children, gap = "m" }: StackProps) {
   return (
-    <div className={`flex flex-col ${spaceClass[gap]} ${alignClass[align]}`}>
+    <div
+      className={`flex min-w-0 flex-col ${spaceClass[gap]} ${
+        alignClass[align]
+      }`}
+    >
       {children}
     </div>
   )

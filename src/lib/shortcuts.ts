@@ -29,15 +29,15 @@ export const shortcuts: ReadonlyArray<Shortcut> = [
   {
     id: "next",
     keys: ["ArrowDown", "j", " "],
-    description: "Next clipping",
+    description: "Next paper",
   },
   {
     id: "previous",
     keys: ["ArrowUp", "k"],
-    description: "Previous clipping",
+    description: "Previous paper",
   },
   { id: "like", keys: ["l"], description: "Like" },
-  { id: "bookmark", keys: ["s"], description: "Save to clippings" },
+  { id: "bookmark", keys: ["s"], description: "Save paper" },
   { id: "hide", keys: ["h"], description: "Hide and penalise the topic" },
   { id: "open-site", keys: ["o"], description: "Open the source" },
   { id: "desk", keys: ["d"], description: "Open the reading desk" },

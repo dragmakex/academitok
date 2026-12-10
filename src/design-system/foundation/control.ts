@@ -54,9 +54,9 @@ const variantClass = {
 
 const shapeClass = {
   /** A labelled control. */
-  text: "min-h-touch min-w-touch px-m text-center",
+  text: "min-h-touch min-w-touch max-w-full px-m text-center",
   /** A labelled control in a dense set: tighter sides, may wrap to two lines. */
-  compact: "min-h-touch min-w-touch px-s text-center",
+  compact: "min-h-touch min-w-touch max-w-full px-s text-center",
   /** A square glyph control. */
   icon: "size-touch min-h-touch min-w-touch px-0",
   /**
@@ -64,7 +64,7 @@ const shapeClass = {
    * invisible `after:` box stretches its hit area to the 44pt floor.
    */
   pill:
-    "relative h-[2rem] min-w-touch max-w-full rounded-full px-s text-center text-meta after:absolute after:inset-x-0 after:top-1/2 after:h-touch after:-translate-y-1/2 after:content-['']",
+    "relative min-h-[2rem] min-w-touch max-w-full rounded-full px-s text-center text-meta after:absolute after:inset-x-0 after:top-1/2 after:h-touch after:-translate-y-1/2 after:content-['']",
 } as const
 
 export type ControlVariant = keyof typeof variantClass
@@ -89,7 +89,9 @@ export function controlClass(
     baseClass,
     variant === "ghost" ? "min-h-touch min-w-touch px-0" : shapeClass[shape],
     variantClass[variant],
-    shape === "compact" ? "whitespace-normal" : "whitespace-nowrap",
+    shape === "text" || shape === "compact"
+      ? "whitespace-normal wrap-anywhere"
+      : "whitespace-nowrap",
     block && "w-full",
   )
 }

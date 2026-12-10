@@ -392,7 +392,7 @@ export function OnboardingPicks(
             </Stack>
           }
           footer={
-            <Inline gap="s" align="between">
+            <Inline gap="s" align="between" wrap>
               <Button
                 variant="secondary"
                 disabled={submitting}
@@ -804,7 +804,7 @@ export function App() {
     />
   )
   const savedLink = (
-    <IconButton href="/saved" icon={BookMarked} label="Saved clippings" />
+    <IconButton href="/saved" icon={BookMarked} label="Saved papers" />
   )
 
   return (
