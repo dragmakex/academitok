@@ -46,21 +46,31 @@ const now = Date.UTC(2026, 11, 10, 12)
 const realNow = Date.now.bind(Date)
 Date.now = () => now
 
-/** Statements sent to the database and the time spent waiting on them. */
-const database = { queries: 0, ms: 0 }
+/**
+ * Statements sent to the database and how long it was busy with them. The
+ * embedded database runs one statement at a time and queues the rest, so the
+ * busy time is the span in which any statement was outstanding, not the sum
+ * of their waits.
+ */
+const database = { queries: 0, ms: 0, outstanding: 0, busySince: 0 }
 for (const method of ["query", "exec", "transaction"] as const) {
   const original = PGlite.prototype[method]
-  // The embedded database runs one statement at a time, so the waits add up.
   Reflect.set(
     PGlite.prototype,
     method,
     async function(this: PGlite, ...args: ReadonlyArray<unknown>) {
-      const started = performance.now()
+      if (database.outstanding === 0) {
+        database.busySince = performance.now()
+      }
+      database.outstanding += 1
       try {
         return await Reflect.apply(original, this, args)
       } finally {
         database.queries += 1
-        database.ms += performance.now() - started
+        database.outstanding -= 1
+        if (database.outstanding === 0) {
+          database.ms += performance.now() - database.busySince
+        }
       }
     },
   )
