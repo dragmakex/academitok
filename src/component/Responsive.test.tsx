@@ -172,7 +172,7 @@ test("the deck keeps its rail, its abstract and 44pt controls on every screen", 
     expectStandardScreen(width)
 
     const rail = page
-      .getByRole("group", { name: "Paper navigation" })
+      .getByRole("group", { name: "Paper actions" })
       .element()
       .getBoundingClientRect()
     expect(rail.bottom, `rail at ${width}x${height}`)

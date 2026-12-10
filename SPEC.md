@@ -132,20 +132,24 @@ none. `deploy/Caddyfile` keeps HSTS, `nosniff`, `X-Frame-Options`, `Referrer-Pol
 | Double-tap / double-click / `l` / rail heart        | like             | needs an account (§5.8); the heart prints red; a double tap only likes  |
 | `s` / rail bookmark                                 | save             | needs an account (§5.8); the bookmark prints blue; no notice            |
 | `h` / rail eye-slash                                | hide             | removes from feed, topic affinity penalty, Hidden notice with Undo (5s) |
-| `o` / "Read the paper" / swipe left                 | open source      | new tab, `rel="noopener noreferrer"`, tracked; the sheet is no link     |
+| `o` / the rail's "Read the paper" / swipe left      | open source      | new tab, `rel="noopener noreferrer"`, tracked; the sheet is no link     |
 | a tag pill on the sheet                             | narrow the deck  | a topic tag adds the topic, any other tag the keyword (§5.7)            |
 | `d` / nameplate menu                                | open desk drawer | focus trap, `Esc` closes                                                |
 | `?`                                                 | shortcut sheet   | focus trap, `Esc` closes, rows read the key table                       |
 
 The rail is a band under the sheet, aligned to the text column: like, save, share and hide stamps
-at the leading edge, previous/next chevrons at the trailing edge. Notices float above it, never on
-it. Deck shortcuts are off while the onboarding picks hold the screen.
+and then "Read the paper", the one solid-ink control (a diagonal arrow, the mark of a link that
+leaves), at the leading edge; previous/next chevrons at the trailing edge. A hairline closes the
+paper **under** the rail, never above it: a rule between the text and its actions read as the
+start of the next paper (reader feedback). Below 22.4rem (a folded phone) the five actions fill
+the bar and the chevrons drop out; the deck pages by swipe. Notices float above the rail, never
+on it. Deck shortcuts are off while the onboarding picks hold the screen.
 
 **First visit, touch screens.** The first time the deck itself is shown to a coarse pointer, the
 current slide prints one ink pill above its rail: "← Swipe left to read the paper". It takes no
 press, leaves after 8 s or as soon as the paper is opened, and is claimed once per browser
 (`localStorage`, `academitok_swipe_hint_seen`; a browser that keeps no storage sees it again
-rather than never). A mouse has the "Read the paper" link and is shown nothing.
+rather than never). A mouse has the rail's "Read the paper" and is shown nothing.
 
 ### 5.3 Slide anatomy (the paper)
 
@@ -167,10 +171,9 @@ rather than never). A mouse has the "Read the paper" link and is shown nothing.
 │  │ abstract, fitted to the height left       │  │ body, 1.45 leading
 │  │                                           │  │
 │  │ (HEALTH) (SPARSE ROUTING) (MOE)           │  │ tag pills, one line, never wraps
-│  │ Read the paper →                          │  │ the one link; swipe left does the same
 │  └───────────────────────────────────────────┘  │ sheet: one centred column, 44rem
-├─────────────────────────────────────────────────┤
-│  ♥  ▢  ↑  ⊘                            ⌃   ⌄    │ rail: 44pt stamps like, save, share, hide; pager
+│  ♥  ▢  ↑  ⊘  [↗]                       ⌃   ⌄    │ rail: like, save, share, hide, read; pager
+├─────────────────────────────────────────────────┤ hairline under the rail
 └─────────────────────────────────────────────────┘
 ```
 
@@ -187,14 +190,14 @@ is here.
 - **Tags** — the topics the paper is filed under beyond the kicker, then up to five keywords the
   source assigned; six at most, as pills clipped to one line so they never take height from the
   abstract. In the deck each pill is a control that narrows the deck to its tag (§5.7).
-- **Source link** — "Read the paper" and a swipe to the left are the only ways out. The sheet is
+- **Source link** — "Read the paper" in the rail and a swipe to the left are the only ways out. The sheet is
   read, not pressed: a tap on the abstract does nothing, a double tap likes. A clipping without a
   link that addresses the work prints no prompt, ignores the swipe and records no open.
 
 The saved shelf and the permalink print the same venue and tags; there the tags are print.
 
 On a short screen (`max-height: 32rem`, a phone on its side) the headline widens to 48ch and
-clamps at three lines; the kicker, the venue line, the tags and the "Read the paper" prompt drop
+clamps at three lines; the kicker, the venue line and the tags drop
 out, and the filter pills under the nameplate fold into the Filter opener's count, so the abstract
 keeps its lines.
 
