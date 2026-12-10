@@ -7,11 +7,11 @@ integrator alone — a lane hands back the spec paragraph it needs instead of ed
 
 - **Alone** (one agent, one loop): take the first unchecked task that is free to start,
   implement it, run `bun run validate`, commit, then tick the box. One box per run.
-- **A lane of a wave** (you were handed a task number): touch only what the task owns, run
-  `bun run typecheck`, `bun run lint` and the test files you touched, and report the files you
-  changed plus any spec paragraph. Do not commit, do not tick, do not run `bun run validate` —
-  the integrator joins the lanes, validates once, commits one task at a time by its `Owns` list
-  and ticks.
+- **A lane of a wave** (you were handed a task number and a worktree): work only in that
+  worktree, touch only what the task owns, run `bun run typecheck`, `bun run lint` and the test
+  files you touched, commit once on the lane's branch, and report the commit plus any spec
+  paragraph. Do not tick and do not push — the integrator picks each lane's commit onto the
+  wave branch, validates once and ticks.
 
 Never re-audit the whole repo and never report "already implemented" — if a task is already
 satisfied, tick it with the commit that satisfies it and take the next one, but never tick a box
@@ -27,17 +27,18 @@ abreast, however many agents there are; tasks cut by ownership can all run at on
 
 ---
 
-## Open — launch hardening (wave 1)
+## Open — wave 1: launch hardening and the deck's manners
 
-What the 2026-11-24 launch review named and the tree still lacks. The rest of that review has
-landed: the container builds, CI is green, `bun audit --prod` is clean, production refuses to
-boot without its environment, `/api/ready` proves the database, and the edge sets its headers
-and a body limit.
+65–71 are what the 2026-11-24 launch review named and the tree still lacks. The rest of that
+review has landed: the container builds, CI is green, `bun audit --prod` is clean, production
+refuses to boot without its environment, `/api/ready` proves the database, and the edge sets its
+headers and a body limit. 72 and 73 are the owner's requests of 2026-12-10; 73 owns what 72
+owns, so it starts after it.
 
 ```mermaid
 flowchart LR
   A["Gate A · land feat/feed-polish-round"]
-  subgraph W1["Wave 1 · seven lanes, no shared file"]
+  subgraph W1["Wave 1 · no two running tasks share a file"]
     T65["65 · request ceiling"]
     T66["66 · privacy notice"]
     T67["67 · recorded migrations"]
@@ -45,6 +46,8 @@ flowchart LR
     T69["69 · script policy"]
     T70["70 · tooling advisories"]
     T71["71 · rule files"]
+    T72["72 · desk and nameplate line"]
+    T73["73 · motion"]
   end
   B["Gate B · join, validate once, PR, CI, merge"]
   C["Gate C · deploy, create the alert rules"]
@@ -59,6 +62,8 @@ flowchart LR
   T69 --> B
   T70 --> B
   T71 --> B
+  T72 --> T73
+  T73 --> B
   B --> C
   D1 -.-> N1["source client task"]
   D2 -.-> N2["dek task"]
@@ -90,7 +95,8 @@ flowchart LR
       exported table; proposed: 240 calls a minute per client overall, 10 sign-in requests an
       hour per client. In memory, per process — the deployment is one instance. No dependency,
       no schema, ranking or PostHog change.
-      Owns: `src/lib/rate-limit.ts`, `src/lib/rate-limit.test.ts`, `src/routes/api/**`.
+      Owns: `src/lib/rate-limit.ts`, `src/lib/rate-limit.test.ts`, `src/routes/api/**`,
+      `src/api/**`.
       Accept: a client inside its budget is never refused; the call after the budget is spent
       is refused and the first call after the refill interval passes; two clients do not spend
       each other's budget; the sign-in budget runs out before the general one; a bucket idle
@@ -106,18 +112,17 @@ flowchart LR
       settle: the cookie and its lifetime, impressions kept 90 days, reactions kept and counted
       anonymously, the address and the 15-minute single-use token stored as a digest, mail sent
       through Resend, analytics only when configured, metadata only and never a PDF, and how to
-      ask for deletion. Build it from the registered `Page`, `PageHeader`, `Heading` and `Text`,
-      give it a name and description like every other surface (task 36), and link it from the
-      desk drawer and from the sign-in sheet, where the address is asked for. No new component,
-      no dependency, no data change. The deletion line names a contact address the owner
-      supplies; until then it reads from one exported constant the join fills in.
+      reach the owner — `xyxlt0fb3@mozmail.com`, for feedback, deletion and any other request,
+      held in one exported constant. Build it from the registered `Page`, `PageHeader`,
+      `Heading` and `Text`, and give it a name and description like every other surface (task
+      36). The links to it from the desk and the sign-in sheet belong to task 72. No new
+      component, no dependency, no data change.
       Owns: `src/routes/privacy.tsx`, `src/routes/page-heads.test.tsx`,
-      `src/routes/-index/app.tsx`, `src/routes/-index/sign-in-sheet.tsx`,
       `src/routeTree.gen.ts`.
       Accept: `/privacy` renders server-side with its own title and description; every claim on
-      it matches a number in the spec (one year, 90 days, 15 minutes); the drawer and the
-      sign-in sheet each link to it and it links back to the papers; it scrolls as a page, not
-      a deck; route and feature code carry no `className`.
+      it matches a number in the spec (one year, 90 days, 15 minutes); the contact address is a
+      `mailto:` link read from the constant; it links back to the papers; it scrolls as a page,
+      not a deck; the route carries no `className`.
 
 - [ ] **67. Schema changes that run once and are recorded.** `createReaderStateTablesSql` in
       `src/db/reader-state-repository.ts` is one string of `CREATE … IF NOT EXISTS`,
@@ -164,9 +169,11 @@ flowchart LR
       policy. Send a policy with `default-src 'self'`, a `script-src` that admits neither
       `'unsafe-inline'` nor `'unsafe-eval'` (a per-response nonce or hashes for the scripts
       TanStack Start inlines for hydration), `connect-src` naming only the analytics hosts that
-      are configured, and the four directives already there. Whichever layer can know the nonce
-      owns the header; the other stops sending one. If Start cannot nonce or hash its inline
-      scripts, write that at the bottom and stop rather than ship `'unsafe-inline'`.
+      are configured, and the four directives already there. `style-src 'self' 'unsafe-inline'`
+      is allowed — the motion library of task 73 writes inline styles — scripts are the strict
+      part. Whichever layer can know the nonce owns the header; the other stops sending one. If
+      Start cannot nonce or hash its inline scripts, write that at the bottom and stop rather
+      than ship `'unsafe-inline'` for scripts.
       Owns: `deploy/Caddyfile`, `src/routes/__root.tsx`, `scripts/smoke-staging.ts`,
       `docs/guides/deployment.md`.
       Accept: a document response from the built server carries exactly one
@@ -197,6 +204,57 @@ flowchart LR
       Owns: `CLAUDE.md`, `PROMPT.md`.
       Accept: neither file says "one accent ink"; both name the two inks and their one job
       each; nothing else in either file differs.
+
+- [ ] **72. A desk of two buttons and a quieter line under the nameplate.** The owner's
+      requests. The sign-in sheet says "Sign in" and nothing more: the "Sign in to like papers."
+      and "Sign in to save papers." lines go, and with them the reason the prompt atom carried —
+      it becomes open or closed. Filters leave the desk; their one opener stays at the trailing
+      edge of the line under the nameplate as a bare funnel glyph, no word and no box, filled
+      while anything narrows the deck and still named "Filters, 2 on" for a screen reader.
+      Saved clippings leave the desk too; the nameplate's trailing control is the way there,
+      drawn as a book with its ribbon (`BookMarked`), so it reads as the shelf and not as the
+      rail's save. The desk keeps Sign in (or Sign out), Share AcademiTok and a link to
+      `/privacy` (task 66), which the sign-in sheet links as well.
+      Owns: `src/routes/-index/app.tsx`, `src/routes/-index/sign-in-sheet.tsx`,
+      `src/routes/-index/atoms.tsx`, `src/design-system/components/DeckNav.tsx`,
+      `src/component/Responsive.test.tsx`.
+      Accept: a like without an account opens a sheet whose only words are its title, the
+      field, the button and the privacy link; the desk holds no Filters and no Saved clippings
+      control; the opener under the nameplate has no visible text and no border, sits at the
+      trailing edge, keeps a 44pt target, and is filled exactly while the deck is narrowed; the
+      nameplate's trailing control leads to `/saved`; the 320×568 and sideways layouts in
+      `src/component/Responsive.test.tsx` still hold.
+
+- [ ] **73. Motion on Apple's terms.** SPEC §5.5 allows three animations — the snap settle, a
+      100 ms press stamp and the desk sliding in — so a sheet appears and vanishes inside one
+      frame, a like changes colour with nothing moving under the finger, pills and notices pop
+      in and out, and the first paint lands all at once. The owner asked for every swipe, press
+      and transition to move as Apple's Human Interface Guidelines describe, with Framer Motion
+      (`motion`, already in `package.json`; loaded through `LazyMotion` and `m` inside the
+      design system so only the features used are shipped). Motion carries meaning and never
+      waits: springs without overshoot for surfaces (sheets rise from the bottom edge on a
+      phone and settle as a card on a wide screen, the desk slides from the leading edge, the
+      scrim fades with them, and each can be dragged shut and leaves the way it came), an
+      immediate press answer on every control from the one recipe in `foundation/control.ts`,
+      a like and a save that answer with a short spring on the glyph, a double tap that prints
+      a heart where the finger landed, pills, notices and state slides that enter and leave
+      instead of popping, a clipping whose text settles as it becomes the page, and a first
+      load that arrives in order — nameplate, line, clipping — without anything jumping. Every
+      animation is interruptible, moves only `transform` and `opacity`, and under Reduce
+      Motion becomes a short cross-fade. The deck keeps native scroll-snap: one clipping per
+      viewport is the browser's job and no script drags it. Server-rendered text is visible
+      before hydration. The CSS press stamp and the drawer's `starting:` transition are
+      replaced, not doubled. Durations, springs and distances live in one exported table.
+      After: 72.
+      Owns: `src/design-system/**`, `src/styles.css`, `src/routes/-index/**`,
+      `src/routes/-saved/**`, `src/component/**`, `docs/design-system/**`.
+      Accept: opening and closing the desk, the filter sheet, the sign-in sheet and the
+      shortcut sheet animate in both directions and can be reversed mid-flight; a press on any
+      control answers within one frame; a like springs and a double tap prints its heart; with
+      `prefers-reduced-motion: reduce` nothing translates or scales; the server HTML of `/`
+      holds the nameplate and the first clipping with no `opacity: 0`; no long task over 50 ms
+      during a snap (SPEC §11); the bundle budgets of `bun run size` hold; the browser tests
+      pass without waiting on animations by sleeping.
 
 ---
 
