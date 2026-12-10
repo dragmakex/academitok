@@ -15,7 +15,7 @@ import {
 } from "@/design-system/foundation/motion"
 import { enterFrom, useMotion } from "@/design-system/foundation/MotionProvider"
 import {
-  ArrowUpRight,
+  ArrowUpLeft,
   Bookmark,
   ChevronDown,
   ChevronUp,
@@ -630,7 +630,8 @@ export const PaperSlide = forwardRef<HTMLElement, PaperSlideProps>(
                     {externalUrl === undefined ? null : (
                       <IconButton
                         variant="primary"
-                        icon={ArrowUpRight}
+                        // Up and to the left: the way the swipe that opens it goes.
+                        icon={ArrowUpLeft}
                         label="Read the paper"
                         href={externalUrl}
                         target="_blank"
