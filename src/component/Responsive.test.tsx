@@ -83,6 +83,37 @@ const expectStandardScreen = (width: number) => {
   }
 }
 
+test("the wide newspaper field stays darker than the reading paper", async () => {
+  await page.viewport(1440, 900)
+  await render(
+    <FeedDeck>
+      <p>
+        Paper in focus
+      </p>
+    </FeedDeck>,
+  )
+  const field = page
+    .getByRole("region", { name: "Academic paper feed" })
+    .element()
+  const readingColumn = field.querySelector("header")?.nextElementSibling
+  if (!(readingColumn instanceof HTMLElement)) {
+    throw new Error("The reading column must follow the masthead")
+  }
+  await expect.poll(() => getComputedStyle(field).backgroundColor).toBe(
+    "rgb(200, 195, 186)",
+  )
+  await expect.poll(() => getComputedStyle(field).backgroundBlendMode).toBe(
+    "multiply",
+  )
+  await expect
+    .poll(() => getComputedStyle(readingColumn).backgroundColor)
+    .toBe("rgb(255, 255, 255)")
+  await page.viewport(390, 844)
+  await expect.poll(() => getComputedStyle(field).backgroundColor).toBe(
+    "rgb(255, 255, 255)",
+  )
+})
+
 test("the deck keeps its rail, its abstract and 44pt controls on every screen", async () => {
   onTestFinished(() => page.viewport(1280, 720))
   await render(

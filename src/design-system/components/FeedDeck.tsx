@@ -120,7 +120,7 @@ export const FeedDeck = forwardRef<HTMLElement, FeedDeckProps>(
         ref={ref}
         aria-label="Academic paper feed"
         tabIndex={0}
-        className="flex h-[100dvh] w-full flex-col overflow-hidden bg-paper text-ink focus:outline-none md:bg-[url('/newsprint.webp')] md:bg-cover md:bg-center md:bg-no-repeat"
+        className="flex h-[100dvh] w-full flex-col overflow-hidden bg-paper text-ink focus:outline-none md:bg-paper-deep md:bg-[url('/newsprint.webp')] md:bg-cover md:bg-center md:bg-no-repeat md:bg-blend-multiply"
       >
         <div className="sr-only" aria-live="polite" aria-atomic="true">
           {announcement}
