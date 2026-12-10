@@ -138,8 +138,8 @@ none. `deploy/Caddyfile` keeps HSTS, `nosniff`, `X-Frame-Options`, `Referrer-Pol
 | `?`                                                 | shortcut sheet   | focus trap, `Esc` closes, rows read the key table                       |
 
 The rail is a band under the sheet, aligned to the text column: like, save, share and hide stamps
-and then "Read the paper", the one solid-ink control (a diagonal arrow, the mark of a link that
-leaves), at the leading edge; previous/next chevrons at the trailing edge. A hairline closes the
+and then "Read the paper", the one solid-ink control (an arrow up and to the left: a link that
+leaves, pointing the way the swipe that opens it goes), at the leading edge; previous/next chevrons at the trailing edge. A hairline closes the
 paper **under** the rail, never above it: a rule between the text and its actions read as the
 start of the next paper (reader feedback). Below 22.4rem (a folded phone) the five actions fill
 the bar and the chevrons drop out; the deck pages by swipe. Notices float above the rail, never
@@ -182,7 +182,7 @@ shown nothing.
 │  │                                           │  │
 │  │ (HEALTH) (SPARSE ROUTING) (MOE)           │  │ tag pills, one line, never wraps
 │  └───────────────────────────────────────────┘  │ sheet: one centred column, 44rem
-│  ♥  ▢  ↑  ⊘  [↗]                       ⌃   ⌄    │ rail: like, save, share, hide, read; pager
+│  ♥  ▢  ↑  ⊘  [↖]                       ⌃   ⌄    │ rail: like, save, share, hide, read; pager
 ├─────────────────────────────────────────────────┤ hairline under the rail
 └─────────────────────────────────────────────────┘
 ```
