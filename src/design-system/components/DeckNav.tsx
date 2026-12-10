@@ -1,6 +1,5 @@
-import { Button } from "@/design-system/components/Button"
 import { controlClass } from "@/design-system/foundation/control"
-import { SlidersHorizontal, X } from "lucide-react"
+import { Funnel, X } from "lucide-react"
 
 /** One edition the reader can switch to, as a page of its own. */
 export type DeckSection = {
@@ -29,10 +28,11 @@ type DeckNavProps = {
 
 /**
  * The line under the nameplate: the editions as section tabs, the filter
- * opener at the trailing edge and, while the deck is narrowed, a second line
- * of what narrows it. That second line is how a reader knows they are not
- * reading the whole edition; each pill removes its own condition. A phone on
- * its side keeps the abstract instead: the opener alone counts the filters.
+ * opener at the trailing edge — a bare funnel, no word and no box — and,
+ * while the deck is narrowed, a second line of what narrows it. That second
+ * line is how a reader knows they are not reading the whole edition; each
+ * pill removes its own condition. A phone on its side keeps the abstract
+ * instead: there the filled funnel alone says the deck is narrowed.
  *
  * @param props - Navigation props.
  * @param props.filters - Active conditions.
@@ -63,18 +63,21 @@ export function DeckNav(
             </a>
           ))}
         </div>
-        <Button
-          variant={filtered ? "secondary" : "soft"}
-          shape="compact"
+        <button
+          type="button"
           aria-haspopup="dialog"
-          aria-label={filtered
-            ? `Filters, ${filters.length} on`
-            : "Filters"}
+          aria-label={filtered ? `Filters, ${filters.length} on` : "Filters"}
+          title="Filters"
+          className={controlClass({ variant: "ghost" })}
           onClick={onOpenFilters}
         >
-          <SlidersHorizontal aria-hidden="true" size="1rem" />
-          {filtered ? `Filter · ${filters.length}` : "Filter"}
-        </Button>
+          <Funnel
+            aria-hidden="true"
+            size="1.25rem"
+            strokeWidth={1.75}
+            fill={filtered ? "currentColor" : "none"}
+          />
+        </button>
       </div>
       {filtered
         ? (

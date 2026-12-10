@@ -59,7 +59,8 @@ is what is wrong, and it is ~3 files.
 ```
 
 The desk stays an **edge drawer** (swipe in from the left, `Esc` closes) so the feed never loses
-its full-screen contract. Its top holds Close and nothing else; below it are four buttons (§5.6).
+its full-screen contract. Its top holds Close and nothing else; below it are two buttons and a
+link (§5.6).
 
 The document itself never scrolls. The deck scrolls inside its sheet, and the printed pages
 (`/saved`, `/paper/$id`) scroll inside their own `main`, so content below the fold stays reachable
@@ -160,7 +161,8 @@ without tiling on wide screens. The masthead always spans the viewport, and the 
 the bottom edge. Below 48rem the feed spans the same width as the masthead and the texture is shown
 only in the masthead; from 48rem up the sheet is `min(92%, 52rem)` wide, so a wide screen shows
 more newspaper, not a longer line. At every width the nameplate band is three cells: the reading
-desk opener at the leading edge, the wordmark centred, the saved clippings at the trailing edge.
+desk opener at the leading edge, the wordmark centred, the saved clippings at the trailing edge,
+drawn as a book with its ribbon so the shelf is not mistaken for the rail's save.
 The side cells are 44pt squares, so nothing can cover the wordmark or hang over the rule.
 
 Above a 1920×1080 canvas the root font size scales with the screen
@@ -215,9 +217,10 @@ The newspaper is the look; Apple's Human Interface Guidelines are the floor unde
 - **Navigation where Apple puts it.** The deck: desk opener leading, saved clippings trailing.
   Every printed page (`/saved`, `/paper/$id`, sign-in, not found, error): a back control at the
   leading edge named for its destination ("Front page"), the page's one extra action trailing.
-- **The desk is four buttons.** Filters, Saved clippings, Sign in (or Sign out, the address under
-  it) and Share AcademiTok, which opens the share sheet or copies the link. Close is the only thing
-  above them. Order and topics live in the filter sheet; Trending is a tab under the nameplate.
+- **The desk is two buttons and a link.** Sign in (or Sign out, the address under it), Share
+  AcademiTok, which opens the share sheet or copies the link, and Privacy and contact. Close is
+  the only thing above them. Filters open from the line under the nameplate and saved clippings
+  from the nameplate, and from nowhere else; Trending is a tab under the nameplate.
 - **Pop-ups are one sheet.** The welcome card, the filter sheet, the sign-in sheet and the shortcut
   sheet are all `Dialog`: title row, scrolling body, pinned footer, focus trapped, Escape closes.
 - **Undo over confirm.** Hide and remove act at once and offer Undo in a notice.
@@ -233,15 +236,16 @@ compared without case (none chosen: any). The filter sheet edits a draft — Ord
 Latest · Most cited, segmented; absent on trending, whose order is the edition), Topics (24
 pills, any number), Tags (the ones picked up from clippings) — and reprints the deck once, on
 "Show papers". A tag pressed on a slide adds itself at once: a topic name as a topic, anything
-else as a keyword. While anything narrows the deck, the line under the nameplate prints it as
-pills (order, topics, tags), each removing itself, plus Clear; the Filter opener counts them.
+else as a keyword. The opener is a bare funnel at the trailing edge of the line under the
+nameplate: no word, no box, filled while anything narrows the deck. While it does, that line
+prints what narrows it as pills (order, topics, tags), each removing itself, plus Clear.
 A narrowed deck that holds nothing says so and offers Clear filters. Filters are not remembered
 across page loads: the front page and trending always open whole.
 
 ### 5.8 Likes and saves need an account
 
 A like or a save is something a reader keeps, so it is tied to an account. Without one, the heart,
-the bookmark, a double tap and `l`/`s` open the sign-in sheet ("Sign in to like papers.") instead
+the bookmark, a double tap and `l`/`s` open the sign-in sheet, which says only "Sign in", instead
 of reacting. The server holds the same rule: `react` fails with `SignInRequired` for a like or save
 given by a reader with no account, and the client answers that refusal with the same sheet. A
 reader may still take back a like or save made before the rule. Hide and source opens stay open to

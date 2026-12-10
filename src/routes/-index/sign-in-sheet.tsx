@@ -1,37 +1,31 @@
 import { Button } from "@/design-system/components/Button"
 import { Dialog } from "@/design-system/components/Dialog"
+import { LinkButton } from "@/design-system/components/LinkButton"
 import { Text } from "@/design-system/components/Text"
 import { TextField } from "@/design-system/components/TextField"
 import { Stack } from "@/design-system/primitives/Stack"
 import { useAtom, useAtomSet, useAtomValue } from "@effect/atom-react"
 import { useState } from "react"
-import { requestSignInAtom, signInPromptAtom, signInStatusAtom } from "./atoms"
-
-const reasons = {
-  like: "Sign in to like papers.",
-  bookmark: "Sign in to save papers.",
-  desk: undefined,
-} as const
+import { requestSignInAtom, signInOpenAtom, signInStatusAtom } from "./atoms"
 
 /**
  * The one sign-in surface: an address and a mailed link, no password. It
- * opens from the desk, and whenever a like or a save needs an account, saying
- * which.
+ * opens from the desk, and whenever a like or a save needs an account. Its
+ * title is all it says about why.
  * @returns The sign-in sheet, or nothing while no one asked for it.
  */
 export function SignInSheet() {
-  const [prompt, setPrompt] = useAtom(signInPromptAtom)
+  const [open, setOpen] = useAtom(signInOpenAtom)
   const status = useAtomValue(signInStatusAtom)
   const requestSignIn = useAtomSet(requestSignInAtom)
   const [email, setEmail] = useState("")
-  const reason = prompt === null ? undefined : reasons[prompt]
 
   return (
     <Dialog
-      open={prompt !== null}
+      open={open}
       title="Sign in"
       closeLabel="Close"
-      onClose={() => setPrompt(null)}
+      onClose={() => setOpen(false)}
       footer={
         <Button
           block
@@ -44,11 +38,6 @@ export function SignInSheet() {
       }
     >
       <Stack gap="m">
-        {reason === undefined ? null : (
-          <Text>
-            {reason}
-          </Text>
-        )}
         <TextField
           label="Email"
           type="email"
@@ -70,6 +59,9 @@ export function SignInSheet() {
             </Text>
           )
           : null}
+        <LinkButton variant="ghost" href="/privacy">
+          Privacy and contact
+        </LinkButton>
       </Stack>
     </Dialog>
   )
