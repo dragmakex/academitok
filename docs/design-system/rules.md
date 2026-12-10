@@ -104,6 +104,10 @@ The newspaper is the look; Apple's Human Interface Guidelines are the floor unde
 - Destructive actions act at once and offer Undo; notices never cover the controls in use.
 - Every surface works from a 320×568 phone, upright and on its side, to a 4K TV: rem sizes only,
   safe-area insets respected, `short:` drops furniture before content.
+- Motion is brief, interruptible and purposeful. Use the shared motion table and `m` components
+  within the surface's `MotionProvider`; never eagerly load the full animation engine.
+- Respect Reduce Motion: opacity instead of travel or scale. Server-rendered content starts
+  visible even when the engine cannot load. Native scroll-snap remains the deck's only pager.
 
 ## Exceptions
 

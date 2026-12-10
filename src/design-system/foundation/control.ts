@@ -1,14 +1,26 @@
 import { cx } from "./classes"
 
+/**
+ * Marks an element as a control. It styles nothing: the press listener in
+ * `motion-runtime.ts` finds controls by it, so every control built from this
+ * recipe answers a press the same way and no control mounts motion of its own.
+ */
+const pressClass = "ds-press"
+
+/** Selector of every control that answers a press. */
+export const pressSelector = `.${pressClass}`
+
 /*
  * One recipe for everything a reader can press. Every control is at least
  * 44pt tall (a pill draws shorter and reaches 44pt with an invisible hit
- * area), labels in caps at `text-control`, answers a press with a short
- * stamp (reduced motion drops it), and draws its toggle state from
- * `aria-pressed`, so the state a screen reader hears is the state on screen.
+ * area), labels in caps at `text-control`, answers a press by going down a
+ * little and springing back (the motion layer does that; reduced motion drops
+ * it), and draws its toggle state from `aria-pressed`, so the state a screen
+ * reader hears is the state on screen. Ink changes fade over the one CSS
+ * duration, `--default-transition-duration`.
  */
 const baseClass =
-  "inline-flex shrink-0 touch-manipulation select-none items-center justify-center gap-xs border font-label text-control font-bold uppercase no-underline cursor-pointer transition-[color,background-color,border-color,transform] duration-100 motion-safe:active:scale-[0.97] focus-visible:outline-[0.125rem] focus-visible:outline-offset-[0.125rem] focus-visible:outline-ink disabled:cursor-not-allowed disabled:opacity-40"
+  `${pressClass} inline-flex shrink-0 touch-manipulation select-none items-center justify-center gap-xs border font-label text-control font-bold uppercase no-underline cursor-pointer transition-colors focus-visible:outline-[0.125rem] focus-visible:outline-offset-[0.125rem] focus-visible:outline-ink disabled:cursor-not-allowed disabled:opacity-40`
 
 /**
  * Visual weight, from loudest to quietest. A screen carries one `primary`.

@@ -19,7 +19,15 @@ export const registry = {
     "foundation/useFocusTrap.ts":
       "Focus trap hook — shared by every modal surface so keyboard dismissal and focus restore cannot drift",
     "foundation/control.ts":
-      "The one recipe for every pressable control — 44pt height, caps label, press stamp, focus ring and aria-pressed state, so buttons, links and stamps cannot drift apart",
+      "The one recipe for every pressable control — 44pt height, caps label, press hook, focus ring and aria-pressed state, so buttons, links and stamps cannot drift apart",
+    "foundation/motion.ts":
+      "The one motion table — every spring, fade, distance and gesture threshold, so no component carries a number of its own and the interface moves as one thing",
+    "foundation/MotionProvider.tsx":
+      "Motion layer of one animated surface — LazyMotion (strict) and Reduce Motion, plus the ready/reduce state every animated component reads so nothing server-rendered starts hidden",
+    "foundation/motion-engine.ts":
+      "Door to the deferred runtime — fetches it once and mounts the press listener; all of motion that the entry bundle carries, so it imports nothing from the library",
+    "foundation/motion-runtime.ts":
+      "Deferred half of the motion layer — the engine, drag and layout features and the delegated press listener, fetched after hydration so the entry bundle stays inside its budget",
   },
 
   primitives: {
@@ -33,6 +41,8 @@ export const registry = {
       "Flex-grow child — enables fluid layouts inside Inline/Stack",
     "primitives/Surface.tsx":
       "Semantic background/border/shadow — visual tone system",
+    "primitives/Presence.tsx":
+      "Keeps removed children mounted until their exit has played — how application code gets lists whose rows leave, without importing the motion library",
   },
 
   components: {
@@ -46,6 +56,8 @@ export const registry = {
       "Interactive anchor control — a link sized and drawn exactly like a Button",
     "components/IconButton.tsx":
       "Square 44pt glyph control, as button or link — replaces every native icon button and requires an accessible label",
+    "components/ReactionButton.tsx":
+      "Like/save toggle — 44pt glyph that fills with its spot ink and springs when turned on; apart from IconButton so the nameplate's controls ship no motion",
     "components/ChoiceGroup.tsx":
       "Single choice from a set (segmented order, wrapping topic filters) — replaces tabs misused as filters",
     "components/PillGroup.tsx":
@@ -85,7 +97,7 @@ export const registry = {
     "components/OnboardingSheet.tsx":
       "Scrollable onboarding surface — pinned folio header, single vertically scrollable candidate list, and pinned action bar across all viewport sizes",
     "components/Dialog.tsx":
-      "Centred modal sheet — scrim, focus trap, title row with optional Close, scrolling body, pinned footer; every pop-up is printed on it",
+      "Modal sheet — rises from the bottom edge on a phone, a centred card from sm up; scrim, focus trap, title row with optional Close, scrolling body, pinned footer, drag to dismiss; every pop-up is printed on it",
     "components/IntroSheet.tsx":
       "Welcome sheet — kicker, large title, numbered points and one action that Escape also takes; opens onboarding before the picks",
     "components/PaperPage.tsx":

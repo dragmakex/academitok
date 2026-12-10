@@ -110,7 +110,7 @@ test("the deck keeps its rail, its abstract and 44pt controls on every screen", 
         externalUrl="https://example.com/paper"
         actions={{
           onBookmark: noop,
-          onDoubleTap: noop,
+          onDoubleTap: () => false,
           onHide: noop,
           onLike: noop,
           onNext: noop,

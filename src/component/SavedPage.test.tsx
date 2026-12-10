@@ -103,5 +103,9 @@ test("removing a clipping can be undone from the notice", async () => {
 
   // Remove and Undo are the same toggle on the same paper.
   expect(store.toggle.mock.calls).toEqual([["paper-bibtex"], ["paper-bibtex"]])
-  expect(page.getByRole("button", { name: "Undo" }).elements()).toHaveLength(0)
+  // The notice leaves by fading: gone once its exit has played.
+  await expect
+    .element(page.getByRole("button", { name: "Undo" }))
+    .not
+    .toBeInTheDocument()
 })
