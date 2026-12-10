@@ -399,6 +399,12 @@ only grows, one stream page at a time (§7).
   a topic holds fewer than three pages (30) of unseen papers for this reader, so its stream is
   read one page deeper; a stream's first page is more than a day old, so it is read again and new
   work arrives. That is the whole reason the feed does not end.
+- **The server remembers what it ranks.** A page ranks several hundred papers to print ten, and
+  the next page ranks nearly the same ones. A pool query therefore answers with ids and the
+  instant each row was stored (`fetched_at`); the papers come from memory (`makePaperPool`, the
+  4,096 asked for most recently) unless that instant has moved. Storing a paper is the only thing
+  that changes one, so a paper in memory is always the stored one, with a second server writing
+  to the same database included.
 - **Who waits.** The first page of an edition waits on the source only for what it cannot do
   without: a page it could not otherwise fill, or the head of the edition's own stream when that
   was never read. Every later page, which the client asks for four slides ahead, may wait for two
@@ -542,8 +548,11 @@ dismissal replaces everything else the reader did with that paper.
 configuration is unpublished), the out-of-network factor. Recency is `max(0, year−2021)·0.7`,
 citations `2.4·log10(citations+1)`, access `0.8 / 0.3 / −0.6`. Every ranking ties off by paper id
 so equal-score pools rank identically across requests. Scoring folds the history once, so a
-page costs the same for a reader with 10 impressions as with 256. Revisit all of these against the
-§8.4 metrics after launch.
+page costs the same for a reader with 10 impressions as with 256. An abstract is read into
+numbered words once per paper and kept with it, and the rerank stops reading candidates where the
+best score still to come cannot beat the best it has found, so a warm page is scored and selected
+in about 6 ms for 650 candidates. Both are exact: they change no score. Revisit the constants
+against the §8.4 metrics after launch.
 
 ### 8.2 Cold start
 
@@ -673,6 +682,13 @@ No cover images in P0 — that is a newspaper, and it keeps the budget honest.
 The deferred motion engine loads after hydration (approximately 42KB gzipped); it does not block
 first paint. The hydration budget includes the eagerly imported React motion components. Keep
 the enforced entry, async-chunk and total-client budgets in `scripts/check-bundle-size.ts` green.
+
+`scripts/bench-feed.ts` holds the server budget to account. It seeds a pool of 7,680 papers and
+five readers through SQL and reports milliseconds, statements and (under Node) bytes allocated
+per page, on PGlite or, with `--database-url`, on Postgres. Measured on Postgres 14: a front page
+is 15 ms at the median and 17 ms at p95 for a reader with 300 impressions, 18 ms and 20 ms with
+3,000. With `--golden` it writes 217 pages as JSON; a change to the ranker, the pool or the
+repository that claims to change no output must print the same bytes before and after.
 
 ## 12. Accessibility
 
