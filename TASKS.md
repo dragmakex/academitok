@@ -29,14 +29,15 @@ abreast, however many agents there are; tasks cut by ownership can all run at on
 
 ## Requested follow-ups
 
-- [ ] **74. Saved papers, without archive copy.** `/saved` has the single title `Saved papers`,
+- [x] **74. Saved papers, without archive copy.** `/saved` has the single title `Saved papers`,
       no subtitle, no archive label and no saved-total count. Empty means only `No papers saved yet`,
       with no guidance or front-page action. Preserve back navigation and populated filtering,
       remove/undo and export. Use papers in every reader-facing message, metadata, accessible name,
       download and install shortcut; no clipping or morgue vocabulary.
       Accept: real empty/populated/error saved-page tests and affected output/caller tests pass;
       browser verification confirms the minimal empty page and the saved navigation name.
-- [ ] **75. Responsive components and complete sheets.** Audit complete compositions and shared
+      - `3d5e08f` — saved empty/populated/error and caller tests; minimal empty page verified live.
+- [x] **75. Responsive components and complete sheets.** Audit complete compositions and shared
       controls, including the actual filter sheet with all topics, long tags and its footer. Fix the
       shared height/overflow constraint so the title and action row stay inside the available viewport
       and only the body scrolls, without shrinking touch targets. Audit long text and enlarged text,
@@ -45,6 +46,10 @@ abreast, however many agents there are; tasks cut by ownership can all run at on
       upright and in landscape; every topic/tag is scroll-reachable; no horizontal overflow or
       clipped labels across the phone/tablet/desktop matrix. Verify Chromium and WebKit surfaces,
       keyboard-sized viewport changes, focus/dismissal, reduced motion and 44pt hit targets.
+      - `3d5e08f` — 219 component checks across Chromium, Firefox and WebKit; 58 affected unit/caller
+      tests; built-server smoke and bundle budgets pass. Chromium/WebKit live layout assertions
+      passed at eight viewport sizes plus keyboard-sized height; settled WebKit SE screenshot
+      confirms both footer actions fully visible. Separate runtime warnings are recorded below.
 
 ---
 
