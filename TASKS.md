@@ -81,6 +81,13 @@ abreast, however many agents there are; tasks cut by ownership can all run at on
       Verified with eighteen responsive tests across three engines and native Python-Playwright
       screenshots at 1440×900 and 390×844; wide and mobile screenshot review by the current model.
 
+- [x] **81. Native browser images, not a vision CLI.** Remove the external vision helper and its
+      references. Drive every interactive visual audit through the Python eval extension's
+      Playwright browser, returning screenshots directly to the active model. Document the explicit
+      error when native image inspection is unavailable; never silently substitute another model.
+      Accept: `.pi/vision.sh` is deleted, stale references are absent, and the Python browser path
+      successfully handles a real UI visual check with an attached image.
+
 ---
 
 ## Wave 1 — implemented, awaiting review and merge
