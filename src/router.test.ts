@@ -14,6 +14,7 @@ vi.mock("./routeTree.gen", () => ({
 // Mock @tanstack/react-router to avoid runtime dependencies
 vi.mock("@tanstack/react-router", () => ({
   createRouter: vi.fn((config) => ({
+    options: config,
     routeTree: config.routeTree,
     scrollRestoration: config.scrollRestoration,
     defaultPreloadStaleTime: config.defaultPreloadStaleTime,
@@ -39,5 +40,15 @@ describe("router", () => {
     const router2 = getRouter()
     // Each call should create a new instance
     expect(router1).not.toBe(router2)
+  })
+
+  it("gives each router, and so each document, its own script nonce", async () => {
+    const { getRouter } = await import("./router")
+    const first = getRouter().options.ssr?.nonce
+    const second = getRouter().options.ssr?.nonce
+
+    expect(first).toMatch(/^[A-Za-z0-9+/]{22}==$/)
+    expect(second).toMatch(/^[A-Za-z0-9+/]{22}==$/)
+    expect(second).not.toBe(first)
   })
 })
