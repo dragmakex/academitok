@@ -12,18 +12,14 @@ import { backToFrontPage } from "../-lib/navigation"
  * The one address a reader writes to: feedback, deletion and any other
  * request. It is kept in pieces on purpose. An address harvester looks for
  * `name@host.tld` and `mailto:` in the page and in the script, so neither is
- * ever written whole: the page prints it spelled out, and the real address
- * exists only for the instant a reader presses the button.
+ * ever written whole: the real address exists only for the instant a reader
+ * presses the button.
  */
 export const contact = {
   name: "xyxlt0fb3",
   host: "mozmail",
   zone: "com",
 } as const
-
-/** The address as the page prints it: readable by a person, not by a pattern. */
-export const contactLabel =
-  `${contact.name} ät ${contact.host} dot ${contact.zone}`
 
 /**
  * Opens the reader's mail program on a message to the contact address,
@@ -42,8 +38,8 @@ const writeToContact = () => {
 }
 
 /**
- * How long an impression is kept, in days (SPEC §6). The notice prints it
- * twice; the repository's `impressionTtlMs` is what enforces it.
+ * How long an impression is kept, in days (SPEC §6). The repository's
+ * `impressionTtlMs` is what enforces it.
  */
 const impressionDays = 90
 
@@ -89,11 +85,9 @@ export function PrivacyPage() {
 
         <Section title="One cookie">
           <Text>
-            AcademiTok sets one cookie, academitok_reader_id. It holds a random
-            id and nothing else, and it names an anonymous reader: reading needs
-            no login. The server sets it on your first visit and sends it again
-            on every page load, so it lasts one year from your last visit.
-            Scripts on the page cannot read it.
+            AcademiTok sets one cookie. It holds a random id that names you as a
+            reader, so we can recognise you between visits; reading needs no
+            login. It lasts one year from your last visit.
           </Text>
         </Section>
 
@@ -116,25 +110,11 @@ export function PrivacyPage() {
           <Text>
             Likes and saves need an account, because they are yours to keep and
             to carry between devices. An account is an e-mail address and no
-            password. Signing in ties the reader id on your device to that
-            address; signing out gives the browser a fresh anonymous reader.
+            password. To sign you in we send you an e-mail with a link; it works
+            once and expires after 15 minutes.
           </Text>
           <Text>
-            The sign-in link we mail works once and expires after 15 minutes. We
-            store a SHA-256 digest of its token, never the token itself. The
-            mail is sent through Resend, which receives your address and the
-            link in order to deliver it.
-          </Text>
-        </Section>
-
-        <Section title="Analytics and error reports">
-          <Text>
-            Two outside services receive data only when this site is run with
-            them configured. PostHog receives page views and feed events (a
-            paper shown, the time spent on it, a reaction) under an identifier
-            of its own, not the reader cookie. Sentry receives error reports and
-            performance traces, and may record a session in the browser to show
-            what led to an error.
+            We also keep analytics and error reports.
           </Text>
         </Section>
 
@@ -147,26 +127,7 @@ export function PrivacyPage() {
           </Text>
         </Section>
 
-        <Section title="Starting over">
-          <Text>
-            Clear the cookie and you are a new reader: the new id has no
-            history, and nothing leads back to the old one. The old reader's
-            impressions age out in {impressionDays}{" "}
-            days and its reactions remain only as anonymous counts. What an
-            account holds stays with the account until you ask us to delete it.
-          </Text>
-        </Section>
-
         <Section title="Contact">
-          <Text>
-            For feedback, to have your account and what is kept under it
-            deleted, or for any other request, write to the address below. It is
-            spelled out to keep it from spam robots: “ät” is @ and “dot” is a
-            full stop.
-          </Text>
-          <Text>
-            {contactLabel}
-          </Text>
           <Stack align="start">
             <Button variant="secondary" onClick={writeToContact}>
               Write an e-mail

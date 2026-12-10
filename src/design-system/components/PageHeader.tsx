@@ -9,7 +9,7 @@ type PageHeaderProps = {
   readonly title: string
   readonly description?: string | undefined
   readonly actions?: ReactNode | undefined
-  /** Blue bookmark replaces the visible title; `title` names the heading. */
+  /** Blue bookmark, centred, replaces the visible title; `title` names the heading. */
   readonly icon?: LucideIcon | undefined
 }
 
@@ -29,7 +29,7 @@ export function PageHeader(
   { actions, description, icon: Icon, title }: PageHeaderProps,
 ) {
   return (
-    <header>
+    <header className={Icon === undefined ? undefined : "flex justify-center"}>
       <Inline align="between" wrap>
         <Stack gap="2xs">
           <Heading as="h1" tone="page">
