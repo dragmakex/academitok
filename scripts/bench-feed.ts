@@ -7,11 +7,12 @@
  * With `--golden <file>` it writes every page of a fixed script of requests,
  * for five readers, as JSON: two builds that print the same file serve the
  * same feed, scores included. Without it, it times the requests a reader
- * makes, counts the statements they send and, under Node with `--expose-gc`,
- * reads what each page allocates.
+ * makes, counts the statements they send and, under Node, samples what each
+ * page allocates.
  *
  * Usage: `bun run scripts/bench-feed.ts [--golden out.json] [--iterations 30]
- * [--reader reader-heavy] [--deck "front page"]`.
+ * [--reader reader-heavy] [--deck "front page"]
+ * [--database-url postgres://…/an-empty-database]`.
  *
  * Under Node: `bun build scripts/bench-feed.ts --target=node
  * --packages=external --outfile .cache/bench-feed.mjs`, then
@@ -20,7 +21,11 @@
 
 import type { FeedQuery, FeedRequest } from "@/api/paper-schema"
 import { Topic } from "@/api/paper-schema"
-import { pgliteMigrationExecutor, runMigrations } from "@/db/migrations"
+import {
+  pgliteMigrationExecutor,
+  postgresMigrationExecutor,
+  runMigrations,
+} from "@/db/migrations"
 import { ReaderStateRepository } from "@/db/reader-state-repository"
 import {
   getPaperFeedSnapshot,
@@ -36,9 +41,11 @@ import * as Layer from "effect/Layer"
 import * as ManagedRuntime from "effect/ManagedRuntime"
 import { createHash } from "node:crypto"
 import { mkdtemp, rm, writeFile } from "node:fs/promises"
+import type { HeapProfiler } from "node:inspector"
+import { Session } from "node:inspector/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { setTimeout as sleep } from "node:timers/promises"
+import postgres from "postgres"
 
 const day = 86_400_000
 /** The instant every request is ranked at; fixed so two builds agree. */
@@ -288,15 +295,47 @@ const readers = [
   },
 ] as const
 
+/** The empty database a run seeds: a PGlite directory or a Postgres. */
+type Fixture = {
+  readonly migrate: () => Promise<unknown>
+  readonly query: (
+    sql: string,
+    params?: ReadonlyArray<string>,
+  ) => Promise<unknown>
+  readonly close: () => Promise<unknown>
+}
+
+/**
+ * Opens the database a run seeds.
+ * @param target - A Postgres URL, or an empty directory for PGlite.
+ * @returns Its migration runner and a statement runner.
+ */
+const openFixture = async (target: string): Promise<Fixture> => {
+  if (target.startsWith("postgres")) {
+    const client = postgres(target, { max: 1, onnotice: () => undefined })
+    return {
+      migrate: () => runMigrations(postgresMigrationExecutor(client)),
+      query: (sql, params = []) => client.unsafe(sql, [...params]),
+      close: () => client.end(),
+    }
+  }
+  const client = new PGlite(target)
+  await client.waitReady
+  return {
+    migrate: () => runMigrations(pgliteMigrationExecutor(client)),
+    query: (sql, params = []) => client.query(sql, [...params]),
+    close: () => client.close(),
+  }
+}
+
 /**
  * Builds the fixture database.
- * @param dataDir - Empty directory for PGlite.
+ * @param target - A Postgres URL, or an empty directory for PGlite.
  * @returns Seeding completion.
  */
-const seed = async (dataDir: string) => {
-  const client = new PGlite(dataDir)
-  await client.waitReady
-  await runMigrations(pgliteMigrationExecutor(client))
+const seed = async (target: string) => {
+  const client = await openFixture(target)
+  await client.migrate()
 
   const papers = seedPapers()
   for (let start = 0; start < papers.length; start += 500) {
@@ -307,7 +346,7 @@ const seed = async (dataDir: string) => {
        SELECT id, title, abstract, summary, year, published_on, venue,
          established_journal, authors, topics, tags, citations, read_minutes,
          site, source, external_url, is_open_access, $2::timestamptz
-       FROM jsonb_to_recordset($1::jsonb) AS row(id text, title text,
+       FROM jsonb_to_recordset($1::text::jsonb) AS row(id text, title text,
          abstract text, summary text, year integer, published_on date,
          venue text, established_journal boolean, authors jsonb, topics jsonb,
          tags jsonb, citations integer, read_minutes integer, site text,
@@ -355,7 +394,7 @@ const seed = async (dataDir: string) => {
     if (reader.interests !== undefined) {
       await client.query(
         `INSERT INTO reader_profiles (id, name, institution, beats, onboarded_at)
-         VALUES ($1, 'Reader', 'MIT', $2::jsonb, $3::timestamptz)`,
+         VALUES ($1, 'Reader', 'MIT', $2::text::jsonb, $3::timestamptz)`,
         [
           reader.id,
           JSON.stringify(reader.interests),
@@ -367,14 +406,14 @@ const seed = async (dataDir: string) => {
       `INSERT INTO impressions
          (id, reader_id, paper_id, shown_at, dwell_ms, position, exploration)
        SELECT id, reader_id, paper_id, at, dwell_ms, 0, false
-       FROM jsonb_to_recordset($1::jsonb) AS row(id text, reader_id text,
+       FROM jsonb_to_recordset($1::text::jsonb) AS row(id text, reader_id text,
          paper_id text, at timestamptz, dwell_ms integer)`,
       [JSON.stringify(rows.impressions)],
     )
     await client.query(
       `INSERT INTO reactions (id, reader_id, paper_id, kind, active, created_at)
        SELECT id, reader_id, paper_id, kind, active, at
-       FROM jsonb_to_recordset($1::jsonb) AS row(id text, reader_id text,
+       FROM jsonb_to_recordset($1::text::jsonb) AS row(id text, reader_id text,
          paper_id text, kind text, active boolean, at timestamptz)`,
       [JSON.stringify(rows.reactions)],
     )
@@ -408,10 +447,23 @@ const percentile = (values: ReadonlyArray<number>, share: number) =>
     Math.floor(values.length * share)
   ] ?? 0
 const round = (value: number) => Math.round(value * 100) / 100
+/**
+ * Sums a sampled allocation tree.
+ * @param node - A node of the profile.
+ * @returns Bytes allocated at the node and below it.
+ */
+const allocatedBy = (node: HeapProfiler.SamplingHeapProfileNode): number =>
+  node.children.reduce(
+    (bytes, child) => bytes + allocatedBy(child),
+    node.selfSize,
+  )
+
 const seedOnly = argument("seed-only")
+// An empty Postgres database instead of a PGlite directory: what production runs.
+const databaseUrl = argument("database-url")
 const dataDir = seedOnly ?? await mkdtemp(join(tmpdir(), "academitok-bench-"))
 const seedStarted = performance.now()
-await seed(dataDir)
+await seed(databaseUrl ?? dataDir)
 const seedMs = performance.now() - seedStarted
 if (seedOnly !== undefined) {
   process.exit(0)
@@ -421,7 +473,11 @@ const runtime = ManagedRuntime.make(
   ReaderStateRepository.layer.pipe(
     Layer.provide(
       ConfigProvider.layer(
-        ConfigProvider.fromEnv({ env: { PGLITE_READER_STATE_DIR: dataDir } }),
+        ConfigProvider.fromEnv({
+          env: databaseUrl === undefined
+            ? { PGLITE_READER_STATE_DIR: dataDir }
+            : { DATABASE_URL: databaseUrl },
+        }),
       ),
     ),
   ),
@@ -507,12 +563,12 @@ if (goldenFile !== undefined) {
   const iterations = Number(argument("iterations") ?? 30)
   const onlyReader = argument("reader")
   const onlyDeck = argument("deck")
-  // Counts collections, so a heap reading can be trusted as "allocated since".
-  let collections = 0
-  new PerformanceObserver((list) => {
-    collections += list.getEntries().length
-  })
-    .observe({ entryTypes: ["gc"] })
+  // V8's sampling profiler counts what a page allocates, collected or not.
+  // Bun has no such counter, so the column reads zero there.
+  const profiler = process.versions.bun === undefined
+    ? new Session()
+    : undefined
+  profiler?.connect()
 
   const results: Array<Record<string, string | number>> = []
   for (const reader of readers) {
@@ -524,16 +580,18 @@ if (goldenFile !== undefined) {
         continue
       }
       const times: Array<number> = []
-      const allocated: Array<number> = []
       const databaseMs: Array<number> = []
       let queries = 0
-      let collected = 0
+      let pagesRead = 0
       // Warm the statement caches and the JIT before measuring.
       for (let index = -5; index < iterations; index++) {
-        globalThis.gc?.()
-        await sleep(0)
-        const collectionsBefore = collections
-        const before = process.memoryUsage().heapUsed
+        if (index === 0) {
+          await profiler?.post("HeapProfiler.startSampling", {
+            samplingInterval: 4_096,
+            includeObjectsCollectedByMajorGC: true,
+            includeObjectsCollectedByMinorGC: true,
+          })
+        }
         database.queries = 0
         database.ms = 0
         const started = performance.now()
@@ -544,17 +602,14 @@ if (goldenFile !== undefined) {
           `bench-${name}-${index}`,
           2,
         )
-        const elapsed = (performance.now() - started) / pages.length
-        const grown = (process.memoryUsage().heapUsed - before) / pages.length
-        await sleep(0)
         if (index >= 0) {
-          times.push(elapsed)
-          allocated.push(grown)
+          times.push((performance.now() - started) / pages.length)
           databaseMs.push(database.ms / pages.length)
           queries = database.queries / pages.length
-          collected += collections - collectionsBefore
+          pagesRead += pages.length
         }
       }
+      const sampled = await profiler?.post("HeapProfiler.stopSampling")
       results.push({
         reader: reader.id,
         deck: name,
@@ -562,17 +617,20 @@ if (goldenFile !== undefined) {
         "p95 ms/page": round(percentile(times, 0.95)),
         "db ms/page": round(percentile(databaseMs, 0.5)),
         "queries/page": queries,
-        "heap MB/page": round(percentile(allocated, 0.5) / 1_048_576),
-        "gc during": collected,
+        "allocated MB/page": sampled === undefined ? 0 : round(
+          allocatedBy(sampled.profile.head) / pagesRead / 1_048_576,
+        ),
       })
     }
   }
+  globalThis.gc?.()
   console.table(results)
   console.log(JSON.stringify({
     runtime: process.versions.bun === undefined
       ? `node ${process.version}`
       : `bun ${process.versions.bun}`,
     seedMs: Math.round(seedMs),
+    heapAfterGcMb: round(process.memoryUsage().heapUsed / 1_048_576),
     rssMb: Math.round(process.memoryUsage().rss / 1_048_576),
     results,
   }))
