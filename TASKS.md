@@ -27,13 +27,12 @@ abreast, however many agents there are; tasks cut by ownership can all run at on
 
 ---
 
-## Open — wave 1: launch hardening and the deck's manners
+## Wave 1 — implemented, awaiting review and merge
 
-65–71 are what the 2026-11-24 launch review named and the tree still lacks. The rest of that
-review has landed: the container builds, CI is green, `bun audit --prod` is clean, production
-refuses to boot without its environment, `/api/ready` proves the database, and the edge sets its
-headers and a body limit. 72 and 73 are the owner's requests of 2026-12-10; 73 owns what 72
-owns, so it starts after it.
+65–71 close the remaining repository gaps from the 2026-11-24 launch review; 72 and 73 are the
+owner's interface requests of 2026-12-10. All are implemented below, with their commits.
+Task descriptions preserve their original requirements. 73 followed 72 because both own the
+same interface files; the independent hardening lanes ran concurrently.
 
 ```mermaid
 flowchart LR
@@ -72,13 +71,12 @@ flowchart LR
   T67 -.-> N3
 ```
 
-- **Gate A — land `feat/feed-polish-round`.** `5222e60`, `526f111` and `de8ae61` (teaser
-  abstracts, filters and the account gate, their spec) sit on a local branch with no upstream;
-  `main` and `origin/main` are `e48762f`. Push, pull request, CI, merge. Runs beside wave 1 and
-  must be merged before Gate B opens its pull request.
-- **Gate B — join wave 1.** Take 70 first (it moves the lockfile under every other lane), then
-  the rest in any order; apply the spec paragraphs the lanes handed back; `bun run validate`
-  once; one commit per task; pull request, CI, merge.
+- **Gate A — done.** `feat/feed-polish-round` landed in [PR #15](https://github.com/dragmakex/academitok/pull/15),
+  merged as `8d48c28` after CI passed. The teaser filter, account gate and deck gestures are on
+  `origin/main`.
+- **Gate B — integrated and verified.** Tasks 65–73 are committed on `feat/launch-wave-1`;
+  `bun run validate` and the built-server staging smoke pass. Publish the wave as a pull
+  request, await its CI, then merge after review.
 - **Gate C — operate.** Redeploy from `main` (`deploy/vps-deploy.sh`) and create the two alert
   rules task 68 writes down. Needs the server and the telemetry accounts, so it is not a lane.
 
@@ -234,7 +232,7 @@ flowchart LR
       `src/component/Responsive.test.tsx` still hold.
       — `3624089`
 
-- [ ] **73. Motion on Apple's terms.** SPEC §5.5 allows three animations — the snap settle, a
+- [x] **73. Motion on Apple's terms.** SPEC §5.5 allows three animations — the snap settle, a
       100 ms press stamp and the desk sliding in — so a sheet appears and vanishes inside one
       frame, a like changes colour with nothing moving under the finger, pills and notices pop
       in and out, and the first paint lands all at once. The owner asked for every swipe, press
@@ -264,6 +262,8 @@ flowchart LR
       holds the nameplate and the first clipping with no `opacity: 0`; no long task over 50 ms
       during a snap (SPEC §11); the bundle budgets of `bun run size` hold; the browser tests
       pass without waiting on animations by sleeping.
+      — `23027b8`; hydration JavaScript measures 224.3KiB gzip, plus a deferred 40.3KiB
+      engine. SPEC §11 now budgets 235KiB for hydration; the enforced bundle checks pass.
 
 ---
 
@@ -1644,7 +1644,7 @@ After task 64 work stopped passing through this file. On `main`: magic-link acco
 cookie reader · the swipe-pager onboarding and its welcome card · launch hardening (container,
 CI, Postgres, VPS kit, environment preflight, `/api/ready`, staging smoke) · venue and tag
 labels · the trending edition · the 24-topic OpenAlex taxonomy, endless topic streams and the
-X-staged ranker · one control system on every screen. Waiting at Gate A: teaser abstracts
+X-staged ranker · one control system on every screen. Gate A also landed: teaser abstracts
 turned away, decks filtered by topics and tags, likes and saves behind an account, the deck
 gestures. Task text above is a record of what was asked at the time — where it says nine beats,
 SPEC §17.2 now says 24 topics.
