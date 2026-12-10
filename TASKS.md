@@ -74,6 +74,13 @@ abreast, however many agents there are; tasks cut by ownership can all run at on
       Verified with a real mobile-Chromium hide/restore flow, screenshot and six notice tests
       across Chromium, Firefox and WebKit.
 
+- [x] **80. Let the reading paper lead.** Darken only the feed's outer newspaper field with the
+      existing deep-paper token and texture, keeping the scrolling paper white. No dark mode.
+      Accept: wide-screen screenshots make the paper visibly dominant; computed field/paper colors
+      differ; unread mobile paper and all existing geometry remain unchanged.
+      Verified with eighteen responsive tests across three engines and native Python-Playwright
+      screenshots at 1440×900 and 390×844; wide and mobile screenshot review by the current model.
+
 ---
 
 ## Wave 1 — implemented, awaiting review and merge

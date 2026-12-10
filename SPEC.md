@@ -187,7 +187,9 @@ only in the masthead; from 48rem up the sheet is `min(92%, 52rem)` wide, so a wi
 more newspaper, not a longer line. At every width the nameplate band is three cells: the reading
 desk opener at the leading edge, the wordmark centred, saved papers at the trailing edge,
 drawn as a blue book with a ribbon so the shelf is not mistaken for the rail's save.
-The side cells are 44pt squares, so nothing can cover the wordmark or hang over the rule.
+From 48rem the surrounding field multiplies the newsprint texture with `--color-paper-deep`, so it
+recedes behind the pure-white reading column. Below that width the paper fills the viewport, with
+no field to darken. The side cells are 44pt squares, so nothing can cover the wordmark or hang over the rule.
 
 Above a 1920×1080 canvas the root font size scales with the screen
 (`max(100%, min(0.8333vw, 1.4815vh))`). Every size in the design system is rem-based, icons
@@ -199,22 +201,22 @@ reader's own font size is untouched.
 
 Extend `src/styles.css` `@theme`; never hardcode colour in components.
 
-| Token                | Value       | Use                                          |
-| -------------------- | ----------- | -------------------------------------------- |
-| `--color-ink`        | `#0b0b0b`   | headline, body, stamps                       |
-| `--color-ink-muted`  | `#4f4f4f`   | kicker tail, secondary lines                 |
-| `--color-paper`      | `#ffffff`   | sheet ground, nameplate, pager               |
-| `--color-paper-deep` | `#ffffff`   | the ground under the field                   |
-| `--color-rule`       | `#0b0b0b`   | heavy rules                                  |
-| `--color-rule-soft`  | `#6b6b6b`   | hairlines inside a sheet                     |
-| `--color-stamp`      | `#0b0b0b`   | alias of ink                                 |
-| `--color-ink-red`    | `#c8102e`   | a like; a skipped onboarding pick            |
-| `--color-ink-blue`   | `#1d4ed8`   | a save; a kept onboarding pick               |
-| `--radius-*`         | `0rem`      | squares, except pills (`rounded-full`)       |
-| `--shadow-*`         | `none`      | depth comes from rule weight                 |
-| `--text-meta`        | `0.6875rem` | kickers, folio, tags, stamps: the 11px floor |
-| `--text-control`     | `0.75rem`   | every control label                          |
-| `--spacing-touch`    | `2.75rem`   | 44pt: the smallest control edge              |
+| Token                | Value       | Use                                             |
+| -------------------- | ----------- | ----------------------------------------------- |
+| `--color-ink`        | `#0b0b0b`   | headline, body, stamps                          |
+| `--color-ink-muted`  | `#4f4f4f`   | kicker tail, secondary lines                    |
+| `--color-paper`      | `#ffffff`   | sheet ground, nameplate, pager                  |
+| `--color-paper-deep` | `#c8c3ba`   | the darker newspaper outside the reading column |
+| `--color-rule`       | `#0b0b0b`   | heavy rules                                     |
+| `--color-rule-soft`  | `#6b6b6b`   | hairlines inside a sheet                        |
+| `--color-stamp`      | `#0b0b0b`   | alias of ink                                    |
+| `--color-ink-red`    | `#c8102e`   | a like; a skipped onboarding pick               |
+| `--color-ink-blue`   | `#1d4ed8`   | a save; a kept onboarding pick                  |
+| `--radius-*`         | `0rem`      | squares, except pills (`rounded-full`)          |
+| `--shadow-*`         | `none`      | depth comes from rule weight                    |
+| `--text-meta`        | `0.6875rem` | kickers, folio, tags, stamps: the 11px floor    |
+| `--text-control`     | `0.75rem`   | every control label                             |
+| `--spacing-touch`    | `2.75rem`   | 44pt: the smallest control edge                 |
 
 Ink on paper, plus two spot inks with one job each: red marks a like (and a skipped pick), blue a
 save (and a kept pick), including the saved-page and shelf bookmarks. The like and bookmark glyphs
