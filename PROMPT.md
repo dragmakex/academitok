@@ -20,7 +20,7 @@ display headlines, drop caps, datelines, vermilion stamps.
 
 ## Non-negotiables
 
-- **One paper per viewport.** No page scroll, no 78vh panel. Snap-scroll deck, exactly one clipping
+- **One paper per viewport.** No page scroll, no 78vh panel. Snap-scroll deck, exactly one paper
   visible at rest.
 - **The feed learns.** Every impression, dwell, like, save, hide and open-source event updates
   topic/author affinity with time decay and feeds the next page. No static sort, no repeating the
@@ -45,7 +45,7 @@ display headlines, drop caps, datelines, vermilion stamps.
 
 ## Definition of done
 
-One full-screen clipping per viewport; next/previous by swipe, arrow keys, and buttons; impression
+One full-screen paper per viewport; next/previous by swipe, arrow keys, and buttons; impression
 and dwell tracked; ranker updated from those events; next page has no duplicates and no topic
 monopolies; keyboard and screen-reader usable; `bun run validate` green.
 

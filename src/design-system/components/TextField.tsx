@@ -37,7 +37,7 @@ export function TextField(
       <input
         {...props}
         id={fieldId}
-        className="box-border min-h-touch w-full border-0 border-b border-ink bg-paper px-0 py-2xs font-body text-[1rem] text-ink focus:border-b-[0.125rem] focus:outline-none disabled:text-ink-muted"
+        className="box-border min-h-touch min-w-0 w-full border-0 border-b border-ink bg-paper px-0 py-2xs font-body text-[1rem] text-ink focus:border-b-[0.125rem] focus:outline-none disabled:text-ink-muted"
       />
       {(hint || error) && (
         <Inline gap="xs" align="start" wrap>

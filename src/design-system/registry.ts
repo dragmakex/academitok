@@ -18,6 +18,8 @@ export const registry = {
       "Typed spacing scale mapping to Tailwind @theme classes",
     "foundation/useFocusTrap.ts":
       "Focus trap hook — shared by every modal surface so keyboard dismissal and focus restore cannot drift",
+    "foundation/useVisualViewport.ts":
+      "Visible viewport bounds for fixed modals — keeps sheets and drawers above software keyboards without changing pinch zoom or the server-rendered CSS fallback",
     "foundation/control.ts":
       "The one recipe for every pressable control — 44pt height, caps label, press hook, focus ring and aria-pressed state, so buttons, links and stamps cannot drift apart",
     "foundation/motion.ts":

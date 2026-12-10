@@ -16,3 +16,7 @@
   the venue on every slide without re-budgeting a phone on its side; at 568×320 the abstract got 0px
   and `Responsive.test.tsx` caught it. Fix: any new row on the deck spends height the abstract
   needs; give it a `short:` rule in the same change and run the responsive test before the browser.
+- 2026-12-10: The responsive filter test rendered a made-up dialog without its real action footer,
+  so it passed while the actual Clear/Show papers buttons were cut off on a small phone. Fix:
+  measure the real filter sheet, including footer bounds and hit targets, body scrolling,
+  portrait/landscape, and safe-area/keyboard viewport changes.

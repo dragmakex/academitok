@@ -39,7 +39,7 @@ const factValueClass = "m-0 font-body text-[0.9rem] leading-[1.3]"
  */
 export function PaperPage(props: PaperPageProps) {
   return (
-    <article className="w-full bg-paper text-ink">
+    <article className="min-w-0 w-full wrap-anywhere bg-paper text-ink">
       <div className="grid gap-l md:grid-cols-[minmax(0,1fr)_16rem] md:gap-xl">
         <div className="min-w-0">
           <p className="m-0 border-y border-rule-soft py-2xs text-center font-label text-meta font-bold uppercase tracking-[0.22em] text-ink">
@@ -73,14 +73,14 @@ export function PaperPage(props: PaperPageProps) {
           </p>
         </div>
 
-        <aside className="border-t-[0.125rem] border-ink pt-s md:border-t-0 md:border-l md:border-l-rule-soft md:pl-l">
+        <aside className="min-w-0 border-t-[0.125rem] border-ink pt-s md:border-t-0 md:border-l md:border-l-rule-soft md:pl-l">
           <p className="m-0 font-label text-meta font-bold uppercase tracking-[0.16em]">
             The record
           </p>
-          <dl className="mt-xs m-0 grid grid-cols-2 gap-x-s gap-y-xs">
+          <dl className="mt-xs m-0 grid grid-cols-2 gap-x-s gap-y-xs [&>div]:min-w-0">
             <div>
               <dt className={factLabelClass}>
-                Filed under
+                Topics
               </dt>
               <dd className={factValueClass}>
                 {props.topics.join(", ") || "Research"}
@@ -121,7 +121,7 @@ export function PaperPage(props: PaperPageProps) {
             {props.savedByReaders === 0 ? null : (
               <div>
                 <dt className={factLabelClass}>
-                  Filed by
+                  Saved by
                 </dt>
                 <dd className={factValueClass}>
                   {`${props.savedByReaders} ${
@@ -195,7 +195,7 @@ export function PaperPage(props: PaperPageProps) {
               block
               href={props.bibtexHref}
               variant="secondary"
-              download="academitok-clipping.bib"
+              download="academitok-paper.bib"
             >
               Export BibTeX
             </LinkButton>

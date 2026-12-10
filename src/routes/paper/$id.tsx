@@ -220,7 +220,7 @@ function PaperNotFound() {
   return (
     <Page centered header={<Masthead back={backToFrontPage} />}>
       <EmptyState
-        title="No such clipping in the archive"
+        title="No such paper in the archive"
         description="This link points at a paper the edition has not printed."
         action={
           <LinkButton href="/" variant="secondary">

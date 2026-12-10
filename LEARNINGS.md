@@ -69,9 +69,15 @@ Use `.pi/vision.sh` and stop re-probing.
   filter them; ingestion drops abstracts under 25 words (`minAbstractWords`).
 - 2026-12-10: `touch-action: pan-y pinch-zoom` (`touch-pan-y touch-pinch-zoom`) disables the
   browser's double-tap zoom without blocking pinch zoom or vertical scroll-snap, so a slide can
-  read its own double taps and horizontal swipes. Chromium's `new Touch({...})` + `TouchEvent`
-  dispatch drives React's touch handlers in vitest browser tests.
+  read its own double taps and horizontal swipes. Handler tests dispatch a native `Event` with
+  touch payload properties; desktop WebKit and Firefox do not expose Chromium's `Touch` constructor.
 - 2026-12-10: Add both `motion/react` and `motion/react-m` to Vite's `optimizeDeps.include`.
   Discovering them during Vitest browser execution reloads the iframe and can leave motion
   hooks using a different React dispatcher (`Invalid hook call`). Prebundling both avoids the
   reload; clearing caches alone is not the fix.
+- 2026-12-10: Tailwind 4 emits `wrap-anywhere` (`overflow-wrap: anywhere`), not
+  `overflow-wrap-anywhere`. The latter silently emits no CSS. Use the real utility with
+  `min-w-0`/`minmax(0,1fr)` to prevent long scientific titles or tags from widening grid tracks.
+- 2026-12-10: The built preview sends Secure reader cookies even with runtime
+  `NODE_ENV=development`. Chromium accepts them on HTTP loopback; WebKit needs local HTTPS.
+  Test the production-style cookie flow over HTTPS rather than weakening cookie flags.

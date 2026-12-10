@@ -227,7 +227,7 @@ export const SavedBibtexRoute = HttpRouter
   .pipe(Layer.provideMerge(RateLimiterLive))
 
 /** Attachment name for a single clipping's BibTeX export (SPEC §14). */
-export const paperBibtexFilename = "academitok-clipping.bib"
+export const paperBibtexFilename = "academitok-paper.bib"
 
 /**
  * Answers one clipping as a BibTeX attachment, whichever reader asks.

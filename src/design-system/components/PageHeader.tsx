@@ -6,7 +6,7 @@ import type { ReactNode } from "react"
 
 type PageHeaderProps = {
   readonly title: string
-  readonly description: string
+  readonly description?: string | undefined
   readonly actions?: ReactNode | undefined
 }
 
@@ -29,9 +29,11 @@ export function PageHeader({ actions, description, title }: PageHeaderProps) {
           <Heading as="h1" tone="page">
             {title}
           </Heading>
-          <Text tone="muted">
-            {description}
-          </Text>
+          {description !== undefined && (
+            <Text tone="muted">
+              {description}
+            </Text>
+          )}
         </Stack>
         {actions && (
           <div>

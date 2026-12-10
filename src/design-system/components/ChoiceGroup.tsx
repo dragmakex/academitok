@@ -42,8 +42,8 @@ export function ChoiceGroup<T extends string>(
       role="group"
       aria-label={label}
       className={segmented
-        ? "grid auto-cols-fr grid-flow-col"
-        : "flex flex-wrap gap-xs"}
+        ? "grid min-w-0 auto-cols-[minmax(0,1fr)] grid-flow-col"
+        : "flex min-w-0 flex-wrap gap-xs"}
     >
       {items.map((item) => {
         const chosen = item.key === value

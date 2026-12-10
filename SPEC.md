@@ -13,6 +13,9 @@ Positioning sentence: _"TikTok's rhythm, a newsroom's typography, a researcher's
 
 Success = a reader saves 1–3 papers per 100 impressions without filtering manually, and the
 composition of the feed visibly shifts toward what they actually read.
+Reader-facing copy calls them **papers**, and the saved collection **Saved papers**. The newspaper
+is the typography, not an archive metaphor: no clipping, morgue or filing language in headings,
+messages, accessibility labels, sharing, downloads or install shortcuts.
 
 ## 2. Non-goals (explicitly cut)
 
@@ -52,7 +55,7 @@ is what is wrong, and it is ~3 files.
 ┌──────────────────────────────────────────────┐
 │  /                     full-screen feed deck │  P0
 │  /desk                 account, share        │  P0 (drawer, not route)
-│  /saved                saved clippings       │  P2 (route)
+│  /saved                saved papers          │  P2 (route)
 │  /trending             the deck, trending    │  P1 (route)
 │  /paper/$id            permalink + cite      │  P2 (route)
 │  /privacy              privacy and contact   │  P1 (route)
@@ -66,6 +69,11 @@ link (§5.6).
 The document itself never scrolls. The deck scrolls inside its sheet, and the printed pages
 (`/saved`, `/paper/$id`, `/privacy`) scroll inside their own `main`, so content below the fold
 stays reachable while the deck keeps the viewport.
+
+`/saved` prints one title, **Saved papers**, with no subtitle, archive label or saved-count folio.
+When empty its only message is **No papers saved yet** — no explanation and no call-to-action.
+The normal back navigation remains; populated collections keep topic filters, remove/undo and
+BibTeX export without displaying saved totals.
 
 The app is also installable: `public/manifest.json` declares scope, standalone display, any
 orientation and a white theme and launch colour (the paper), and a hand-rolled `public/sw.js` precaches the shell. The worker skips `/api/`
@@ -92,7 +100,7 @@ none. `deploy/Caddyfile` keeps HSTS, `nosniff`, `X-Frame-Options`, `Referrer-Pol
 
 - Deck is `100dvh`, `overflow-y: auto`, `scroll-snap-type: y mandatory`, one child per paper with
   `scroll-snap-align: start`.
-- Exactly one clipping at rest. Nothing else on screen except the rail, folio and masthead strip.
+- Exactly one paper at rest. Nothing else on screen except the rail, folio and masthead strip.
 - The nameplate never scrolls away. Under it, one line holds the edition tabs (Front page ·
   Trending) and the Filter opener; while the deck is narrowed a second line prints every condition
   as a removable pill (§5.7). No page title, folio line or count repeats them.
@@ -102,27 +110,27 @@ none. `deploy/Caddyfile` keeps HSTS, `nosniff`, `X-Frame-Options`, `Referrer-Pol
 
 ### 5.2 Navigation and actions
 
-| Input                                               | Action            | Notes                                                                  |
-| --------------------------------------------------- | ----------------- | ---------------------------------------------------------------------- |
-| Swipe up / wheel down / `ArrowDown` / `j` / `Space` | next clipping     | `Space` respects focused element                                       |
-| Swipe down / wheel up / `ArrowUp` / `k`             | previous clipping | Re-emitting `previous` never re-arms the impression                    |
-| Double-tap / double-click / `l` / rail heart        | like              | needs an account (§5.8); the heart prints red; a double tap only likes |
-| `s` / rail bookmark                                 | save              | needs an account (§5.8); the bookmark prints blue; no notice           |
-| `h` / rail eye-slash                                | hide              | removes from feed, topic affinity penalty, undo via notice (5s)        |
-| `o` / "Read the paper" / swipe left                 | open source       | new tab, `rel="noopener noreferrer"`, tracked; the sheet is no link    |
-| a tag pill on the sheet                             | narrow the deck   | a topic tag adds the topic, any other tag the keyword (§5.7)           |
-| `d` / nameplate menu                                | open desk drawer  | focus trap, `Esc` closes                                               |
-| `?`                                                 | shortcut sheet    | focus trap, `Esc` closes, rows read the key table                      |
+| Input                                               | Action           | Notes                                                                  |
+| --------------------------------------------------- | ---------------- | ---------------------------------------------------------------------- |
+| Swipe up / wheel down / `ArrowDown` / `j` / `Space` | next paper       | `Space` respects focused element                                       |
+| Swipe down / wheel up / `ArrowUp` / `k`             | previous paper   | Re-emitting `previous` never re-arms the impression                    |
+| Double-tap / double-click / `l` / rail heart        | like             | needs an account (§5.8); the heart prints red; a double tap only likes |
+| `s` / rail bookmark                                 | save             | needs an account (§5.8); the bookmark prints blue; no notice           |
+| `h` / rail eye-slash                                | hide             | removes from feed, topic affinity penalty, undo via notice (5s)        |
+| `o` / "Read the paper" / swipe left                 | open source      | new tab, `rel="noopener noreferrer"`, tracked; the sheet is no link    |
+| a tag pill on the sheet                             | narrow the deck  | a topic tag adds the topic, any other tag the keyword (§5.7)           |
+| `d` / nameplate menu                                | open desk drawer | focus trap, `Esc` closes                                               |
+| `?`                                                 | shortcut sheet   | focus trap, `Esc` closes, rows read the key table                      |
 
 The rail is a band under the sheet, aligned to the text column: like, save, share and hide stamps
 at the leading edge, previous/next chevrons at the trailing edge. Notices float above it, never on
 it. Deck shortcuts are off while the onboarding picks hold the screen.
 
-### 5.3 Slide anatomy (the clipping)
+### 5.3 Slide anatomy (the paper)
 
 ```
 ┌─────────────────────────────────────────────────┐ full-bleed nameplate band
-│ [≡]               AcademiTok               [▥]  │ desk opener · wordmark · saved clippings
+│ [≡]               AcademiTok               [▥]  │ desk opener · wordmark · saved papers
 ├─────────────────────────────────────────────────┤ heavy ink rule
 │  FRONT PAGE   TRENDING                [FILTER·2] │ edition tabs · filter opener
 │  (AI ×) (LARGE LANGUAGE MODELS ×) CLEAR          │ only while narrowed (§5.7)
@@ -241,16 +249,19 @@ The newspaper is the look; Apple's Human Interface Guidelines are the floor unde
 - **One control recipe.** Buttons, links drawn as buttons, glyph stamps and choice sets share
   `foundation/control.ts`: 44pt on both edges, caps label, press stamp, rem focus ring, pressed
   state from `aria-pressed`. One `primary` per screen.
-- **Navigation where Apple puts it.** The deck: desk opener leading, saved clippings trailing.
+- **Navigation where Apple puts it.** The deck: desk opener leading, saved papers trailing.
   Every printed page (`/saved`, `/paper/$id`, `/privacy`, sign-in, not found, error): a back
-  control at the
-  leading edge named for its destination ("Front page"), the page's one extra action trailing.
+  control at the leading edge named for its destination ("Front page"), the page's one extra
+  action trailing.
 - **The desk is two buttons and a link.** Sign in (or Sign out, the address under it), Share
   AcademiTok, which opens the share sheet or copies the link, and Privacy and contact. Close is
-  the only thing above them. Filters open from the line under the nameplate and saved clippings
+  the only thing above them. Filters open from the line under the nameplate and saved papers
   from the nameplate, and from nowhere else; Trending is a tab under the nameplate.
 - **Pop-ups are one sheet.** The welcome card, the filter sheet, the sign-in sheet and the shortcut
   sheet are all `Dialog`: title row, scrolling body, pinned footer, focus trapped, Escape closes.
+  Header and footer must fit the available viewport, including safe areas and the keyboard;
+  only the middle content scrolls. Clear and Show papers remain entirely visible and clickable
+  on 320×568 and 375×667 phones, upright and in landscape, while every topic and tag is reachable.
 - **Undo over confirm.** Hide and remove act at once and offer Undo in a notice.
 - **Every screen.** 320×568 upright and on its side up to a 4K TV; safe-area insets respected;
   `src/component/Responsive.test.tsx` holds the 44pt floor and the no-sideways-scroll rule there.
@@ -262,7 +273,7 @@ A deck is a `FeedQuery`: an order, any number of topics and any number of tags. 
 when its primary topic is one of the topics (none chosen: any) and it carries one of the tags,
 compared without case (none chosen: any). The filter sheet edits a draft — Order (For you ·
 Latest · Most cited, segmented; absent on trending, whose order is the edition), Topics (24
-pills, any number), Tags (the ones picked up from clippings) — and reprints the deck once, on
+pills, any number), Tags (the ones picked up from papers) — and reprints the deck once, on
 "Show papers". A tag pressed on a slide adds itself at once: a topic name as a topic, anything
 else as a keyword. The opener is a bare funnel at the trailing edge of the line under the
 nameplate: no word, no box, filled while anything narrows the deck. While it does, that line

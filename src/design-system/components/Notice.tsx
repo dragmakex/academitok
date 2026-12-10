@@ -50,7 +50,7 @@ function NoticeLine({ action, label, placement = "edge" }: NoticeLineProps) {
     <m.div
       inert={!present}
       className={cx(
-        "pointer-events-none fixed inset-x-0 bottom-0 z-50 flex justify-center px-m",
+        "pointer-events-none fixed inset-x-0 bottom-0 z-50 flex justify-center pr-[max(1rem,env(safe-area-inset-right))] pl-[max(1rem,env(safe-area-inset-left))]",
         placement === "rail"
           ? "pb-[calc(max(0.5rem,env(safe-area-inset-bottom))+4rem)]"
           : "pb-[max(1rem,env(safe-area-inset-bottom))]",
@@ -63,7 +63,7 @@ function NoticeLine({ action, label, placement = "edge" }: NoticeLineProps) {
       <div className="pointer-events-auto flex min-h-touch w-full max-w-[24rem] items-center justify-between gap-m border-[0.125rem] border-ink bg-paper py-2xs pr-s pl-m">
         <p
           role="status"
-          className="m-0 font-label text-control font-bold uppercase text-ink"
+          className="m-0 min-w-0 wrap-anywhere font-label text-control font-bold uppercase text-ink"
         >
           {label}
         </p>

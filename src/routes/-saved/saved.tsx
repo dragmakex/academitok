@@ -34,7 +34,7 @@ export function SavedPage(
     { readonly label: string; readonly action: NoticeAction } | null
   >(null)
   const page = pageAsync._tag === "Success" ? pageAsync.value : undefined
-  const topicCounts = new Map<Topic, number>()
+  const topics = new Set<Topic>()
 
   useEffect(() => {
     if (notice === null) {
@@ -46,35 +46,28 @@ export function SavedPage(
 
   for (const item of page?.items ?? []) {
     for (const topic of item.paper.topics) {
-      topicCounts.set(topic, (topicCounts.get(topic) ?? 0) + 1)
+      topics.add(topic)
     }
   }
 
   const choices: ReadonlyArray<{
     readonly key: TopicFilter
     readonly label: string
-    readonly count: number
   }> = [
-    { key: "All", label: "All", count: page?.items.length ?? 0 },
-    ...[...topicCounts].map(([topic, count]) => ({
-      key: topic,
-      label: topic,
-      count,
-    })),
+    { key: "All", label: "All" },
+    ...[...topics].map((topic) => ({ key: topic, label: topic })),
   ]
   const items = topic === "All"
     ? page?.items ?? []
     : (page?.items ?? []).filter((item) => item.paper.topics.includes(topic))
-  const filed = page?.items.length ?? 0
+  const hasSavedPapers = (page?.items.length ?? 0) > 0
 
   return (
     <Page
       header={
         <Masthead
           back={backToFrontPage}
-          left="The morgue file"
-          right={`${filed} filed`}
-          trailing={filed > 0
+          trailing={hasSavedPapers
             ? (
               <LinkButton
                 href="/api/saved.bib"
@@ -89,38 +82,25 @@ export function SavedPage(
       }
     >
       <Stack gap="l">
-        <PageHeader
-          title="Saved clippings"
-          description="Every paper you saved while reading, ready to cite."
-        />
+        <PageHeader title="Saved papers" />
 
         {pageAsync._tag === "Failure"
           ? (
             <ErrorState
-              title="The morgue file is locked"
-              description="Saved clippings could not be read. Try again."
-              actionLabel="Reload clippings"
+              title="Saved papers are unavailable"
+              description="Saved papers could not be read. Try again."
+              actionLabel="Reload papers"
               onAction={refresh}
             />
           )
           : page === undefined
           ? (
             <Text tone="label">
-              Reading the morgue file…
+              Loading saved papers…
             </Text>
           )
           : page.items.length === 0
-          ? (
-            <EmptyState
-              title="No clippings saved yet"
-              description="Press Save in the rail of any paper and it is filed on this page."
-              action={
-                <LinkButton variant="secondary" href="/">
-                  Read the front page
-                </LinkButton>
-              }
-            />
-          )
+          ? <EmptyState title="No papers saved yet" />
           : (
             <>
               <ChoiceGroup

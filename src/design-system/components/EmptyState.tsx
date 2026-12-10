@@ -6,12 +6,12 @@ import type { ReactNode } from "react"
 
 type EmptyStateProps = {
   readonly title: string
-  readonly description: string
+  readonly description?: string | undefined
   readonly action?: ReactNode | undefined
 }
 
 /**
- * Standard empty-state pattern: a centred title, one line of guidance and at
+ * Standard empty-state pattern: a centred title, optional guidance and at
  * most one way forward. `ErrorState` prints the same layout.
  *
  * Uses `role="status"` so assistive technology announces the
@@ -31,9 +31,11 @@ export function EmptyState({ action, description, title }: EmptyStateProps) {
           <Heading as="h2" tone="section">
             {title}
           </Heading>
-          <Text tone="muted" align="center">
-            {description}
-          </Text>
+          {description !== undefined && (
+            <Text tone="muted" align="center">
+              {description}
+            </Text>
+          )}
           {action}
         </Stack>
       </Card>

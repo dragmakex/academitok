@@ -27,6 +27,27 @@ abreast, however many agents there are; tasks cut by ownership can all run at on
 
 ---
 
+## Requested follow-ups
+
+- [ ] **74. Saved papers, without archive copy.** `/saved` has the single title `Saved papers`,
+      no subtitle, no archive label and no saved-total count. Empty means only `No papers saved yet`,
+      with no guidance or front-page action. Preserve back navigation and populated filtering,
+      remove/undo and export. Use papers in every reader-facing message, metadata, accessible name,
+      download and install shortcut; no clipping or morgue vocabulary.
+      Accept: real empty/populated/error saved-page tests and affected output/caller tests pass;
+      browser verification confirms the minimal empty page and the saved navigation name.
+- [ ] **75. Responsive components and complete sheets.** Audit complete compositions and shared
+      controls, including the actual filter sheet with all topics, long tags and its footer. Fix the
+      shared height/overflow constraint so the title and action row stay inside the available viewport
+      and only the body scrolls, without shrinking touch targets. Audit long text and enlarged text,
+      onboarding, notices, drawers, form controls, paper details and saved rows.
+      Accept: Clear and Show papers are fully visible and hittable on 320×568 and 375×667 phones
+      upright and in landscape; every topic/tag is scroll-reachable; no horizontal overflow or
+      clipped labels across the phone/tablet/desktop matrix. Verify Chromium and WebKit surfaces,
+      keyboard-sized viewport changes, focus/dismissal, reduced motion and 44pt hit targets.
+
+---
+
 ## Wave 1 — implemented, awaiting review and merge
 
 65–71 close the remaining repository gaps from the 2026-11-24 launch review; 72 and 73 are the
@@ -1668,3 +1689,9 @@ SPEC §17.2 now says 24 topics.
   says so. Decide whether launch wants replay.
 - **Client reading of a refused call.** `RateLimited.retryAfterSeconds` reaches the client and
   nothing reads it; a refusal shows as the ordinary failure notice.
+- **WebKit page-hide transport warning.** The local HTTPS device audit passed its saved-page,
+  filter-footer, scrolling and keyboard-sized viewport assertions, but WebKit reported RPC
+  access-control errors when the unchanged page-hide impression flush ran during document
+  navigation. Keep this transport issue separate from the layout fix; do not claim a clean
+  end-to-end WebKit console. One rapid-resize run also emitted a non-finite animation warning,
+  not reproduced in subsequent runs or the cross-browser component tests.

@@ -132,9 +132,9 @@ export function reactionFailureNotice(
     case "like":
       return "Could not record the like"
     case "bookmark":
-      return "Could not file the clipping"
+      return "Could not save the paper"
     case "hide":
-      return "Could not hide the clipping"
+      return "Could not hide the paper"
     case "open-site":
       return "Could not record the opening"
   }

@@ -40,6 +40,10 @@ test("renders the clipping and copies its citation", async () => {
       page.getByRole("heading", { name: "Notes on the Analytical Engine" }),
     )
     .toBeVisible()
+  await expect.element(page.getByText("Topics", { exact: true })).toBeVisible()
+  await expect
+    .element(page.getByText("Saved by", { exact: true }))
+    .toBeVisible()
   await expect.element(page.getByText(citation)).toBeVisible()
 
   await page.getByRole("button", { name: "Copy citation" }).click()
@@ -55,6 +59,9 @@ test("renders the clipping and copies its citation", async () => {
   await expect
     .element(page.getByRole("link", { name: "Export BibTeX" }))
     .toHaveAttribute("href", "/api/paper.bib?id=10.1000%2Fa%20b")
+  await expect
+    .element(page.getByRole("link", { name: "Export BibTeX" }))
+    .toHaveAttribute("download", "academitok-paper.bib")
 })
 
 const markupFor = (
@@ -89,12 +96,12 @@ const markupFor = (
 test("prints who filed the clipping", () => {
   const markup = markupFor(3)
 
-  expect(markup).toContain("Filed by")
+  expect(markup).toContain("Saved by")
   expect(markup).toContain("3 readers")
 })
 
 test("omits the filing fact when nobody filed it", () => {
-  expect(markupFor(0)).not.toContain("Filed by")
+  expect(markupFor(0)).not.toContain("Saved by")
 })
 
 test("prints who opened the clipping's source", () => {
@@ -142,6 +149,6 @@ test("exports the clipping beside the citation control", () => {
 
   expect(markup.match(/Export BibTeX/g)).toHaveLength(1)
   expect(markup).toContain("href=\"/api/paper.bib?id=10.1000%2Fa%20b\"")
-  expect(markup).toContain("download=\"academitok-clipping.bib\"")
+  expect(markup).toContain("download=\"academitok-paper.bib\"")
   expect(markup).toContain("Copy citation")
 })

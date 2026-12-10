@@ -24,7 +24,7 @@ export function StatCard(
 ) {
   return (
     <Card tone={tone === "default" ? "subtle" : tone}>
-      <div className="flex items-baseline justify-between gap-s">
+      <div className="flex flex-wrap items-baseline justify-between gap-s">
         <Text tone="label" as="span">
           {label}
         </Text>

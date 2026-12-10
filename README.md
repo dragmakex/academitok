@@ -28,7 +28,7 @@ nearly run through a topic, the catalog reads that topic one page deeper, so no 
 ends. A frozen seed edition keeps the deck readable when the source is unavailable. AcademiTok
 stores and serves metadata only — no PDFs and no full text.
 
-The whole clipping is the outbound link. When a reader taps **Read the paper**, they land on the
+Only the **Read the paper** link or a left swipe opens the source. Readers land on the
 publisher or DOI page and use whatever access their institution, library or the publisher already
 gives them. There is no password: the desk lives in a first-party cookie per browser, and an
 optional email magic link (offered at the end of onboarding) carries that desk to every device.

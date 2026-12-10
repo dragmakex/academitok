@@ -68,12 +68,12 @@ export function CopyBlock(
   }
 
   return (
-    <div className="flex flex-col gap-s border border-ink p-s">
+    <div className="flex min-w-0 flex-col gap-s border border-ink p-s">
       <div>
-        <p className="m-0 font-label text-meta font-bold uppercase tracking-[0.16em] text-ink-muted">
+        <p className="m-0 wrap-anywhere font-label text-meta font-bold uppercase tracking-[0.16em] text-ink-muted">
           {label}
         </p>
-        <p className="mt-2xs m-0 whitespace-pre-line break-words font-body text-[0.875rem] leading-[1.45]">
+        <p className="mt-2xs m-0 whitespace-pre-line wrap-anywhere font-body text-[0.875rem] leading-[1.45]">
           {text}
         </p>
       </div>
