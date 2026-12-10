@@ -9,7 +9,7 @@ The feed learns from impressions, dwell time, likes, saves, hides, and source op
 - [`PROMPT.md`](./PROMPT.md) — product brief and delivery constraints
 - [`SPEC.md`](./SPEC.md) — product, interaction, ranking, data, and testing requirements
 - [`AGENTS.md`](./AGENTS.md) — repository architecture and working rules
-- [`TASKS.md`](./TASKS.md) — ordered implementation queue
+- [`TASKS.md`](./TASKS.md) — task graph: what is open, what each task owns, what is done
 
 ## Stack
 

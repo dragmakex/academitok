@@ -1,10 +1,13 @@
 # AcademiTok — Agent Prompt
 
-## Start here: you are executing a work queue
+## Start here: you are executing a work graph
 
-Open `TASKS.md` and implement **the first unchecked task**. Implement only that task.
-Then `bun run validate`, commit, and tick the box. If the task is already satisfied,
-tick it with the satisfying commit and take the next one.
+Open `TASKS.md` and read its first section: it says which unchecked tasks are free to start
+and how to work one. Working alone, implement **the first unchecked task that is free to
+start** and only that task, then `bun run validate`, commit, and tick the box. Handed a task
+number as one lane of a wave, touch only the files that task owns and leave the commit, the
+tick and `bun run validate` to the integrator. If a task is already satisfied, tick it with
+the satisfying commit and take the next one.
 
 Do not audit the repository, do not summarise what P0 already does, and never answer
 "already implemented, no changes" — that answer is a loop with no exit. If every box is
