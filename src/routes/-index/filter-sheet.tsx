@@ -4,7 +4,7 @@ import { ChoiceGroup } from "@/design-system/components/ChoiceGroup"
 import { Dialog } from "@/design-system/components/Dialog"
 import { PillGroup } from "@/design-system/components/PillGroup"
 import { Text } from "@/design-system/components/Text"
-import { Inline } from "@/design-system/primitives/Inline"
+import { Grid } from "@/design-system/primitives/Grid"
 import { Stack } from "@/design-system/primitives/Stack"
 import { useState } from "react"
 
@@ -23,6 +23,7 @@ const topicChoices = Topic.literals.map((topic) => ({
 }))
 
 type FilterSheetProps = {
+  readonly open: boolean
   /** The deck as it is printed now; the sheet edits a copy until applied. */
   readonly query: FeedQuery
   /** The trending edition keeps its own order, so the sheet hides Order. */
@@ -34,28 +35,37 @@ type FilterSheetProps = {
 /**
  * Edits what the deck prints: its order, any number of topics and the tags
  * picked up from clippings. Choices stay a draft until "Show papers", so a
- * reader picking five topics reprints the deck once, not five times. Mount it
- * only while open: every opening starts from the printed deck.
+ * reader picking five topics reprints the deck once, not five times. Every
+ * opening starts from the printed deck; it stays mounted so that, like every
+ * other sheet, it can leave the way it came.
  * @param props - Sheet props.
  * @param props.onApply - Called with the edited deck.
  * @param props.onClose - Closes without applying.
+ * @param props.open - Whether the sheet is shown.
  * @param props.query - The printed deck.
  * @param props.trending - Whether this is the trending edition.
- * @returns The open filter sheet.
+ * @returns The filter sheet.
  */
 export function FilterSheet(
-  { onApply, onClose, query, trending }: FilterSheetProps,
+  { onApply, onClose, open, query, trending }: FilterSheetProps,
 ) {
   const [draft, setDraft] = useState(query)
+  const [wasOpen, setWasOpen] = useState(open)
+  if (open !== wasOpen) {
+    setWasOpen(open)
+    if (open) {
+      setDraft(query)
+    }
+  }
 
   return (
     <Dialog
-      open
+      open={open}
       title="Filters"
       closeLabel="Close"
       onClose={onClose}
       footer={
-        <Inline gap="s" align="between">
+        <Grid layout="actions">
           <Button
             variant="secondary"
             onClick={() =>
@@ -70,7 +80,7 @@ export function FilterSheet(
           <Button onClick={() => onApply(draft)}>
             Show papers
           </Button>
-        </Inline>
+        </Grid>
       }
     >
       <Stack gap="l">

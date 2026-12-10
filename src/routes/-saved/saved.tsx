@@ -9,9 +9,11 @@ import { Page } from "@/design-system/components/Page"
 import { PageHeader } from "@/design-system/components/PageHeader"
 import { PaperSlide } from "@/design-system/components/PaperSlide"
 import { Text } from "@/design-system/components/Text"
+import { Presence } from "@/design-system/primitives/Presence"
 import { Stack } from "@/design-system/primitives/Stack"
 import { clippingTags } from "@/features/papers/labels"
 import { useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react"
+import { Bookmark } from "lucide-react"
 import { useEffect, useState } from "react"
 import { savedPageAtom, toggleSavedPaperAtom } from "../-index/atoms"
 import { backToFrontPage } from "../-lib/navigation"
@@ -33,7 +35,7 @@ export function SavedPage(
     { readonly label: string; readonly action: NoticeAction } | null
   >(null)
   const page = pageAsync._tag === "Success" ? pageAsync.value : undefined
-  const topicCounts = new Map<Topic, number>()
+  const topics = new Set<Topic>()
 
   useEffect(() => {
     if (notice === null) {
@@ -45,35 +47,28 @@ export function SavedPage(
 
   for (const item of page?.items ?? []) {
     for (const topic of item.paper.topics) {
-      topicCounts.set(topic, (topicCounts.get(topic) ?? 0) + 1)
+      topics.add(topic)
     }
   }
 
   const choices: ReadonlyArray<{
     readonly key: TopicFilter
     readonly label: string
-    readonly count: number
   }> = [
-    { key: "All", label: "All", count: page?.items.length ?? 0 },
-    ...[...topicCounts].map(([topic, count]) => ({
-      key: topic,
-      label: topic,
-      count,
-    })),
+    { key: "All", label: "All" },
+    ...[...topics].map((topic) => ({ key: topic, label: topic })),
   ]
   const items = topic === "All"
     ? page?.items ?? []
     : (page?.items ?? []).filter((item) => item.paper.topics.includes(topic))
-  const filed = page?.items.length ?? 0
+  const hasSavedPapers = (page?.items.length ?? 0) > 0
 
   return (
     <Page
       header={
         <Masthead
           back={backToFrontPage}
-          left="The morgue file"
-          right={`${filed} filed`}
-          trailing={filed > 0
+          trailing={hasSavedPapers
             ? (
               <LinkButton
                 href="/api/saved.bib"
@@ -88,38 +83,25 @@ export function SavedPage(
       }
     >
       <Stack gap="l">
-        <PageHeader
-          title="Saved clippings"
-          description="Every paper you saved while reading, ready to cite."
-        />
+        <PageHeader title="Saved papers" icon={Bookmark} />
 
         {pageAsync._tag === "Failure"
           ? (
             <ErrorState
-              title="The morgue file is locked"
-              description="Saved clippings could not be read. Try again."
-              actionLabel="Reload clippings"
+              title="Saved papers are unavailable"
+              description="Saved papers could not be read. Try again."
+              actionLabel="Reload papers"
               onAction={refresh}
             />
           )
           : page === undefined
           ? (
             <Text tone="label">
-              Reading the morgue file…
+              Loading saved papers…
             </Text>
           )
           : page.items.length === 0
-          ? (
-            <EmptyState
-              title="No clippings saved yet"
-              description="Press Save in the rail of any paper and it is filed on this page."
-              action={
-                <LinkButton variant="secondary" href="/">
-                  Read the front page
-                </LinkButton>
-              }
-            />
-          )
+          ? <EmptyState title="No papers saved yet" />
           : (
             <>
               <ChoiceGroup
@@ -137,52 +119,53 @@ export function SavedPage(
                 )
                 : (
                   <Stack gap="xs">
-                    {items.map((item) => (
-                      <PaperSlide
-                        key={item.paper.id}
-                        variant="compact"
-                        id={item.paper.id}
-                        title={item.paper.title}
-                        authors={item.paper.authors.join(", ")}
-                        venue={item.paper.venue}
-                        year={item.paper.year}
-                        abstract={item.paper.summary}
-                        accessLabel={item.paper.access === "open"
-                          ? "Open access"
-                          : item.accessible
-                          ? "Institution access"
-                          : "Source access"}
-                        siteLabel={item.paper.site}
-                        citations={item.paper.citations}
-                        readMinutes={item.paper.readMinutes}
-                        topics={item.paper.topics}
-                        tags={clippingTags(item.paper)}
-                        externalUrl={item.paper.externalUrl}
-                        filedByOthers={audience[item.paper.id] ?? 0}
-                        onUnsave={() => {
-                          toggleSaved(item.paper.id)
-                          setNotice({
-                            label: "Removed",
-                            action: {
-                              label: "Undo",
-                              onAction: () => {
-                                setNotice(null)
-                                toggleSaved(item.paper.id)
+                    {/* A removed clipping leaves; the rows under it close the gap. */}
+                    <Presence>
+                      {items.map((item) => (
+                        <PaperSlide
+                          key={item.paper.id}
+                          variant="compact"
+                          id={item.paper.id}
+                          title={item.paper.title}
+                          authors={item.paper.authors.join(", ")}
+                          venue={item.paper.venue}
+                          year={item.paper.year}
+                          abstract={item.paper.summary}
+                          accessLabel={item.paper.access === "open"
+                            ? "Open access"
+                            : item.accessible
+                            ? "Institution access"
+                            : "Source access"}
+                          siteLabel={item.paper.site}
+                          citations={item.paper.citations}
+                          readMinutes={item.paper.readMinutes}
+                          topics={item.paper.topics}
+                          tags={clippingTags(item.paper)}
+                          externalUrl={item.paper.externalUrl}
+                          filedByOthers={audience[item.paper.id] ?? 0}
+                          onUnsave={() => {
+                            toggleSaved(item.paper.id)
+                            setNotice({
+                              label: "Removed",
+                              action: {
+                                label: "Undo",
+                                onAction: () => {
+                                  setNotice(null)
+                                  toggleSaved(item.paper.id)
+                                },
                               },
-                            },
-                          })
-                        }}
-                      />
-                    ))}
+                            })
+                          }}
+                        />
+                      ))}
+                    </Presence>
                   </Stack>
                 )}
             </>
           )}
       </Stack>
 
-      {notice === null
-        ? null
-        : <Notice label={notice.label} action={notice.action} />}
+      <Notice label={notice?.label} action={notice?.action} />
     </Page>
   )
 }

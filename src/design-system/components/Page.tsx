@@ -1,3 +1,4 @@
+import { usePressAnswer } from "@/design-system/foundation/motion-engine"
 import type { ReactNode } from "react"
 
 type PageProps = {
@@ -18,6 +19,12 @@ type PageProps = {
  * its own scroll container; without that, anything below the fold is
  * unreachable. Side and bottom padding clear the device's safe areas.
  *
+ * Every screen is composed on a `Page`, so this is where every control learns
+ * to answer a press (`usePressAnswer`). A printed page arrives in order: the
+ * nameplate with the first paint, its content a step after
+ * (`animate-arrive-line` — CSS and opacity only, so it never waits on a
+ * script and never moves anything a test measures).
+ *
  * @param props - Page props.
  * @param props.centered - Whether the content is a single centred message.
  * @param props.children - Page content.
@@ -28,6 +35,8 @@ type PageProps = {
 export function Page(
   { centered = false, children, fullBleed = false, header }: PageProps,
 ) {
+  usePressAnswer()
+
   if (fullBleed) {
     return (
       <main className="min-h-screen bg-paper">
@@ -42,7 +51,7 @@ export function Page(
         {header}
         {centered
           ? (
-            <div className="flex flex-1 flex-col py-xl">
+            <div className="flex flex-1 flex-col py-xl motion-safe:animate-arrive-line">
               {/* `my-auto`, not `justify-center`: a message taller than the screen keeps its top. */}
               <div className="my-auto">
                 {children}
@@ -50,7 +59,7 @@ export function Page(
             </div>
           )
           : (
-            <div className="pt-l">
+            <div className="pt-l motion-safe:animate-arrive-line">
               {children}
             </div>
           )}

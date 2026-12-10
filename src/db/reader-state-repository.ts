@@ -46,6 +46,12 @@ import {
   type AccountsRepository,
   makeAccountsRepository,
 } from "./account-repository"
+import {
+  type MigrationExecutor,
+  pgliteMigrationExecutor,
+  postgresMigrationExecutor,
+  runMigrations,
+} from "./migrations"
 
 type RepositoryDatabaseConfig =
   | {
@@ -207,174 +213,16 @@ const impressionTtlMs = 90 * 24 * 60 * 60 * 1000
 export const impressionCutoff = (now: Date): Date =>
   new Date(now.getTime() - impressionTtlMs)
 
-const createReaderStateTablesSql = `
-  CREATE TABLE IF NOT EXISTS reader_state (
-    id text PRIMARY KEY,
-    state_json text NOT NULL,
-    updated_at timestamptz NOT NULL
-  );
-  CREATE TABLE IF NOT EXISTS papers (
-    id text PRIMARY KEY,
-    title text NOT NULL,
-    abstract text NOT NULL,
-    summary text NOT NULL DEFAULT '',
-    year integer NOT NULL,
-    published_on date,
-    venue text NOT NULL,
-    established_journal boolean NOT NULL DEFAULT false,
-    authors jsonb NOT NULL,
-    topics jsonb NOT NULL,
-    tags jsonb NOT NULL DEFAULT '[]'::jsonb,
-    citations integer NOT NULL,
-    read_minutes integer NOT NULL DEFAULT 0,
-    site text NOT NULL,
-    source text NOT NULL DEFAULT 'openalex',
-    external_url text,
-    is_open_access boolean NOT NULL,
-    allowed_institutions jsonb,
-    fetched_at timestamptz NOT NULL,
-    primary_topic text NOT NULL
-      GENERATED ALWAYS AS (coalesce(topics->>0, '')) STORED
-  );
-  ALTER TABLE papers ADD COLUMN IF NOT EXISTS summary text NOT NULL DEFAULT '';
-  ALTER TABLE papers ADD COLUMN IF NOT EXISTS read_minutes integer NOT NULL DEFAULT 0;
-  ALTER TABLE papers
-    ADD COLUMN IF NOT EXISTS source text NOT NULL DEFAULT 'openalex';
-  ALTER TABLE papers ADD COLUMN IF NOT EXISTS allowed_institutions jsonb;
-  -- Rows pooled before journal standing and tags existed carry neither, and
-  -- some are invented seed clippings an earlier catalog mixed in. Add the
-  -- columns once, drop the seed rows and expire the rest so the next request
-  -- refetches real metadata instead of waiting out the pool's 24 hours.
-  DO $$ BEGIN
-    IF NOT EXISTS (
-      SELECT 1 FROM information_schema.columns
-      WHERE table_schema = current_schema()
-        AND table_name = 'papers'
-        AND column_name = 'tags'
-    ) THEN
-      ALTER TABLE papers
-        ADD COLUMN established_journal boolean NOT NULL DEFAULT false,
-        ADD COLUMN tags jsonb NOT NULL DEFAULT '[]'::jsonb;
-      DELETE FROM papers WHERE source = 'curated';
-      UPDATE papers SET fetched_at = to_timestamp(0);
-    END IF;
-  END $$;
-  CREATE TABLE IF NOT EXISTS impressions (
-    id text PRIMARY KEY,
-    reader_id text NOT NULL,
-    paper_id text NOT NULL,
-    shown_at timestamptz NOT NULL,
-    dwell_ms integer,
-    position integer NOT NULL,
-    exploration boolean NOT NULL DEFAULT false
-  );
-  CREATE TABLE IF NOT EXISTS reactions (
-    id text PRIMARY KEY,
-    reader_id text NOT NULL,
-    paper_id text NOT NULL,
-    kind text NOT NULL,
-    active boolean NOT NULL,
-    created_at timestamptz NOT NULL
-  );
-  CREATE TABLE IF NOT EXISTS reader_profiles (
-    id text PRIMARY KEY,
-    name text NOT NULL,
-    institution text NOT NULL,
-    beats jsonb NOT NULL,
-    onboarded_at timestamptz NOT NULL
-  );
-  CREATE TABLE IF NOT EXISTS feed_sessions (
-    id text PRIMARY KEY,
-    reader_id text NOT NULL,
-    seen_paper_ids jsonb NOT NULL DEFAULT '[]'::jsonb,
-    cursor text,
-    updated_at timestamptz NOT NULL
-  );
-  ALTER TABLE feed_sessions
-    ADD COLUMN IF NOT EXISTS seen_paper_ids jsonb NOT NULL DEFAULT '[]'::jsonb;
-  ALTER TABLE feed_sessions
-    ADD COLUMN IF NOT EXISTS updated_at timestamptz NOT NULL DEFAULT now();
-  -- The unused first shape required these; relax them so older databases accept new rows.
-  ALTER TABLE feed_sessions ADD COLUMN IF NOT EXISTS cursor text;
-  ALTER TABLE feed_sessions ALTER COLUMN cursor DROP NOT NULL;
-  ALTER TABLE feed_sessions ADD COLUMN IF NOT EXISTS started_at timestamptz;
-  ALTER TABLE feed_sessions ALTER COLUMN started_at DROP NOT NULL;
-  CREATE INDEX IF NOT EXISTS feed_sessions_updated_at_idx
-    ON feed_sessions (updated_at);
-  CREATE TABLE IF NOT EXISTS accounts (
-    id text PRIMARY KEY,
-    email text NOT NULL UNIQUE,
-    reader_id text NOT NULL,
-    created_at timestamptz NOT NULL
-  );
-  CREATE TABLE IF NOT EXISTS account_readers (
-    account_id text NOT NULL,
-    reader_id text NOT NULL,
-    claimed_at timestamptz NOT NULL,
-    PRIMARY KEY (account_id, reader_id)
-  );
-  CREATE INDEX IF NOT EXISTS account_readers_reader_idx
-    ON account_readers (reader_id);
-  CREATE TABLE IF NOT EXISTS login_tokens (
-    id text PRIMARY KEY,
-    email text NOT NULL,
-    token_hash text NOT NULL UNIQUE,
-    reader_id text NOT NULL,
-    created_at timestamptz NOT NULL,
-    expires_at timestamptz NOT NULL,
-    consumed_at timestamptz
-  );
-  CREATE INDEX IF NOT EXISTS login_tokens_email_idx
-    ON login_tokens (email, created_at);
-  CREATE INDEX IF NOT EXISTS impressions_reader_shown_idx
-    ON impressions (reader_id, shown_at);
-  CREATE INDEX IF NOT EXISTS impressions_shown_at_idx
-    ON impressions (shown_at);
-  CREATE INDEX IF NOT EXISTS reactions_reader_created_idx
-    ON reactions (reader_id, created_at);
-  CREATE INDEX IF NOT EXISTS reactions_paper_kind_created_idx
-    ON reactions (paper_id, kind, created_at);
-  CREATE INDEX IF NOT EXISTS papers_fetched_at_idx
-    ON papers (fetched_at);
-  -- The pool used to be one keyword search per topic, refetched daily: rows
-  -- filed under whatever topic word their text happened to contain, many of
-  -- them dated in the future. The catalog now reads each topic's stream from
-  -- the source's taxonomy and keeps what it reads, so the old rows would be
-  -- offered forever. Once, drop every row no reader has seen or reacted to
-  -- (saved shelves and histories still need the rest) and unfile what stays:
-  -- a kept paper is refiled when a stream returns it.
-  DO $$ BEGIN
-    IF to_regclass('catalog_streams') IS NULL THEN
-      DELETE FROM papers
-      WHERE id NOT IN (
-        SELECT paper_id FROM reactions
-        UNION
-        SELECT paper_id FROM impressions
-      );
-      UPDATE papers SET topics = '[]'::jsonb WHERE source = 'openalex';
-    END IF;
-  END $$;
-  CREATE TABLE IF NOT EXISTS catalog_streams (
-    topic text NOT NULL,
-    ordering text NOT NULL,
-    pages integer NOT NULL,
-    exhausted boolean NOT NULL,
-    head_fetched_at timestamptz NOT NULL,
-    PRIMARY KEY (topic, ordering)
-  );
-  ALTER TABLE papers ADD COLUMN IF NOT EXISTS primary_topic text NOT NULL
-    GENERATED ALWAYS AS (coalesce(topics->>0, '')) STORED;
-  ALTER TABLE papers ADD COLUMN IF NOT EXISTS published_on date;
-  CREATE INDEX IF NOT EXISTS papers_topic_citations_idx
-    ON papers (primary_topic, citations DESC, id);
-  CREATE INDEX IF NOT EXISTS papers_topic_latest_idx
-    ON papers (primary_topic, published_on DESC, citations DESC, id);
-  -- Some journals give the source a one-sentence editor's teaser where the
-  -- abstract belongs, and the slide printed it as an all but empty clipping.
-  -- The catalog no longer admits an abstract under ${minAbstractWords} words (openalex.ts);
-  -- drop the ones pooled before, unless a reader has filed the paper. A
-  -- teaser runs well under 400 characters, so the cheap length test spares
-  -- nearly every row the word count.
+/**
+ * Boot's teaser sweep (SPEC §7), run on every start and so not a migration.
+ * Some journals give the source a one-sentence editor's teaser where the
+ * abstract belongs, and the slide printed it as an all but empty clipping. The
+ * catalog no longer admits an abstract under `minAbstractWords` words
+ * (openalex.ts); this drops the ones already pooled, unless a reader has filed
+ * the paper. A teaser runs well under 400 characters, so the cheap length test
+ * spares nearly every row the word count.
+ */
+const sweepTeasersSql = `
   DELETE FROM papers
   WHERE source = 'openalex'
     AND length(abstract) < 400
@@ -386,6 +234,17 @@ const createReaderStateTablesSql = `
       SELECT paper_id FROM reactions WHERE kind = 'bookmark'
     )
 `
+
+/**
+ * Boot's schema work, the same on both storages: the migrations this database
+ * has not recorded, then the teaser sweep.
+ * @param executor - Database being booted.
+ * @returns Completion; a migration that fails rejects, which fails the boot.
+ */
+const prepareSchema = async (executor: MigrationExecutor): Promise<void> => {
+  await runMigrations(executor)
+  await executor.exec(sweepTeasersSql)
+}
 
 const liveDatabaseConfig = Effect.gen(function*() {
   const nodeEnv = yield* Config.String("NODE_ENV").pipe(
@@ -808,10 +667,12 @@ const delay = async (ms: number): Promise<void> => {
 }
 
 /**
- * Retries the boot-time schema migration so a brief database restart or
- * failover does not brick the process; waits ≈23s in total before giving up.
- * @param run - Migration to run.
- * @returns Migration completion.
+ * Retries boot's schema work so a brief database restart or failover, or a
+ * second server creating the migration ledger in the same instant, does not
+ * brick the process; waits ≈23s in total before giving up. A retry resumes
+ * after the last migration the ledger recorded.
+ * @param run - Schema work to run.
+ * @returns Schema work completion.
  */
 const migrateWithRetry = async (run: () => Promise<unknown>): Promise<void> => {
   const delays = [1_000, 2_000, 4_000, 8_000, 8_000]
@@ -842,8 +703,9 @@ function makePostgresRepository(databaseUrl: string) {
         idle_timeout: 30,
         connect_timeout: 10,
       })
+      yield* Effect.addFinalizer(() => Effect.promise(() => client.end()))
       yield* Effect.promise(() =>
-        migrateWithRetry(() => client.unsafe(createReaderStateTablesSql))
+        migrateWithRetry(() => prepareSchema(postgresMigrationExecutor(client)))
       )
       const db = drizzlePostgres(client, {
         schema: {
@@ -854,7 +716,6 @@ function makePostgresRepository(databaseUrl: string) {
           readerStateTable,
         },
       })
-      yield* Effect.addFinalizer(() => Effect.promise(() => client.end()))
       const accounts = makeAccountsRepository({
         query: <Row extends Record<string, unknown>>(
           sql: string,
@@ -1347,9 +1208,11 @@ const releasePgliteLock = async (dataDir: string): Promise<void> => {
 }
 
 /**
- * Opens PGlite, migrating the schema; if the data directory is damaged beyond
- * opening (a concurrent launch once shared it), the directory is moved aside
- * untouched and a fresh store starts in its place.
+ * Opens PGlite; if the data directory is damaged beyond opening (a concurrent
+ * launch once shared it), the directory is moved aside untouched and a fresh
+ * store starts in its place. Only starting the database is recovered this
+ * way: the schema is migrated by the caller, because a migration that fails
+ * on a healthy directory must fail the boot, not set the reader's data aside.
  * @param dataDir - Persistent directory, or undefined for memory storage.
  * @returns Client plus the path the damaged state was moved to, when recovery ran.
  */
@@ -1363,7 +1226,7 @@ const openPgliteState = async (
     const client = dataDir === undefined
       ? new PGlite()
       : new PGlite(dataDir)
-    await client.exec(createReaderStateTablesSql)
+    await client.waitReady
     return client
   }
   if (dataDir === undefined) {
@@ -1406,6 +1269,10 @@ function makePgliteRepository(dataDir: string | undefined) {
           `PGlite state at ${dataDir} failed to open; moved to ${opened.recoveredFrom} and started a fresh store.`,
         )
       }
+      yield* Effect.addFinalizer(() => Effect.promise(() => client.close()))
+      yield* Effect.promise(() =>
+        prepareSchema(pgliteMigrationExecutor(client))
+      )
       const db = drizzlePglite({
         client,
         schema: {
@@ -1416,7 +1283,6 @@ function makePgliteRepository(dataDir: string | undefined) {
           readerStateTable,
         },
       })
-      yield* Effect.addFinalizer(() => Effect.promise(() => client.close()))
       const accounts = makeAccountsRepository({
         query: <Row extends Record<string, unknown>>(
           sql: string,

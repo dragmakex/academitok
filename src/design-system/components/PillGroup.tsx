@@ -32,7 +32,11 @@ export function PillGroup<T extends string>(
 ) {
   const chosen = new Set(value)
   return (
-    <div role="group" aria-label={label} className="flex flex-wrap gap-xs">
+    <div
+      role="group"
+      aria-label={label}
+      className="flex min-w-0 flex-wrap gap-x-xs gap-y-s py-[0.375rem]"
+    >
       {items.map((item) => (
         <button
           key={item.key}
@@ -48,7 +52,7 @@ export function PillGroup<T extends string>(
                 ),
             )}
         >
-          <span className="truncate">
+          <span className="min-w-0 whitespace-normal wrap-anywhere">
             {item.label}
           </span>
         </button>

@@ -1,3 +1,4 @@
+import { documentHeaders } from "@/content-security-policy"
 import { EmptyState } from "@/design-system/components/EmptyState"
 import { ErrorState } from "@/design-system/components/ErrorState"
 import { LinkButton } from "@/design-system/components/LinkButton"
@@ -177,6 +178,13 @@ export function pageHead(
 
 export const Route = createRootRoute({
   head: rootHead,
+  // The renderer knows the nonce it printed, so the app sends the policy.
+  headers: ({ ssr }) =>
+    documentHeaders({
+      nonce: ssr?.nonce,
+      production: import.meta.env.PROD,
+      buildEnv: import.meta.env,
+    }),
 
   shellComponent: RootDocument,
   notFoundComponent: NotFound,

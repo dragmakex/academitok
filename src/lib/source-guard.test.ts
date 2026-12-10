@@ -13,8 +13,12 @@ const harness = () => {
     clock += milliseconds
     return Promise.resolve()
   })
-  const guard = createSourceGuard(sleep)
+  const openings: Array<number> = []
+  const guard = createSourceGuard(sleep, (streak) => {
+    openings.push(streak)
+  })
   return {
+    openings,
     run: (send: () => Promise<Response>) => guard.run(send, clock),
     isOpen: () => guard.isOpen(clock),
     sleep,
@@ -109,5 +113,66 @@ describe("source guard", () => {
     await expect(guard.run(send)).resolves.toBeInstanceOf(Response)
     expect(send).toHaveBeenCalledTimes(2)
     expect(guard.isOpen()).toBe(false)
+  })
+
+  it("reports nothing while the streak is short of the threshold", async () => {
+    const guard = harness()
+    const send = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("boom"))
+      .mockRejectedValueOnce(new Error("boom"))
+      .mockImplementation(ok)
+
+    await guard.run(send)
+
+    expect(guard.openings).toEqual([])
+  })
+
+  it("reports an opening once, and nothing for calls refused inside the cooldown", async () => {
+    const guard = harness()
+    const send = vi.fn(() => Promise.reject(new Error("offline")))
+
+    await failure(guard.run(send))
+    expect(guard.openings).toEqual([3])
+
+    guard.advance(breakerCooldownMs - 7_001)
+    await failure(guard.run(send))
+    expect(guard.openings).toEqual([3])
+  })
+
+  it("reports a second opening when the source fails again after a success", async () => {
+    const guard = harness()
+    const send = vi.fn(() => Promise.reject(new Error("offline")))
+
+    await failure(guard.run(send))
+    guard.advance(breakerCooldownMs)
+    await guard.run(ok)
+    await failure(guard.run(send))
+
+    expect(guard.openings).toEqual([3, 3])
+  })
+
+  it("reports a longer streak when the source is still down after the cooldown", async () => {
+    const guard = harness()
+    const send = vi.fn(() => Promise.reject(new Error("offline")))
+
+    await failure(guard.run(send))
+    guard.advance(breakerCooldownMs)
+    await failure(guard.run(send))
+
+    expect(guard.openings).toEqual([3, 4])
+    expect(guard.isOpen()).toBe(true)
+  })
+
+  it("reports one opening when requests already in flight fail after it", async () => {
+    const guard = harness()
+    const send = vi.fn(() => Promise.reject(new Error("offline")))
+
+    // Both pass the breaker before either has failed; between them they fail
+    // four times, the last one against a breaker that is already open.
+    await Promise.all([failure(guard.run(send)), failure(guard.run(send))])
+
+    expect(send).toHaveBeenCalledTimes(4)
+    expect(guard.openings).toEqual([3])
   })
 })

@@ -7,7 +7,7 @@
 
 AcademiTok indexes **OpenAlex metadata only** — title, abstract, authors, venue, year,
 citation count, open-access status, and the publisher/DOI landing page. No PDFs and no
-full text are stored or served; each clipping links out to the publisher, where readers
+full text are stored or served; each paper links out to the publisher, where readers
 use whatever institutional or publisher access they already have.
 
 ## How the feed works
@@ -34,7 +34,7 @@ use whatever institutional or publisher access they already have.
 
 - `/` — the reading deck: one paper per viewport, swipe/arrow navigation, like, save,
   hide, share, and open-source actions. Responds to keyboard and screen readers.
-- `/paper/{id}` — a permalink per paper: the clipping anatomy, full metadata, BibTeX,
+- `/paper/{id}` — a permalink per paper: the paper, full metadata, BibTeX,
   and an outbound DOI/publisher link.
 - `/saved` — a reader's saved papers, exportable as BibTeX (reader-local; not indexed).
 - `/trending` — the same reading deck, led by the papers being picked up fastest

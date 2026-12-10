@@ -3,7 +3,8 @@
  *
  * Holds no module state so the schedule and the breaker can be driven by an
  * injected clock, and so the arXiv/Crossref clients can wrap their own request
- * instead of growing a second, weaker copy of this policy.
+ * instead of growing a second, weaker copy of this policy. It logs nothing
+ * itself: an opening is handed to an injected reporter, once per opening.
  *
  * @see SPEC.md §7
  */
@@ -50,10 +51,14 @@ export type SourceGuard = {
 /**
  * Builds the guard for one upstream source.
  * @param sleep - Millisecond waiter, injected so tests do not wait.
+ * @param reportOpening - Told the failure streak each time the breaker goes
+ * from letting requests through to refusing them; never while it is already
+ * open.
  * @returns Retry schedule and breaker state machine.
  */
 export const createSourceGuard = (
   sleep: (milliseconds: number) => Promise<void>,
+  reportOpening: (streak: number) => void,
 ): SourceGuard => {
   let consecutiveFailures = 0
   let openedAt: number | null = null
@@ -62,7 +67,9 @@ export const createSourceGuard = (
     openedAt !== null && now - openedAt < breakerCooldownMs
 
   /**
-   * Counts a failure and arms the breaker when the streak is long enough.
+   * Counts a failure and arms the breaker when the streak is long enough,
+   * reporting the opening unless the breaker was already holding the source
+   * shut (a request that was in flight when it opened).
    * @param error - Upstream rejection.
    * @param now - Boundary-supplied current time.
    * @returns The rejection as an Error for the caller to rethrow.
@@ -70,7 +77,11 @@ export const createSourceGuard = (
   const recordFailure = (error: unknown, now: number): Error => {
     consecutiveFailures += 1
     if (consecutiveFailures >= breakerFailureThreshold) {
+      const alreadyOpen = isOpen(now)
       openedAt = now
+      if (!alreadyOpen) {
+        reportOpening(consecutiveFailures)
+      }
     }
     return error instanceof Error ? error : new Error("Upstream request failed")
   }

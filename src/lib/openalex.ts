@@ -6,6 +6,9 @@ import {
 } from "@/api/paper-schema"
 import { topicFilter, topicsOf } from "@/lib/openalex-taxonomy"
 import { createSourceGuard } from "@/lib/source-guard"
+import * as Context from "effect/Context"
+import * as Effect from "effect/Effect"
+import * as Fiber from "effect/Fiber"
 
 const baseUrl = "https://api.openalex.org/works"
 const dayMs = 24 * 60 * 60 * 1_000
@@ -90,10 +93,41 @@ export function streamDays(order: CatalogOrder, now: number): {
 
 let openAlexRequestQueue: Promise<void> = Promise.resolve()
 
-const catalogGuard = createSourceGuard((milliseconds) =>
-  new Promise((resolve) => {
-    setTimeout(resolve, milliseconds)
-  })
+/**
+ * Message of the warning logged each time the catalog's breaker opens. The
+ * alert rule in `docs/guides/observability-setup.md` matches this exact text.
+ */
+export const catalogBreakerOpened = "catalog.breaker.opened"
+
+/** The `source` annotation on that warning; one value per upstream source. */
+export const catalogSource = "openalex"
+
+/**
+ * Services of the request the guard is running, loggers and span included.
+ * Requests are serialized, so this is always the one whose failure can open
+ * the breaker.
+ */
+let runningRequestContext: Context.Context<never> = Context.empty()
+
+/**
+ * The guard is promise code and has no fiber to log from, so the warning is
+ * forked with the services of the fiber that asked for the page. That sends
+ * it down the server's own loggers (OTLP to Loki, Sentry, the dev console)
+ * under the `catalog.refresh` span, instead of a second logging path. Called
+ * outside a fiber it falls back to Effect's default logger.
+ */
+const catalogGuard = createSourceGuard(
+  (milliseconds) =>
+    new Promise((resolve) => {
+      setTimeout(resolve, milliseconds)
+    }),
+  (streak) => {
+    Effect.runForkWith(runningRequestContext)(
+      Effect.logWarning(catalogBreakerOpened).pipe(
+        Effect.annotateLogs({ source: catalogSource, streak }),
+      ),
+    )
+  },
 )
 
 type OpenAlexLabel = {
@@ -413,8 +447,10 @@ async function requestOpenAlexPage(
     }
   }
 
-  const request = openAlexRequestQueue.then(() =>
-    catalogGuard.run(
+  const context = Fiber.getCurrent()?.context ?? Context.empty()
+  const request = openAlexRequestQueue.then(() => {
+    runningRequestContext = context
+    return catalogGuard.run(
       () =>
         fetch(`${baseUrl}?${params.toString()}`, {
           headers: { Accept: "application/json" },
@@ -422,7 +458,7 @@ async function requestOpenAlexPage(
         }),
       now,
     )
-  )
+  })
   openAlexRequestQueue = request.then(
     () => undefined,
     () => undefined,

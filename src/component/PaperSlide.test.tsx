@@ -340,20 +340,15 @@ const touch = (
   x: number,
   y: number,
 ) => {
-  const point = new Touch({
-    identifier: 1,
-    target,
-    clientX: x,
-    clientY: y,
+  // Desktop WebKit/Firefox expose touch event data without a Touch constructor.
+  // These handler tests need the payload, not a platform-specific constructor.
+  const point = { identifier: 1, target, clientX: x, clientY: y }
+  const event = new Event(type, { bubbles: true, cancelable: true })
+  Object.defineProperties(event, {
+    touches: { value: type === "touchstart" ? [point] : [] },
+    changedTouches: { value: [point] },
   })
-  target.dispatchEvent(
-    new TouchEvent(type, {
-      bubbles: true,
-      cancelable: true,
-      touches: type === "touchstart" ? [point] : [],
-      changedTouches: [point],
-    }),
-  )
+  target.dispatchEvent(event)
 }
 
 test("a double click on the sheet likes, a double click on a control does not", async () => {

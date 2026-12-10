@@ -31,7 +31,10 @@ export function Heading(
 ) {
   const Component = as
   return (
-    <Component {...props} className={toneClass[tone]}>
+    <Component
+      {...props}
+      className={`min-w-0 wrap-anywhere ${toneClass[tone]}`}
+    >
       {children}
     </Component>
   )

@@ -42,14 +42,6 @@ inside `<a>` gives a real broadsheet measure without splitting the anchor.
 Onboarding opens on a "Welcome to AcademiTok" dialog that covers the picks, then one
 scrollable list of 15; "Print edition" unlocks at five keeps — browser automation must
 press "Continue" (or Escape) first, or every Keep click lands on the dialog.
-Swiss AI vision, probed with a 96x96 red/blue PNG against `/v1/chat/completions`:
-`CSCS-Inference/google/gemma-4-31B-it`, `RCP-AIaaS/zai-org/GLM-5.3-Flash`,
-`CSCS-Inference/Qwen/Qwen3.8-27B-FP8`, `CSCS-Inference/Qwen/Qwen3.8-Flash-Next-FP8` and
-`RCP-AIaaS/mistralai/Mistral-Small-3.2-24B-Instruct-2506` really see it.
-`RCP-AIaaS/deepseek-ai/DeepSeek-V4.1-Flash-1017` (the loop model) accepts the image and returns
-`content: null`; `medgemma-27b-text-it` rejects it outright. GLM-5.3-Flash puts its thinking in
-`reasoning_content` and can leave `content` empty under a small `max_tokens`, so give it >= 1400.
-Use `.pi/vision.sh` and stop re-probing.
 
 - 2026-12-02: OpenAlex's dehydrated `primary_location.source` carries `type` (`journal`, `repository`, `conference`) and `is_core` (the CWTS core set) — the only venue-quality signal a work record gives without a second request. Core is broad (it lists MDPI titles such as `Smart Cities`), so the slide says "Established journal", never "top journal". Per-work tags are `keywords[].display_name`, and `doi` is the stable link when `best_oa_location.landing_page_url` is missing.
 - 2026-12-05: OpenAlex has a real taxonomy on every work (`primary_topic` → subfield → field, 252 subfields in 26 fields, a subfield's first two digits being its field) and it filters on it: `primary_topic.field.id:17`, `primary_topic.subfield.id:3314|3316`, negation as a separate clause (`primary_topic.subfield.id:!1702`). It cannot OR across attributes. A text `search` for a topic word sorted by date returns mostly zero-citation works dated in the future; always add `to_publication_date:<today>`.
@@ -69,5 +61,21 @@ Use `.pi/vision.sh` and stop re-probing.
   filter them; ingestion drops abstracts under 25 words (`minAbstractWords`).
 - 2026-12-10: `touch-action: pan-y pinch-zoom` (`touch-pan-y touch-pinch-zoom`) disables the
   browser's double-tap zoom without blocking pinch zoom or vertical scroll-snap, so a slide can
-  read its own double taps and horizontal swipes. Chromium's `new Touch({...})` + `TouchEvent`
-  dispatch drives React's touch handlers in vitest browser tests.
+  read its own double taps and horizontal swipes. Handler tests dispatch a native `Event` with
+  touch payload properties; desktop WebKit and Firefox do not expose Chromium's `Touch` constructor.
+- 2026-12-10: Add both `motion/react` and `motion/react-m` to Vite's `optimizeDeps.include`.
+  Discovering them during Vitest browser execution reloads the iframe and can leave motion
+  hooks using a different React dispatcher (`Invalid hook call`). Prebundling both avoids the
+  reload; clearing caches alone is not the fix.
+- 2026-12-10: Tailwind 4 emits `wrap-anywhere` (`overflow-wrap: anywhere`), not
+  `overflow-wrap-anywhere`. The latter silently emits no CSS. Use the real utility with
+  `min-w-0`/`minmax(0,1fr)` to prevent long scientific titles or tags from widening grid tracks.
+- 2026-12-10: The built preview sends Secure reader cookies even with runtime
+  `NODE_ENV=development`. Chromium accepts them on HTTP loopback; WebKit needs local HTTPS.
+  Test the production-style cookie flow over HTTPS rather than weakening cookie flags.
+- 2026-12-10: React Grab's development overlay can own a mobile tap (`data-react-grab`
+  intercepts it), while the production opener opens normally. Gate the loader on
+  `matchMedia('(pointer: fine)')` rather than changing application gesture handlers.
+- 2026-12-10: Python `eval` exposes the Playwright `browser` extension directly. `browser.open()`
+  and `tab.screenshot()` return the actual image to the active model; no model-routing shell helper
+  is necessary for visual checks.

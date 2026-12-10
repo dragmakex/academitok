@@ -1,13 +1,332 @@
-# TASKS — execution queue
+# TASKS — execution graph
 
-Work top to bottom. Take the **first unchecked task only**, implement it, run
-`bun run validate`, commit, then tick the box. One box per run. Never re-audit the whole
-repo and never report "already implemented" — if a task is already satisfied, tick it with
-the commit that satisfies it and take the next one, but never tick a box you did not verify
-against code.
+Tasks are nodes, not a line. An unchecked task may start as soon as every task on its `After`
+line is ticked (no `After` line: now), and any number may run at once: each task names the files
+it `Owns`, and no two open tasks own the same file. `SPEC.md` and `TASKS.md` belong to the
+integrator alone — a lane hands back the spec paragraph it needs instead of editing them.
+
+- **Alone** (one agent, one loop): take the first unchecked task that is free to start,
+  implement it, run `bun run validate`, commit, then tick the box. One box per run.
+- **A lane of a wave** (you were handed a task number and a worktree): work only in that
+  worktree, touch only what the task owns, run `bun run typecheck`, `bun run lint` and the test
+  files you touched, commit once on the lane's branch, and report the commit plus any spec
+  paragraph. Do not tick and do not push — the integrator picks each lane's commit onto the
+  wave branch, validates once and ticks.
+
+Never re-audit the whole repo and never report "already implemented" — if a task is already
+satisfied, tick it with the commit that satisfies it and take the next one, but never tick a box
+you did not verify against code. Gates are the integrator's and are not boxes: nothing is pushed,
+merged or deployed without the owner's word.
 
 Source of truth for requirements: `SPEC.md`. If a task conflicts with the spec, stop and
 write the conflict at the bottom instead of guessing.
+
+Why files and not order: 31 of the first 63 task commits touched `src/routes/-index/app.tsx` and
+29 touched `src/features/papers/application.ts`. Tasks cut that way can never run more than two
+abreast, however many agents there are; tasks cut by ownership can all run at once.
+
+---
+
+## Requested follow-ups
+
+- [x] **74. Saved papers, without archive copy.** `/saved` has the single title `Saved papers`,
+      no subtitle, no archive label and no saved-total count. Empty means only `No papers saved yet`,
+      with no guidance or front-page action. Preserve back navigation and populated filtering,
+      remove/undo and export. Use papers in every reader-facing message, metadata, accessible name,
+      download and install shortcut; no clipping or morgue vocabulary.
+      Accept: real empty/populated/error saved-page tests and affected output/caller tests pass;
+      browser verification confirms the minimal empty page and the saved navigation name.
+      - `3d5e08f` — saved empty/populated/error and caller tests; minimal empty page verified live.
+- [x] **75. Responsive components and complete sheets.** Audit complete compositions and shared
+      controls, including the actual filter sheet with all topics, long tags and its footer. Fix the
+      shared height/overflow constraint so the title and action row stay inside the available viewport
+      and only the body scrolls, without shrinking touch targets. Audit long text and enlarged text,
+      onboarding, notices, drawers, form controls, paper details and saved rows.
+      Accept: Clear and Show papers are fully visible and hittable on 320×568 and 375×667 phones
+      upright and in landscape; every topic/tag is scroll-reachable; no horizontal overflow or
+      clipped labels across the phone/tablet/desktop matrix. Verify Chromium and WebKit surfaces,
+      keyboard-sized viewport changes, focus/dismissal, reduced motion and 44pt hit targets.
+      - `3d5e08f` — 219 component checks across Chromium, Firefox and WebKit; 58 affected unit/caller
+      tests; built-server smoke and bundle budgets pass. Chromium/WebKit live layout assertions
+      passed at eight viewport sizes plus keyboard-sized height; settled WebKit SE screenshot
+      confirms both footer actions fully visible. Separate runtime warnings are recorded below.
+
+- [x] **76. Icon-only saved-page heading.** Replace the visible Saved papers title with a blue
+      bookmark. Preserve the accessible heading name, the bare empty message, back navigation and
+      populated filtering, undo and export. Verify the saved link is blue too.
+      Verified by saved-page and partial-layout tests in all three engines and a visually inspected
+      native mobile saved page: only the icon is visible; its accessible title remains Saved papers.
+- [x] **77. Mobile desk opens on the first tap.** Audit the native opener, touch/click sequence,
+      motion reversal and development-only overlays. Keep React Grab out of coarse-pointer
+      development sessions, where its overlay intercepts touches; retain it for fine pointers.
+      Accept: native taps open production repeatedly; no React Grab element exists in mobile dev;
+      the drawer reverses safely while its exit plays.
+      Coarse/fine pointer unit tests and four rapid reversal cycles in every engine pass. Twelve
+      first-tap cycles passed in mobile-dev Chromium and built Chromium/WebKit. Zero inspector
+      elements exist after the gate. The independent WebKit transport warning is retained below.
+- [x] **78. Like red, save blue.** Print the unselected like glyph red and bookmark glyph blue,
+      in addition to the existing selected-state inversion. Do not recolor unrelated controls.
+      Accept: computed-style checks for both resting glyphs pass in all three browser engines.
+
+- [x] **79. Name hiding after its action.** Keep the eye-slash control Hide paper and its
+      confirmation Hidden, with Undo. No reader-facing Clipped out wording.
+      Accept: actual hide/undo feedback is visible in a real browser and notice tests pass.
+      Verified with a real mobile-Chromium hide/restore flow, screenshot and six notice tests
+      across Chromium, Firefox and WebKit.
+
+- [x] **80. Let the reading paper lead.** Darken only the feed's outer newspaper field with the
+      existing deep-paper token and texture, keeping the scrolling paper white. No dark mode.
+      Accept: wide-screen screenshots make the paper visibly dominant; computed field/paper colors
+      differ; unread mobile paper and all existing geometry remain unchanged.
+      Verified with eighteen responsive tests across three engines and native Python-Playwright
+      screenshots at 1440×900 and 390×844; wide and mobile screenshot review by the current model.
+
+- [x] **81. Native browser images, not a vision CLI.** Remove the external vision helper and its
+      references. Drive every interactive visual audit through the Python eval extension's
+      Playwright browser, returning screenshots directly to the active model. Document the explicit
+      error when native image inspection is unavailable; never silently substitute another model.
+      Accept: `.pi/vision.sh` is deleted, stale references are absent, and the Python browser path
+      successfully handles a real UI visual check with an attached image.
+
+---
+
+## Wave 1 — implemented, awaiting review and merge
+
+65–71 close the remaining repository gaps from the 2026-11-24 launch review; 72 and 73 are the
+owner's interface requests of 2026-12-10. All are implemented below, with their commits.
+Task descriptions preserve their original requirements. 73 followed 72 because both own the
+same interface files; the independent hardening lanes ran concurrently.
+
+```mermaid
+flowchart LR
+  A["Gate A · land feat/feed-polish-round"]
+  subgraph W1["Wave 1 · no two running tasks share a file"]
+    T65["65 · request ceiling"]
+    T66["66 · privacy notice"]
+    T67["67 · recorded migrations"]
+    T68["68 · alert signals"]
+    T69["69 · script policy"]
+    T70["70 · tooling advisories"]
+    T71["71 · rule files"]
+    T72["72 · desk and nameplate line"]
+    T73["73 · motion"]
+  end
+  B["Gate B · join, validate once, PR, CI, merge"]
+  C["Gate C · deploy, create the alert rules"]
+  D1{{"Decision · first extra source"}}
+  D2{{"Decision · LLM dek cost ceiling"}}
+  D3{{"Decision · account deletion"}}
+  A --> B
+  T65 --> B
+  T66 --> B
+  T67 --> B
+  T68 --> B
+  T69 --> B
+  T70 --> B
+  T71 --> B
+  T72 --> T73
+  T73 --> B
+  B --> C
+  D1 -.-> N1["source client task"]
+  D2 -.-> N2["dek task"]
+  D3 -.-> N3["deletion task"]
+  T66 -.-> N3
+  T67 -.-> N3
+```
+
+- **Gate A — done.** `feat/feed-polish-round` landed in [PR #15](https://github.com/dragmakex/academitok/pull/15),
+  merged as `8d48c28` after CI passed. The teaser filter, account gate and deck gestures are on
+  `origin/main`.
+- **Gate B — integrated and verified.** Tasks 65–73 are committed on `feat/launch-wave-1`;
+  `bun run validate` and the built-server staging smoke pass. Publish the wave as a pull
+  request, await its CI, then merge after review.
+- **Gate C — operate.** Redeploy from `main` (`deploy/vps-deploy.sh`) and create the two alert
+  rules task 68 writes down. Needs the server and the telemetry accounts, so it is not a lane.
+
+- [x] **65. A ceiling on what one client may ask.** The only limit in the app is
+      `maxLinksPerHour`, counted per e-mail address in `src/db/account-repository.ts`. Nothing
+      bounds calls per client: one address can request links for any number of e-mail addresses
+      and can drive `feed.next` — a ranked database read each time — as fast as it can send, and
+      `deploy/Caddyfile` caps the size of a body, not the rate of requests. Add one pure
+      token-bucket module (`src/lib/rate-limit.ts`, time injected, idle buckets dropped) and
+      apply it in `src/routes/api/` as an `RpcMiddleware` beside `RpcLogger` and in front of the
+      plain HTTP routes, keyed on the client address the proxy forwards and on one shared key
+      when there is none. A refused call fails with a typed error the client can tell from an
+      outage, and a refused HTTP route answers `429` with `Retry-After`. The limits live in one
+      exported table; proposed: 240 calls a minute per client overall, 10 sign-in requests an
+      hour per client. In memory, per process — the deployment is one instance. No dependency,
+      no schema, ranking or PostHog change.
+      Owns: `src/lib/rate-limit.ts`, `src/lib/rate-limit.test.ts`, `src/routes/api/**`,
+      `src/api/**`.
+      Accept: a client inside its budget is never refused; the call after the budget is spent
+      is refused and the first call after the refill interval passes; two clients do not spend
+      each other's budget; the sign-in budget runs out before the general one; a bucket idle
+      past its refill is forgotten; `/api/health` and `/api/ready` are never limited; the
+      bucket is unit-tested with an injected clock and the refusal is asserted from the real
+      route handler.
+      — `87e08a1`
+
+- [x] **66. A privacy notice a reader can reach.** The app sets a year-long
+      `academitok_reader_id` cookie on the first response, keys every impression, dwell and
+      reaction on it, takes an e-mail address for the magic link, and reports to PostHog and
+      Sentry when they are configured — and no page says so: `src/routes/` holds no notice and
+      nothing links to one. Add `/privacy`, written from what SPEC §6, §15 and §17 already
+      settle: the cookie and its lifetime, impressions kept 90 days, reactions kept and counted
+      anonymously, the address and the 15-minute single-use token stored as a digest, mail sent
+      through Resend, analytics only when configured, metadata only and never a PDF, and how to
+      reach the owner — `xyxlt0fb3@mozmail.com`, for feedback, deletion and any other request,
+      held in one exported constant. Build it from the registered `Page`, `PageHeader`,
+      `Heading` and `Text`, and give it a name and description like every other surface (task
+      36). The links to it from the desk and the sign-in sheet belong to task 72. No new
+      component, no dependency, no data change.
+      Owns: `src/routes/privacy.tsx`, `src/routes/page-heads.test.tsx`,
+      `src/routeTree.gen.ts`.
+      Accept: `/privacy` renders server-side with its own title and description; every claim on
+      it matches a number in the spec (one year, 90 days, 15 minutes); the contact address is a
+      `mailto:` link read from the constant; it links back to the papers; it scrolls as a page,
+      not a deck; the route carries no `className`.
+      — `37c39d9`
+
+- [x] **67. Schema changes that run once and are recorded.** `createReaderStateTablesSql` in
+      `src/db/reader-state-repository.ts` is one string of `CREATE … IF NOT EXISTS`,
+      `ALTER … ADD COLUMN IF NOT EXISTS` and the teaser sweep, executed whole on every boot by
+      both storages (`client.exec` on PGlite, `client.unsafe` under `migrateWithRetry` on
+      Postgres). Nothing records what a database has had applied, so a change that is not
+      idempotent cannot be written at all, two builds cannot be told apart by their schema, and
+      a rollback has nothing to consult. Add `src/db/migrations.ts`: an ordered list of
+      `{ id, sql }`, a `schema_migrations` table (`id`, `applied_at`), a pure
+      `pendingMigrations(applied, all)` helper and one runner over an injected executor so both
+      storages share it, each migration and its record in one transaction. The present string
+      becomes migration `0001` unchanged — it is idempotent, so an existing database adopts it
+      by running it once more — and the teaser sweep, which SPEC §7 makes a boot step, leaves
+      the string and keeps running on every boot. No table, column, query, RPC contract or
+      dependency change.
+      Owns: `src/db/**`, `src/reader-state-repository.test.ts`,
+      `docs/guides/database-pglite.md`.
+      Accept: a fresh database applies every migration in order and records each; a second boot
+      applies none; a migration appended later runs exactly once on a database that already
+      holds the earlier ones; a failing migration leaves no record and fails the boot, so
+      `/api/ready` does not answer `OK`; the teaser sweep still runs on every boot; the helper
+      is unit-tested and the runner is asserted against a real PGlite directory opened twice.
+      — `fd28705`
+
+- [x] **68. A signal an alert can hang on.** SPEC §14 says "Alert on `catalog.refresh` failure
+      streak and on `feed.next` p95 > 400ms". Both spans exist (`src/features/papers/catalog.ts`,
+      `src/features/papers/application.ts`), but the breaker in `src/lib/source-guard.ts` opens
+      in silence — `openedAt = now`, no log, no event — so the streak the spec alerts on leaves
+      no trace, and no guide states either rule. Report the opening once per opening through a
+      reporter injected into `createSourceGuard` (the guard stays pure; `src/lib/openalex.ts`
+      passes a structured warning naming the source and the streak), and write both rules into
+      `docs/guides/observability-setup.md` against the exact names the code emits, with the
+      threshold, the window and what to do when each fires. Creating the rules is Gate C. No
+      retry schedule, breaker threshold, ranking or PostHog change.
+      Owns: `src/lib/source-guard.ts`, `src/lib/source-guard.test.ts`, `src/lib/openalex.ts`,
+      `src/lib/openalex.test.ts`, `docs/guides/observability-setup.md`.
+      Accept: three consecutive failures report one opening and a fourth call inside the
+      cooldown reports nothing more; a success followed by three failures reports a second
+      opening; two failures report nothing; the guide's two rules use the span names and the
+      warning the code emits, with a threshold and a window each.
+      — `eeb6b97`
+
+- [x] **69. A content policy that names its scripts.** `deploy/Caddyfile` sends
+      `frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'` — no
+      `default-src` and no `script-src`, so an injected script runs exactly as it would with no
+      policy. Send a policy with `default-src 'self'`, a `script-src` that admits neither
+      `'unsafe-inline'` nor `'unsafe-eval'` (a per-response nonce or hashes for the scripts
+      TanStack Start inlines for hydration), `connect-src` naming only the analytics hosts that
+      are configured, and the four directives already there. `style-src 'self' 'unsafe-inline'`
+      is allowed — the motion library of task 73 writes inline styles — scripts are the strict
+      part. Whichever layer can know the nonce owns the header; the other stops sending one. If
+      Start cannot nonce or hash its inline scripts, write that at the bottom and stop rather
+      than ship `'unsafe-inline'` for scripts.
+      Owns: `deploy/Caddyfile`, `src/routes/__root.tsx`, `scripts/smoke-staging.ts`,
+      `docs/guides/deployment.md`.
+      Accept: a document response from the built server carries exactly one
+      `Content-Security-Policy` with `default-src` and a `script-src` free of `'unsafe-inline'`;
+      the deck hydrates and pages under it with no violation reported; with PostHog and Sentry
+      unset `connect-src` is `'self'` alone; `scripts/smoke-staging.ts` asserts the header and
+      the hydrated deck.
+      — `2fc9f09`
+
+- [x] **70. Tooling without known-critical advisories.** `bun audit --prod` is clean over 257
+      packages and CI gates on it, but the full `bun audit` lists 24 advisories — 3 critical, 14
+      high, 5 moderate, 2 low — in `seroval`, `ws`, `protobufjs`, `minimatch`, `cross-spawn`,
+      `@opentelemetry/core`, `@effect/platform` and `@ai-sdk/provider-utils`, reached through
+      the test runner, the devtools and the workflow orchestrator. They never ship, and they
+      run on every developer machine and CI runner with the repository's secrets beside them.
+      Upgrade inside the declared ranges first, cross a major only where a critical or high
+      survives, add no dependency.
+      Owns: `package.json`, `bun.lock`.
+      Accept: `bun audit` reports no critical and no high, or each survivor is written at the
+      bottom with the package that pins it; `bun audit --prod` stays clean; `bun run validate`
+      is green on the new lockfile before any other lane is joined.
+      — `7e98e9f`; one moderate survives, `@effect/platform` 0.94.5 under the workflow
+      orchestrator's Effect 3 peers (see the bottom of this file)
+
+- [x] **71. Rule files that agree with the spec's inks.** SPEC §5.4 gives the page two spot inks
+      with one job each — red for a like, blue for a save — while `CLAUDE.md` and `PROMPT.md`
+      still list "one accent ink" among the non-negotiables, so an agent obeying its rules
+      would paint the spec's colours back out. Make both lines say what §5.4 says. The
+      integrator updates the spec's own status line ("P0 candidate", with P0–P3 shipped) at the
+      join. No other rule changes.
+      Owns: `CLAUDE.md`, `PROMPT.md`.
+      Accept: neither file says "one accent ink"; both name the two inks and their one job
+      each; nothing else in either file differs.
+      — `1350b0f`
+
+- [x] **72. A desk of two buttons and a quieter line under the nameplate.** The owner's
+      requests. The sign-in sheet says "Sign in" and nothing more: the "Sign in to like papers."
+      and "Sign in to save papers." lines go, and with them the reason the prompt atom carried —
+      it becomes open or closed. Filters leave the desk; their one opener stays at the trailing
+      edge of the line under the nameplate as a bare funnel glyph, no word and no box, filled
+      while anything narrows the deck and still named "Filters, 2 on" for a screen reader.
+      Saved clippings leave the desk too; the nameplate's trailing control is the way there,
+      drawn as a book with its ribbon (`BookMarked`), so it reads as the shelf and not as the
+      rail's save. The desk keeps Sign in (or Sign out), Share AcademiTok and a link to
+      `/privacy` (task 66), which the sign-in sheet links as well.
+      Owns: `src/routes/-index/app.tsx`, `src/routes/-index/sign-in-sheet.tsx`,
+      `src/routes/-index/atoms.tsx`, `src/design-system/components/DeckNav.tsx`,
+      `src/component/Responsive.test.tsx`.
+      Accept: a like without an account opens a sheet whose only words are its title, the
+      field, the button and the privacy link; the desk holds no Filters and no Saved clippings
+      control; the opener under the nameplate has no visible text and no border, sits at the
+      trailing edge, keeps a 44pt target, and is filled exactly while the deck is narrowed; the
+      nameplate's trailing control leads to `/saved`; the 320×568 and sideways layouts in
+      `src/component/Responsive.test.tsx` still hold.
+      — `3624089`
+
+- [x] **73. Motion on Apple's terms.** SPEC §5.5 allows three animations — the snap settle, a
+      100 ms press stamp and the desk sliding in — so a sheet appears and vanishes inside one
+      frame, a like changes colour with nothing moving under the finger, pills and notices pop
+      in and out, and the first paint lands all at once. The owner asked for every swipe, press
+      and transition to move as Apple's Human Interface Guidelines describe, with Framer Motion
+      (`motion`, already in `package.json`; loaded through `LazyMotion` and `m` inside the
+      design system so only the features used are shipped). Motion carries meaning and never
+      waits: springs without overshoot for surfaces (sheets rise from the bottom edge on a
+      phone and settle as a card on a wide screen, the desk slides from the leading edge, the
+      scrim fades with them, and each can be dragged shut and leaves the way it came), an
+      immediate press answer on every control from the one recipe in `foundation/control.ts`,
+      a like and a save that answer with a short spring on the glyph, a double tap that prints
+      a heart where the finger landed, pills, notices and state slides that enter and leave
+      instead of popping, a clipping whose text settles as it becomes the page, and a first
+      load that arrives in order — nameplate, line, clipping — without anything jumping. Every
+      animation is interruptible, moves only `transform` and `opacity`, and under Reduce
+      Motion becomes a short cross-fade. The deck keeps native scroll-snap: one clipping per
+      viewport is the browser's job and no script drags it. Server-rendered text is visible
+      before hydration. The CSS press stamp and the drawer's `starting:` transition are
+      replaced, not doubled. Durations, springs and distances live in one exported table.
+      After: 72.
+      Owns: `src/design-system/**`, `src/styles.css`, `src/routes/-index/**`,
+      `src/routes/-saved/**`, `src/component/**`, `docs/design-system/**`.
+      Accept: opening and closing the desk, the filter sheet, the sign-in sheet and the
+      shortcut sheet animate in both directions and can be reversed mid-flight; a press on any
+      control answers within one frame; a like springs and a double tap prints its heart; with
+      `prefers-reduced-motion: reduce` nothing translates or scales; the server HTML of `/`
+      holds the nameplate and the first clipping with no `opacity: 0`; no long task over 50 ms
+      during a snap (SPEC §11); the bundle budgets of `bun run size` hold; the browser tests
+      pass without waiting on animations by sleeping.
+      — `23027b8`; hydration JavaScript measures 224.3KiB gzip, plus a deferred 40.3KiB
+      engine. SPEC §11 now budgets 235KiB for hydration; the enforced bundle checks pass.
 
 ---
 
@@ -1370,6 +1689,10 @@ write the conflict at the bottom instead of guessing.
   drift surface and rate-limit etiquette. Pick which one lands first, or none.
 - **LLM dek behind a flag.** Costs money per page view and adds a provider dependency;
   SPEC keeps it out of P0. Needs a written cost ceiling before it becomes a task.
+- **Account deletion and export.** Task 66 can only promise deletion on request. A reader
+  deleting their own account, reactions and impressions from the desk touches the account
+  tables, the reader tables and the drawer; decide whether that is built or stays a mailbox,
+  and whether an export goes with it. Free to start only after 66 and 67.
 
 ## Done (P1, for the record)
 
@@ -1377,3 +1700,40 @@ Reaction/impression tables · batched impression transport · tf-idf content aff
 MMR diversity with topic/author caps · author and venue affinity · onboarding picks ·
 `WHY THIS` from real scoring terms · PostHog feed-health events · packaging identity ·
 todo template retired.
+
+## Done outside the queue (for the record)
+
+After task 64 work stopped passing through this file. On `main`: magic-link accounts over the
+cookie reader · the swipe-pager onboarding and its welcome card · launch hardening (container,
+CI, Postgres, VPS kit, environment preflight, `/api/ready`, staging smoke) · venue and tag
+labels · the trending edition · the 24-topic OpenAlex taxonomy, endless topic streams and the
+X-staged ranker · one control system on every screen. Gate A also landed: teaser abstracts
+turned away, decks filtered by topics and tags, likes and saves behind an account, the deck
+gestures. Task text above is a record of what was asked at the time — where it says nine beats,
+SPEC §17.2 now says 24 topics.
+
+## Found during wave 1 (not yet tasks)
+
+- **Surviving advisory (task 70).** `@effect/platform` 0.94.5, GHSA-chp3-j5qr-2vfr, moderate,
+  held by `smithers-orchestrator` 0.12.3 whose Effect 3 packages peer on `^0.94`. It leaves
+  with an orchestrator upgrade; it is tooling and never ships.
+- **A head test that is red and never runs.** `src/routes/page-heads.test.tsx` expects a
+  permalink description of at most 160 characters; `permalinkHead` in `src/routes/paper/$id.tsx`
+  emits the whole abstract. `bun run test:coverage` does not run `src/routes/*.test.tsx`, so
+  nothing noticed. Clamp again or drop the assertion, and put the file in the gate.
+- **Headers inside an RPC message join the request's own.** Task 65 keys the request ceiling on
+  the HTTP request for that reason; `RpcReaderId` still reads `cookie` from the merged headers.
+  Check what a cookie appended through the message body can do.
+- **Browser analytics cannot be built into the image.** `VITE_POSTHOG_KEY`, `VITE_POSTHOG_HOST`
+  and `VITE_SENTRY_DSN` are read at build time and the `Dockerfile` builder stage takes no
+  `ARG` for them, so the documented image ships without PostHog or Sentry in the browser.
+- **Sentry session replay is on whenever a DSN is set** (`src/lib/client-init.ts`); `/privacy`
+  says so. Decide whether launch wants replay.
+- **Client reading of a refused call.** `RateLimited.retryAfterSeconds` reaches the client and
+  nothing reads it; a refusal shows as the ordinary failure notice.
+- **WebKit page-hide transport warning.** The local HTTPS device audit passed its saved-page,
+  filter-footer, scrolling and keyboard-sized viewport assertions, but WebKit reported RPC
+  access-control errors when the unchanged page-hide impression flush ran during document
+  navigation. Keep this transport issue separate from the layout fix; do not claim a clean
+  end-to-end WebKit console. One rapid-resize run also emitted a non-finite animation warning,
+  not reproduced in subsequent runs or the cross-browser component tests.

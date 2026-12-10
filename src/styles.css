@@ -20,7 +20,7 @@
   --color-ink: #0b0b0b;
   --color-ink-muted: #4f4f4f;
   --color-paper: #ffffff;
-  --color-paper-deep: #ffffff;
+  --color-paper-deep: #c8c3ba;
   --color-rule: #0b0b0b;
   --color-rule-soft: #6b6b6b;
   --color-stamp: #0b0b0b;
@@ -81,6 +81,26 @@
 
   --shadow-sm: none;
   --shadow-md: none;
+
+  /*
+   * Motion that CSS owns; springs, distances and everything a script animates
+   * live in `src/design-system/foundation/motion.ts`.
+   *
+   * Ink changes (hover, a pressed toggle) fade over one duration. A page
+   * arrives in order: the nameplate is there with the first paint, the line
+   * under it fades in a step later, the sheet a step after that. Opacity
+   * only and no script, so server-rendered text is on screen before the page
+   * hydrates and nothing a test measures ever moves.
+   */
+  --default-transition-duration: 120ms;
+  --animate-arrive-line: arrive 240ms ease-out 40ms backwards;
+  --animate-arrive-sheet: arrive 280ms ease-out 80ms backwards;
+
+  @keyframes arrive {
+    from {
+      opacity: 0;
+    }
+  }
 }
 
 /* Compact height: a phone on its side. The deck drops furniture before it drops the abstract. */
@@ -142,10 +162,6 @@
     text-wrap: balance;
   }
 
-  [aria-label="Academic paper feed"] {
-    scroll-behavior: smooth;
-  }
-
   #app,
   body,
   html {
@@ -155,6 +171,26 @@
   }
 }
 
+/*
+ * A document navigation (front page, trending, saved, a clipping) cross-fades
+ * instead of flashing, where the browser can. A plain fade moves nothing, so
+ * Reduce Motion keeps it.
+ */
+@view-transition {
+  navigation: auto;
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 200ms;
+}
+
+/*
+ * Reduce Motion: nothing travels or scales. CSS transitions and animations
+ * end at once (the arrival above is `motion-safe` and does not start), the
+ * deck stops gliding between clippings, and the motion layer
+ * (`MotionProvider`) swaps every spring for a fade or drops it.
+ */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

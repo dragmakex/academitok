@@ -44,7 +44,7 @@ test("the desk opener and the trailing control sit in the nameplate band at ever
     <FeedDeck
       menu={{ open: false, onToggle }}
       trailing={
-        <a href="/saved" aria-label="Saved clippings">
+        <a href="/saved" aria-label="Saved papers">
           S
         </a>
       }
@@ -66,7 +66,7 @@ test("the desk opener and the trailing control sit in the nameplate band at ever
     const button = opener.element().getBoundingClientRect()
     const wordmark = header?.querySelector("a")?.getBoundingClientRect()
     const trailing = page
-      .getByRole("link", { name: "Saved clippings" })
+      .getByRole("link", { name: "Saved papers" })
       .element()
       .getBoundingClientRect()
     if (band === undefined || wordmark === undefined) {

@@ -601,6 +601,123 @@ railway variables set LOKI_OTLP_ENDPOINT="https://your-grafana-cloud-loki-otlp-e
 
 ---
 
+## Phase 7: Alert Rules
+
+> **Goal:** the two alerts SPEC §14 demands, written against the names the code emits. Creating
+> them in Grafana (or Sentry) is a launch gate; this section is what to type.
+
+Both rules select the service by `SERVICE_NAME` (default `effect-tanstack-start`). Replace it in
+the queries if the deployment sets another.
+
+| Rule                   | Signal                                        | Threshold | Window |
+| ---------------------- | --------------------------------------------- | --------- | ------ |
+| Catalog failure streak | log `catalog.breaker.opened`, level `WARN`    | ≥ 1       | 20 min |
+| Slow feed              | span `feed.next`, 95th percentile of duration | > 400 ms  | 10 min |
+
+### 7.1 Catalog failure streak
+
+**Signal.** Three consecutive failed requests to a catalog source open its circuit breaker
+(`src/lib/source-guard.ts`), and each opening logs exactly one warning:
+
+| Field     | Value                                                                      |
+| --------- | -------------------------------------------------------------------------- |
+| message   | `catalog.breaker.opened` (`catalogBreakerOpened` in `src/lib/openalex.ts`) |
+| level     | `WARN`                                                                     |
+| `source`  | `openalex` (`catalogSource`)                                               |
+| `streak`  | consecutive failures so far: `3` on a first opening, more if it reopens    |
+| `traceId` | the trace of the `catalog.refresh` span whose request opened the breaker   |
+
+It is an Effect log, so it travels with every other server log: OTLP to Loki, and to Sentry
+Logs when `SENTRY_DSN` is set.
+
+Do **not** alert on errors of the `catalog.refresh` span: a failed read is caught inside the
+span so the feed can go on serving from the pool, and the span ends without an error status.
+The warning is the failure streak; the span is where to look once it fires.
+
+**Rule (Grafana alerting, Loki datasource).**
+
+```logql
+sum by (source) (
+  count_over_time(
+    {service_name="effect-tanstack-start"} |= "catalog.breaker.opened" [20m]
+  )
+) > 0
+```
+
+- **Threshold:** one opening. An opening already is a streak of three failures, each of them
+  the last of up to three attempts.
+- **Window:** 20 minutes, evaluated every minute, no pending period. The breaker holds the
+  source shut for 15 minutes and reopens on the first request after that if the source is still
+  down, so a 20-minute window keeps the alert firing through an outage and resolves it within
+  20 minutes of the last opening.
+- **Sentry equivalent:** a log alert on `message:"catalog.breaker.opened"`, count ≥ 1 in 20
+  minutes.
+
+**When it fires.**
+
+1. Nothing needs restarting. The feed serves from the stored pool while the breaker is open,
+   and the breaker lets a request through by itself after 15 minutes. A restart only forgets
+   the breaker and sends the next three requests into the same wall.
+2. Open the trace in the warning's `traceId`: the `catalog.refresh` span carries the `topic`,
+   `order` and `page` that were asked for.
+3. Ask the source what it answers:
+   `curl -si "https://api.openalex.org/works?per_page=1" | head -20`. A `429` or `401` with
+   `x-ratelimit-remaining: 0` is the daily budget: check that `OPENALEX_API_KEY` and
+   `OPENALEX_MAILTO` are set in the deployment (without a key every request shares one small
+   budget with the whole network address). A `5xx` or a timeout is the source itself: wait.
+4. A second warning with `streak` above `3` means the source was still down after a cooldown.
+   If that goes on for more than a day the pool is no longer refreshed and the newest edition
+   goes stale; say so to the owner.
+
+- [ ] Rule created
+
+### 7.2 Slow feed
+
+**Signal.** The span `feed.next` (`src/features/papers/application.ts`) wraps the whole of one
+feed page: sourcing (`feed.source`, with a `catalog.refresh` child per upstream page read),
+ranking and the write of what was served.
+
+**Rule (Grafana alerting, Tempo datasource, TraceQL metrics).**
+
+```traceql
+{ resource.service.name = "effect-tanstack-start" && name = "feed.next" }
+  | quantile_over_time(duration, .95)
+```
+
+Alert when the value is above `400ms`.
+
+- **Threshold:** p95 > 400 ms.
+- **Window:** 10 minutes, evaluated every minute, pending for 5 minutes so one slow page on a
+  quiet night does not page anyone.
+- **If the stack exports span metrics to Prometheus instead** (Tempo's metrics-generator with
+  the span-metrics processor), the same rule is:
+
+  ```promql
+  histogram_quantile(
+    0.95,
+    sum by (le) (
+      rate(traces_spanmetrics_latency_bucket{service="effect-tanstack-start", span_name="feed.next"}[10m])
+    )
+  ) > 0.4
+  ```
+- **Sentry equivalent:** a metric alert on `p95(span.duration)` filtered to
+  `span.description:feed.next`, above 400 ms over 10 minutes.
+
+**When it fires.**
+
+1. In Tempo, search `{ name = "feed.next" && duration > 400ms }` and open a few traces.
+2. Time under `catalog.refresh`: the page waited on the source (a request may take 10 seconds
+   and is retried after 1 and 2). Expect rule 7.1 to fire next; nothing to do in the app.
+3. Time under `feed.source` outside `catalog.refresh`, or in the rest of `feed.next`: it is the
+   database or the ranker. Compare the `feed.source` attributes (`topics`, `tags`, `sort`) of slow and fast
+   traces, then open Pyroscope (`process_cpu`) for the same minutes.
+4. If every trace is slow at once, check the host before the code: CPU, memory and the
+   database volume.
+
+- [ ] Rule created
+
+---
+
 ## Verification Checklist
 
 Run after completing all phases:

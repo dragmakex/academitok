@@ -42,8 +42,8 @@
       "url": "/trending"
     },
     {
-      "name": "Saved clippings",
-      "short_name": "clippings",
+      "name": "Saved papers",
+      "short_name": "saved",
       "url": "/saved"
     }
   ]

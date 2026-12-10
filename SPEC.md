@@ -1,6 +1,6 @@
 # AcademiTok — Build Specification
 
-> Status: P0 candidate · Owner: feed · Supersedes: implicit prototype intent in `src/routes/-index/`
+> Status: core feed shipped; launch hardening and optional work in `TASKS.md` · Owner: feed
 
 ## 1. Product
 
@@ -13,6 +13,9 @@ Positioning sentence: _"TikTok's rhythm, a newsroom's typography, a researcher's
 
 Success = a reader saves 1–3 papers per 100 impressions without filtering manually, and the
 composition of the feed visibly shifts toward what they actually read.
+Reader-facing copy calls them **papers**, and the saved collection **Saved papers**. The newspaper
+is the typography, not an archive metaphor: no clipping, morgue or filing language in headings,
+messages, accessibility labels, sharing, downloads or install shortcuts.
 
 ## 2. Non-goals (explicitly cut)
 
@@ -51,24 +54,46 @@ is what is wrong, and it is ~3 files.
 ```
 ┌──────────────────────────────────────────────┐
 │  /                     full-screen feed deck │  P0
-│  /desk         filters, saved, account, share │  P0 (drawer, not route)
-│  /saved                saved clippings       │  P2 (route)
+│  /desk                 account, share        │  P0 (drawer, not route)
+│  /saved                saved papers          │  P2 (route)
 │  /trending             the deck, trending    │  P1 (route)
 │  /paper/$id            permalink + cite      │  P2 (route)
+│  /privacy              privacy and contact   │  P1 (route)
 └──────────────────────────────────────────────┘
 ```
 
 The desk stays an **edge drawer** (swipe in from the left, `Esc` closes) so the feed never loses
-its full-screen contract. Its top holds Close and nothing else; below it are four buttons (§5.6).
+its full-screen contract. Its top holds Close and nothing else; below it are two buttons and a
+link (§5.6).
 
 The document itself never scrolls. The deck scrolls inside its sheet, and the printed pages
-(`/saved`, `/paper/$id`) scroll inside their own `main`, so content below the fold stays reachable
-while the deck keeps the viewport.
+(`/saved`, `/paper/$id`, `/privacy`) scroll inside their own `main`, so content below the fold
+stays reachable while the deck keeps the viewport.
+
+`/saved` prints one blue bookmark as its icon-only heading, accessibly named **Saved papers**,
+with no visible title, subtitle, archive label or saved-count folio. When empty its only message is
+**No papers saved yet** — no explanation and no call-to-action.
+The normal back navigation remains; populated collections keep topic filters, remove/undo and
+BibTeX export without displaying saved totals.
 
 The app is also installable: `public/manifest.json` declares scope, standalone display, any
 orientation and a white theme and launch colour (the paper), and a hand-rolled `public/sw.js` precaches the shell. The worker skips `/api/`
 by construction — an RPC answer must never be replayed from cache — and registration is gated on
 `import.meta.env.PROD` so no dev server can serve a stale shell.
+
+Every rendered document carries exactly one `Content-Security-Policy`, and the app sends it, not
+the proxy: only the renderer knows the nonce it printed on the scripts it inlines for hydration.
+`src/router.tsx` mints a nonce per request, TanStack Start prints it on each inline script, and
+the root route sends the policy `src/content-security-policy.ts` builds: `default-src 'self'`;
+`script-src 'self' 'nonce-…'` with neither `'unsafe-inline'` nor `'unsafe-eval'`;
+`style-src 'self' 'unsafe-inline'` (the interface animations write inline styles);
+`connect-src 'self'`; and `frame-ancestors 'none'; base-uri 'none'; form-action 'self';
+object-src 'none'`. The browser's PostHog and Sentry clients are compiled in from `VITE_*`
+constants and the policy is derived from the same constants: a build with neither reaches nothing
+but its own origin, and a build with one names exactly the hosts that client calls plus
+`worker-src 'self' blob:`. Responses that are not documents carry no policy and `vite dev` sends
+none. `deploy/Caddyfile` keeps HSTS, `nosniff`, `X-Frame-Options`, `Referrer-Policy` and
+`Permissions-Policy` and must not set a policy of its own.
 
 ## 5. Interaction spec
 
@@ -76,7 +101,7 @@ by construction — an RPC answer must never be replayed from cache — and regi
 
 - Deck is `100dvh`, `overflow-y: auto`, `scroll-snap-type: y mandatory`, one child per paper with
   `scroll-snap-align: start`.
-- Exactly one clipping at rest. Nothing else on screen except the rail, folio and masthead strip.
+- Exactly one paper at rest. Nothing else on screen except the rail, folio and masthead strip.
 - The nameplate never scrolls away. Under it, one line holds the edition tabs (Front page ·
   Trending) and the Filter opener; while the deck is narrowed a second line prints every condition
   as a removable pill (§5.7). No page title, folio line or count repeats them.
@@ -86,27 +111,27 @@ by construction — an RPC answer must never be replayed from cache — and regi
 
 ### 5.2 Navigation and actions
 
-| Input                                               | Action            | Notes                                                                  |
-| --------------------------------------------------- | ----------------- | ---------------------------------------------------------------------- |
-| Swipe up / wheel down / `ArrowDown` / `j` / `Space` | next clipping     | `Space` respects focused element                                       |
-| Swipe down / wheel up / `ArrowUp` / `k`             | previous clipping | Re-emitting `previous` never re-arms the impression                    |
-| Double-tap / double-click / `l` / rail heart        | like              | needs an account (§5.8); the heart prints red; a double tap only likes |
-| `s` / rail bookmark                                 | save              | needs an account (§5.8); the bookmark prints blue; no notice           |
-| `h` / rail eye-slash                                | hide              | removes from feed, topic affinity penalty, undo via notice (5s)        |
-| `o` / "Read the paper" / swipe left                 | open source       | new tab, `rel="noopener noreferrer"`, tracked; the sheet is no link    |
-| a tag pill on the sheet                             | narrow the deck   | a topic tag adds the topic, any other tag the keyword (§5.7)           |
-| `d` / nameplate menu                                | open desk drawer  | focus trap, `Esc` closes                                               |
-| `?`                                                 | shortcut sheet    | focus trap, `Esc` closes, rows read the key table                      |
+| Input                                               | Action           | Notes                                                                   |
+| --------------------------------------------------- | ---------------- | ----------------------------------------------------------------------- |
+| Swipe up / wheel down / `ArrowDown` / `j` / `Space` | next paper       | `Space` respects focused element                                        |
+| Swipe down / wheel up / `ArrowUp` / `k`             | previous paper   | Re-emitting `previous` never re-arms the impression                     |
+| Double-tap / double-click / `l` / rail heart        | like             | needs an account (§5.8); the heart prints red; a double tap only likes  |
+| `s` / rail bookmark                                 | save             | needs an account (§5.8); the bookmark prints blue; no notice            |
+| `h` / rail eye-slash                                | hide             | removes from feed, topic affinity penalty, Hidden notice with Undo (5s) |
+| `o` / "Read the paper" / swipe left                 | open source      | new tab, `rel="noopener noreferrer"`, tracked; the sheet is no link     |
+| a tag pill on the sheet                             | narrow the deck  | a topic tag adds the topic, any other tag the keyword (§5.7)            |
+| `d` / nameplate menu                                | open desk drawer | focus trap, `Esc` closes                                                |
+| `?`                                                 | shortcut sheet   | focus trap, `Esc` closes, rows read the key table                       |
 
 The rail is a band under the sheet, aligned to the text column: like, save, share and hide stamps
 at the leading edge, previous/next chevrons at the trailing edge. Notices float above it, never on
 it. Deck shortcuts are off while the onboarding picks hold the screen.
 
-### 5.3 Slide anatomy (the clipping)
+### 5.3 Slide anatomy (the paper)
 
 ```
 ┌─────────────────────────────────────────────────┐ full-bleed nameplate band
-│ [≡]               AcademiTok               [▥]  │ desk opener · wordmark · saved clippings
+│ [≡]               AcademiTok               [▥]  │ desk opener · wordmark · saved papers
 ├─────────────────────────────────────────────────┤ heavy ink rule
 │  FRONT PAGE   TRENDING                [FILTER·2] │ edition tabs · filter opener
 │  (AI ×) (LARGE LANGUAGE MODELS ×) CLEAR          │ only while narrowed (§5.7)
@@ -160,8 +185,11 @@ without tiling on wide screens. The masthead always spans the viewport, and the 
 the bottom edge. Below 48rem the feed spans the same width as the masthead and the texture is shown
 only in the masthead; from 48rem up the sheet is `min(92%, 52rem)` wide, so a wide screen shows
 more newspaper, not a longer line. At every width the nameplate band is three cells: the reading
-desk opener at the leading edge, the wordmark centred, the saved clippings at the trailing edge.
-The side cells are 44pt squares, so nothing can cover the wordmark or hang over the rule.
+desk opener at the leading edge, the wordmark centred, saved papers at the trailing edge,
+drawn as a blue book with a ribbon so the shelf is not mistaken for the rail's save.
+From 48rem the surrounding field multiplies the newsprint texture with `--color-paper-deep`, so it
+recedes behind the pure-white reading column. Below that width the paper fills the viewport, with
+no field to darken. The side cells are 44pt squares, so nothing can cover the wordmark or hang over the rule.
 
 Above a 1920×1080 canvas the root font size scales with the screen
 (`max(100%, min(0.8333vw, 1.4815vh))`). Every size in the design system is rem-based, icons
@@ -173,26 +201,28 @@ reader's own font size is untouched.
 
 Extend `src/styles.css` `@theme`; never hardcode colour in components.
 
-| Token                | Value       | Use                                          |
-| -------------------- | ----------- | -------------------------------------------- |
-| `--color-ink`        | `#0b0b0b`   | headline, body, stamps                       |
-| `--color-ink-muted`  | `#4f4f4f`   | kicker tail, secondary lines                 |
-| `--color-paper`      | `#ffffff`   | sheet ground, nameplate, pager               |
-| `--color-paper-deep` | `#ffffff`   | the ground under the field                   |
-| `--color-rule`       | `#0b0b0b`   | heavy rules                                  |
-| `--color-rule-soft`  | `#6b6b6b`   | hairlines inside a sheet                     |
-| `--color-stamp`      | `#0b0b0b`   | alias of ink                                 |
-| `--color-ink-red`    | `#c8102e`   | a like; a skipped onboarding pick            |
-| `--color-ink-blue`   | `#1d4ed8`   | a save; a kept onboarding pick               |
-| `--radius-*`         | `0rem`      | squares, except pills (`rounded-full`)       |
-| `--shadow-*`         | `none`      | depth comes from rule weight                 |
-| `--text-meta`        | `0.6875rem` | kickers, folio, tags, stamps: the 11px floor |
-| `--text-control`     | `0.75rem`   | every control label                          |
-| `--spacing-touch`    | `2.75rem`   | 44pt: the smallest control edge              |
+| Token                | Value       | Use                                             |
+| -------------------- | ----------- | ----------------------------------------------- |
+| `--color-ink`        | `#0b0b0b`   | headline, body, stamps                          |
+| `--color-ink-muted`  | `#4f4f4f`   | kicker tail, secondary lines                    |
+| `--color-paper`      | `#ffffff`   | sheet ground, nameplate, pager                  |
+| `--color-paper-deep` | `#c8c3ba`   | the darker newspaper outside the reading column |
+| `--color-rule`       | `#0b0b0b`   | heavy rules                                     |
+| `--color-rule-soft`  | `#6b6b6b`   | hairlines inside a sheet                        |
+| `--color-stamp`      | `#0b0b0b`   | alias of ink                                    |
+| `--color-ink-red`    | `#c8102e`   | a like; a skipped onboarding pick               |
+| `--color-ink-blue`   | `#1d4ed8`   | a save; a kept onboarding pick                  |
+| `--radius-*`         | `0rem`      | squares, except pills (`rounded-full`)          |
+| `--shadow-*`         | `none`      | depth comes from rule weight                    |
+| `--text-meta`        | `0.6875rem` | kickers, folio, tags, stamps: the 11px floor    |
+| `--text-control`     | `0.75rem`   | every control label                             |
+| `--spacing-touch`    | `2.75rem`   | 44pt: the smallest control edge                 |
 
-Ink on paper, plus two spot inks with one job each: red marks what a reader liked (and a pick they
-skipped), blue what they saved (and a pick they kept). A pressed like or save is answered by its
-colour alone, never by a notice. Nothing else is coloured. No scrollbar is drawn anywhere
+Ink on paper, plus two spot inks with one job each: red marks a like (and a skipped pick), blue a
+save (and a kept pick), including the saved-page and shelf bookmarks. The like and bookmark glyphs
+use their inks before selection too; a pressed control inverts to a paper-colored glyph on its ink.
+A pressed like or save is answered by its colour alone, never by a notice. No unrelated furniture
+takes an accent. No scrollbar is drawn anywhere
 (`scrollbar-width: none`, `::-webkit-scrollbar`): the deck pages by swipe, wheel and keys.
 There is no dark mode; the paper is printed once. `--font-masthead` is Chomsky (SIL OFL) and is used
 for the nameplate and nothing else; `--font-display`/`--font-body` are Times New Roman; `--font-label`
@@ -200,9 +230,21 @@ is the system serif set in caps for kickers.
 
 ### 5.5 Motion
 
-Scroll-snap does the heavy lifting. Only three animations exist: snap settle (240ms
-`cubic-bezier(.2,.8,.2,1)`), stamp press (scale .97 while pressed, 100ms), the desk sliding in
-(200ms). All wrapped in `@media (prefers-reduced-motion: reduce)` → no transform, no transition.
+Native scroll-snap moves the deck; no script drags it. Framer Motion supplies interruptible
+springs, exits and gesture feedback inside the design system. `foundation/motion.ts` names every
+spring, fade and distance: surfaces settle without overshoot; only reaction glyphs and the
+double-tap heart bounce. Sheets rise from the bottom on phones and settle as cards on wide
+screens; the desk slides from the leading edge. Both fade their scrim, drag shut and release focus
+as soon as they close, while their inert exit finishes. Filter pills, notices, saved rows and
+loading states enter and leave instead of popping. The active clipping's text settles without
+moving its snap boundary; source swipes follow the finger and a hide slides the text away.
+
+Every control built from `controlClass` shares one delegated press listener (scale .97, then
+spring back), loaded with the animation engine after hydration. Server markup starts visible;
+until the engine arrives controls still work and surfaces stay at rest. First paint fades the
+line and clipping in after the nameplate without changing geometry. Reduce Motion removes
+travel, scale and smooth scrolling, leaving opacity feedback. Cross-document navigations fade
+where the browser supports View Transitions.
 
 ### 5.6 Interface standard
 
@@ -212,14 +254,19 @@ The newspaper is the look; Apple's Human Interface Guidelines are the floor unde
 - **One control recipe.** Buttons, links drawn as buttons, glyph stamps and choice sets share
   `foundation/control.ts`: 44pt on both edges, caps label, press stamp, rem focus ring, pressed
   state from `aria-pressed`. One `primary` per screen.
-- **Navigation where Apple puts it.** The deck: desk opener leading, saved clippings trailing.
-  Every printed page (`/saved`, `/paper/$id`, sign-in, not found, error): a back control at the
-  leading edge named for its destination ("Front page"), the page's one extra action trailing.
-- **The desk is four buttons.** Filters, Saved clippings, Sign in (or Sign out, the address under
-  it) and Share AcademiTok, which opens the share sheet or copies the link. Close is the only thing
-  above them. Order and topics live in the filter sheet; Trending is a tab under the nameplate.
+- **Navigation where Apple puts it.** The deck: desk opener leading, saved papers trailing.
+  Every printed page (`/saved`, `/paper/$id`, `/privacy`, sign-in, not found, error): a back
+  control at the leading edge named for its destination ("Front page"), the page's one extra
+  action trailing.
+- **The desk is two buttons and a link.** Sign in (or Sign out, the address under it), Share
+  AcademiTok, which opens the share sheet or copies the link, and Privacy and contact. Close is
+  the only thing above them. Filters open from the line under the nameplate and saved papers
+  from the nameplate, and from nowhere else; Trending is a tab under the nameplate.
 - **Pop-ups are one sheet.** The welcome card, the filter sheet, the sign-in sheet and the shortcut
   sheet are all `Dialog`: title row, scrolling body, pinned footer, focus trapped, Escape closes.
+  Header and footer must fit the available viewport, including safe areas and the keyboard;
+  only the middle content scrolls. Clear and Show papers remain entirely visible and clickable
+  on 320×568 and 375×667 phones, upright and in landscape, while every topic and tag is reachable.
 - **Undo over confirm.** Hide and remove act at once and offer Undo in a notice.
 - **Every screen.** 320×568 upright and on its side up to a 4K TV; safe-area insets respected;
   `src/component/Responsive.test.tsx` holds the 44pt floor and the no-sideways-scroll rule there.
@@ -231,17 +278,18 @@ A deck is a `FeedQuery`: an order, any number of topics and any number of tags. 
 when its primary topic is one of the topics (none chosen: any) and it carries one of the tags,
 compared without case (none chosen: any). The filter sheet edits a draft — Order (For you ·
 Latest · Most cited, segmented; absent on trending, whose order is the edition), Topics (24
-pills, any number), Tags (the ones picked up from clippings) — and reprints the deck once, on
+pills, any number), Tags (the ones picked up from papers) — and reprints the deck once, on
 "Show papers". A tag pressed on a slide adds itself at once: a topic name as a topic, anything
-else as a keyword. While anything narrows the deck, the line under the nameplate prints it as
-pills (order, topics, tags), each removing itself, plus Clear; the Filter opener counts them.
+else as a keyword. The opener is a bare funnel at the trailing edge of the line under the
+nameplate: no word, no box, filled while anything narrows the deck. While it does, that line
+prints what narrows it as pills (order, topics, tags), each removing itself, plus Clear.
 A narrowed deck that holds nothing says so and offers Clear filters. Filters are not remembered
 across page loads: the front page and trending always open whole.
 
 ### 5.8 Likes and saves need an account
 
 A like or a save is something a reader keeps, so it is tied to an account. Without one, the heart,
-the bookmark, a double tap and `l`/`s` open the sign-in sheet ("Sign in to like papers.") instead
+the bookmark, a double tap and `l`/`s` open the sign-in sheet, which says only "Sign in", instead
 of reacting. The server holds the same rule: `react` fails with `SignInRequired` for a like or save
 given by a reader with no account, and the client answers that refusal with the same sheet. A
 reader may still take back a like or save made before the rule. Hide and source opens stay open to
@@ -272,6 +320,21 @@ Drizzle (`src/db/schema.ts`):
 Keep the existing JSON `reader_state` blob **only** as a migration source; P0 may continue writing
 it behind `ReaderStateRepository` until the tables land, but the feed API must speak in
 `FeedPage`, not "the whole sorted catalog".
+
+**Schema changes are recorded.** The schema changes only through `src/db/migrations.ts`: an
+ordered list of `{ id, sql }`. At boot both storages hand one runner an executor; it creates
+`schema_migrations` (`id` PK, `applied_at`), reads it and applies each migration the database has
+not recorded, in list order, each in one transaction with its record. A migration therefore runs
+once per database and need not be idempotent, and the ledger says which build's schema a database
+holds. `0001` is the baseline (everything boot used to run whole on every start); it is
+idempotent, so a database older than the ledger adopts it by running it once more. A migration
+that fails rolls back with its record, later ones are not attempted, and the boot fails: the
+repository does not build and `/api/ready` does not answer `OK`. On PGlite that is not treated as
+a damaged directory, so nothing is moved aside. Two servers booting against one Postgres do not
+apply a migration twice: the transaction inserts the ledger row first, so the second server waits
+on it and then skips, or applies the migration itself if the first rolled back. An older build
+ignores ledger ids it does not know, so a rollback boots. Work that belongs to every start, the
+teaser sweep of §7, is a boot step that runs after the migrations, not a migration.
 
 Retention: impressions 90 days, reactions forever, papers forever. The pool does not expire: it
 only grows, one stream page at a time (§7).
@@ -532,6 +595,21 @@ the order is the edition.
 Impressions are batched (flush on `visibilitychange` + every 10 events) so scrolling does not spam
 the server. `feed.next` is never called per reaction; the client keeps a 12-item queue.
 
+**Request ceiling.** Every RPC procedure and both BibTeX exports (`/api/saved.bib`,
+`/api/paper.bib`) spend from one token bucket per client: 240 calls, earned back evenly over a
+minute. `auth.requestSignIn` also spends from a second bucket of 10 an hour, on top of the
+per-address `maxLinksPerHour`. The limits live in one table, `rateLimits` in
+`src/lib/rate-limit.ts`. A bucket starts full, so a client may burst to its capacity and then
+keep the sustained pace; a refused call spends nothing. A refused procedure fails with
+`RateLimited {retryAfterSeconds}` — a typed failure the RPC client decodes, distinct from
+`RpcClientError` — and a refused export answers `429` with `Retry-After`. `/api/health` and
+`/api/ready` are never limited, and neither is server rendering, which does not go through the
+API. The client is the last entry of `X-Forwarded-For`, the one the single Caddy proxy writes
+from the connection it accepted; IPv6 callers are counted per /64; a request with no forwarded
+address shares one key. The key is read from the HTTP request, never from headers inside the RPC
+message. Buckets are in memory, per process (the deployment is one instance), and a bucket that
+is full again is forgotten within one further interval.
+
 ## 10. Client state
 
 - `feedAtom` (queue + cursor), `profileAtom`, `savedAtom` — all Effect atoms with `Atom.family`
@@ -551,12 +629,16 @@ the server. `feed.next` is never called per reaction; the client keeps a 12-item
 | -------------------------- | -------------------- |
 | `feed.next` p95 (server)   | < 120ms warm         |
 | Page payload               | ≤ 40KB gzipped JSON  |
-| JS on `/`                  | ≤ 220KB gzipped      |
+| JS on `/` to hydrate       | ≤ 235KB gzipped      |
 | LCP (mobile, throttled 4G) | ≤ 1.8s               |
 | Mounted slides             | 3 (visible ±1)       |
 | Scroll jank (long task)    | 0 > 50ms during snap |
 
 No cover images in P0 — that is a newspaper, and it keeps the budget honest.
+
+The deferred motion engine loads after hydration (approximately 42KB gzipped); it does not block
+first paint. The hydration budget includes the eagerly imported React motion components. Keep
+the enforced entry, async-chunk and total-client budgets in `scripts/check-bundle-size.ts` green.
 
 ## 12. Accessibility
 
@@ -589,8 +671,14 @@ No cover images in P0 — that is a newspaper, and it keeps the budget honest.
 Effect spans already exist (`PapersApp.snapshot`); keep the naming convention:
 `feed.next`, `feed.source`, `catalog.refresh`, `impression.flush`. Attributes: `topic`, `sort`,
 `order`, `page`, `reader.id` hashed. PostHog events mirror the server ones so client and server
-stories can be reconciled. Alert on `catalog.refresh` failure streak and on `feed.next` p95 >
-400ms.
+stories can be reconciled.
+
+Alert on the catalog failure streak and on `feed.next` p95 > 400ms. The streak's signal is the
+warning `catalog.breaker.opened` (annotations `source`, `streak`), logged once each time a
+source's circuit breaker opens, under the `catalog.refresh` span of the request that opened it;
+the span itself ends without an error, because a failed read is caught so the feed can serve
+from the pool. Both rules, with thresholds, windows and what to do when they fire, are in
+`docs/guides/observability-setup.md` §7.
 
 ## 15. Legal and ethics
 
@@ -602,6 +690,15 @@ stories can be reconciled. Alert on `catalog.refresh` failure streak and on `fee
   behaviour.
 - "Why this" exists partly as an ethical requirement: opaque feeds are not acceptable for
   scientific literature. Never ship a score without a reason.
+- The reader is told. `/privacy` is a static printed page that states what §6 and §17 settle: the
+  `academitok_reader_id` cookie and its year from the last visit, impressions kept 90 days,
+  reactions kept and shown only as anonymous counts, the account's e-mail address, the 15-minute
+  single-use sign-in link stored as a SHA-256 digest, mail sent through Resend, PostHog and Sentry
+  (including Sentry's session replay) only where configured, metadata and open-access links and
+  never a PDF, and that clearing the cookie starts over. A change to a retention or lifetime
+  constant changes this page in the same commit.
+- One contact address, `contactAddress` in `src/routes/-privacy/privacy.tsx`, serves feedback,
+  deletion and every other request. Deletion is by request until an in-app control exists.
 
 ## 16. Delivery plan
 

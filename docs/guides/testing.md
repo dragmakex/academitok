@@ -8,6 +8,7 @@ Comprehensive guide to testing in the Effect TanStack Start project using Vitest
 - [Test Types](#test-types)
 - [Writing Tests](#writing-tests)
 - [Running Tests](#running-tests)
+- [Interactive browser and visual checks](#interactive-browser-and-visual-checks)
 - [Best Practices](#best-practices)
 - [CI/CD Integration](#cicd-integration)
 
@@ -423,6 +424,49 @@ export default defineConfig({
   },
 })
 ```
+
+---
+
+## Interactive browser and visual checks
+
+For a live interaction or visual check, use the Python `eval` extension with its Playwright
+`browser` namespace. The extension imports `browser` into the evaluation context; do not spawn a
+Node browser process or use a separate vision CLI for these checks.
+
+```python
+tab = await browser.open(
+    name="feed-check",
+    url="http://127.0.0.1:4385/",
+    app="chromium",
+    viewport={"width": 1440, "height": 900},
+    timeout=30,
+)
+try:
+    await tab.waitForSelector(
+        "section[aria-label='Academic paper feed']",
+        {"timeout": 30000},
+    )
+    observed = await tab.observe()
+    print(observed["url"])
+    print(await tab.screenshot())
+finally:
+    await tab.close()
+```
+
+Start an isolated local server with a disposable data directory. Use `observe()` and semantic role
+or accessible-name selectors for actual interactions, and `waitFor*`/`page.waitForFunction` inside
+`tab.run` for the target state. Never use fixed sleeps or capture an entrance in progress and call
+it the final layout. Close tabs in `finally`, and stop owned services and remove temporary
+harnesses at the end.
+
+Inspect the returned screenshot directly in the active model, alongside computed styles,
+geometry, focus, errors and interaction outcomes. A DOM or OCR description is not a visual
+verification. The active model must natively inspect the actual attached image. If the tool
+returns no image or the model has no image capability, surface this error instead of delegating
+visual interpretation to another model or pretending the check passed:
+
+`ERROR: Native browser image inspection is unavailable. Select a vision-capable model and retry
+the visual audit.`
 
 ---
 

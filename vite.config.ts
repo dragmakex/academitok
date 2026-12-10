@@ -134,7 +134,15 @@ const config = defineConfig(async ({ mode }) => {
       chunkSizeWarningLimit: 500,
     },
     optimizeDeps: {
-      include: ["react", "react-dom", "effect", "@tanstack/react-router"],
+      include: [
+        "react",
+        "react-dom",
+        "effect",
+        "@tanstack/react-router",
+        // Discovering these mid-test reloads the browser with two React dispatchers.
+        "motion/react",
+        "motion/react-m",
+      ],
     },
     test: {
       globals: true,

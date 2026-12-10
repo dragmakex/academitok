@@ -5,7 +5,7 @@
  * See: docs/architecture/effect-simple-made-easy-mapping.md
  */
 
-import { DomainRpc } from "@/api/domain-rpc"
+import { DomainRpc, RpcRateLimit } from "@/api/domain-rpc"
 import { pingReaderStateRepository } from "@/db/reader-state-repository"
 import { AuthLive } from "@/features/auth/application"
 import {
@@ -37,6 +37,11 @@ import * as ManagedRuntime from "effect/ManagedRuntime"
 import * as Option from "effect/Option"
 import { RpcMiddleware, RpcSerialization, RpcServer } from "effect/rpc"
 import { createPaperRpcHandlers } from "./-lib/papers-rpc-live"
+import {
+  rateLimited,
+  RateLimiterLive,
+  RpcRateLimitLive,
+} from "./-lib/rate-limit"
 
 /**
  * RPC logging middleware - logs errors for failed RPC requests.
@@ -132,10 +137,15 @@ import {
 
 /**
  * Router layers - exported for testing.
+ *
+ * The middleware added last runs first: the request ceiling (SPEC §9) stands
+ * outside the others, so a refused call costs no reader lookup and is not
+ * logged as a failure.
  */
 const DomainRpcWithMiddleware = DomainRpc
   .middleware(RpcLogger)
   .middleware(RpcReaderId)
+  .middleware(RpcRateLimit)
 
 const DomainRpcLive = DomainRpcWithMiddleware
   .toLayer(
@@ -154,6 +164,7 @@ export const RpcRouter = RpcServer
     Layer.provide(DomainRpcLive),
     Layer.provide(RpcLoggerLive),
     Layer.provide(RpcReaderIdLive),
+    Layer.provide(RpcRateLimitLive),
     Layer.provide(
       RpcServer.layerProtocolHttp({ path: "/api/rpc" }).pipe(
         Layer.provide(RpcSerialization.layerNdjson),
@@ -207,14 +218,16 @@ export const savedBibtexHandler = (
     ),
   )
 
-export const SavedBibtexRoute = HttpRouter.add(
-  "GET",
-  "/api/saved.bib",
-  savedBibtexHandler,
-)
+export const SavedBibtexRoute = HttpRouter
+  .add(
+    "GET",
+    "/api/saved.bib",
+    rateLimited(savedBibtexHandler),
+  )
+  .pipe(Layer.provideMerge(RateLimiterLive))
 
 /** Attachment name for a single clipping's BibTeX export (SPEC §14). */
-export const paperBibtexFilename = "academitok-clipping.bib"
+export const paperBibtexFilename = "academitok-paper.bib"
 
 /**
  * Answers one clipping as a BibTeX attachment, whichever reader asks.
@@ -247,11 +260,13 @@ export const paperBibtexHandler = (
   )
 }
 
-export const PaperBibtexRoute = HttpRouter.add(
-  "GET",
-  "/api/paper.bib",
-  paperBibtexHandler,
-)
+export const PaperBibtexRoute = HttpRouter
+  .add(
+    "GET",
+    "/api/paper.bib",
+    rateLimited(paperBibtexHandler),
+  )
+  .pipe(Layer.provideMerge(RateLimiterLive))
 
 /**
  * Development console logger — provides pretty console output alongside OTLP.

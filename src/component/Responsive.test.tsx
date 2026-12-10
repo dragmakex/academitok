@@ -1,7 +1,5 @@
 import { Topic } from "@/api/paper-schema"
-import { ChoiceGroup } from "@/design-system/components/ChoiceGroup"
 import { DeckNav } from "@/design-system/components/DeckNav"
-import { Dialog } from "@/design-system/components/Dialog"
 import { FeedDeck } from "@/design-system/components/FeedDeck"
 import { IconButton } from "@/design-system/components/IconButton"
 import { LinkButton } from "@/design-system/components/LinkButton"
@@ -9,12 +7,13 @@ import { Masthead } from "@/design-system/components/Masthead"
 import { Page } from "@/design-system/components/Page"
 import { PaperPage } from "@/design-system/components/PaperPage"
 import { PaperSlide } from "@/design-system/components/PaperSlide"
-import { PillGroup } from "@/design-system/components/PillGroup"
-import { Stack } from "@/design-system/primitives/Stack"
+import { media } from "@/design-system/foundation/motion"
+import { FilterSheet } from "@/routes/-index/filter-sheet"
 // Real tokens and utilities: every assertion here measures layout.
 import "@/styles.css"
-import { Library } from "lucide-react"
-import { expect, onTestFinished, test } from "vitest"
+import * as Array from "effect/Array"
+import { BookMarked } from "lucide-react"
+import { beforeEach, expect, onTestFinished, test, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { page } from "vitest/browser"
 
@@ -22,6 +21,8 @@ import { page } from "vitest/browser"
 const viewports: ReadonlyArray<readonly [number, number]> = [
   [320, 568],
   [568, 320],
+  [375, 667],
+  [667, 375],
   [390, 844],
   [844, 390],
   [768, 1024],
@@ -31,6 +32,16 @@ const viewports: ReadonlyArray<readonly [number, number]> = [
 ]
 
 const noop = () => {}
+
+const matchMedia = window.matchMedia.bind(window)
+beforeEach(() => {
+  vi.spyOn(window, "matchMedia").mockImplementation((query) =>
+    matchMedia(query === media.reduce ? "(min-width: 0px)" : query)
+  )
+  onTestFinished(() => {
+    vi.restoreAllMocks()
+  })
+})
 
 const abstract =
   "This article presents global cancer statistics by world region for the year 2022 based on updated estimates from the International Agency for Research on Cancer. There were close to 20 million new cases of cancer in the year 2022 alongside 9.7 million deaths from cancer. The estimates suggest that approximately one in five men or women develop cancer in a lifetime, whereas around one in nine men and one in 12 women die from it."
@@ -72,6 +83,37 @@ const expectStandardScreen = (width: number) => {
   }
 }
 
+test("the wide newspaper field stays darker than the reading paper", async () => {
+  await page.viewport(1440, 900)
+  await render(
+    <FeedDeck>
+      <p>
+        Paper in focus
+      </p>
+    </FeedDeck>,
+  )
+  const field = page
+    .getByRole("region", { name: "Academic paper feed" })
+    .element()
+  const readingColumn = field.querySelector("header")?.nextElementSibling
+  if (!(readingColumn instanceof HTMLElement)) {
+    throw new Error("The reading column must follow the masthead")
+  }
+  await expect.poll(() => getComputedStyle(field).backgroundColor).toBe(
+    "rgb(200, 195, 186)",
+  )
+  await expect.poll(() => getComputedStyle(field).backgroundBlendMode).toBe(
+    "multiply",
+  )
+  await expect
+    .poll(() => getComputedStyle(readingColumn).backgroundColor)
+    .toBe("rgb(255, 255, 255)")
+  await page.viewport(390, 844)
+  await expect.poll(() => getComputedStyle(field).backgroundColor).toBe(
+    "rgb(255, 255, 255)",
+  )
+})
+
 test("the deck keeps its rail, its abstract and 44pt controls on every screen", async () => {
   onTestFinished(() => page.viewport(1280, 720))
   await render(
@@ -92,7 +134,7 @@ test("the deck keeps its rail, its abstract and 44pt controls on every screen", 
         />
       }
       trailing={
-        <IconButton href="/saved" icon={Library} label="Saved clippings" />
+        <IconButton href="/saved" icon={BookMarked} label="Saved papers" />
       }
     >
       <PaperSlide
@@ -110,7 +152,7 @@ test("the deck keeps its rail, its abstract and 44pt controls on every screen", 
         externalUrl="https://example.com/paper"
         actions={{
           onBookmark: noop,
-          onDoubleTap: noop,
+          onDoubleTap: () => false,
           onHide: noop,
           onLike: noop,
           onNext: noop,
@@ -196,42 +238,149 @@ test("a printed page keeps its chrome and 44pt controls on every screen", async 
   }
 })
 
-test("the filter sheet fits every choice without clipping a label", async () => {
-  onTestFinished(() => page.viewport(1280, 720))
-  await render(
-    <Dialog open title="Filters" closeLabel="Close" onClose={noop}>
-      <Stack gap="l">
-        <ChoiceGroup
-          label="Order"
-          layout="segmented"
-          value="recommended"
-          items={[
-            { key: "recommended", label: "For you" },
-            { key: "latest", label: "Latest" },
-            { key: "citations", label: "Most cited" },
-          ]}
-          onChange={noop}
-        />
-        <PillGroup
-          label="Topics"
-          value={["AI", "Political Science"]}
-          items={Topic.literals.map((topic) => ({ key: topic, label: topic }))}
-          onChange={noop}
-        />
-      </Stack>
-    </Dialog>,
-  )
+const tags = [
+  "Large language models and responsible artificial intelligence",
+  "https://example.com/research/" + "interdisciplinary".repeat(8),
+  ...Array.range(1, 10).map((index) => `Research methods ${index}`),
+]
 
+// A control must fit and receive a pointer, not merely exist in the DOM.
+const expectHittable = (control: Element, width: number, height: number) => {
+  const box = control.getBoundingClientRect()
+  expect(box.left, control.textContent ?? "").toBeGreaterThanOrEqual(-1)
+  expect(box.right, control.textContent ?? "").toBeLessThanOrEqual(width + 1)
+  expect(box.top, control.textContent ?? "").toBeGreaterThanOrEqual(-1)
+  expect(box.bottom, control.textContent ?? "").toBeLessThanOrEqual(height + 1)
+  const target = document.elementFromPoint(
+    box.left + box.width / 2,
+    box.top + box.height / 2,
+  )
+  expect(target !== null && control.contains(target), control.textContent ?? "")
+    .toBe(true)
+}
+
+for (const trending of [false, true]) {
+  test(`the real ${trending ? "trending" : "recommended"} filter sheet pins hittable actions while every topic and tag scrolls into reach`, async () => {
+    onTestFinished(() => page.viewport(1280, 720))
+    const onApply = vi.fn()
+    await render(
+      <FilterSheet
+        open
+        query={{
+          topics: ["AI"],
+          tags,
+          sort: trending ? "trending" : "recommended",
+        }}
+        trending={trending}
+        onApply={onApply}
+        onClose={noop}
+      />,
+    )
+
+    for (const [width, height] of viewports) {
+      await page.viewport(width, height)
+      const sheet = page.getByRole("dialog", { name: "Filters" }).element()
+      const clear = page.getByRole("button", { name: "Clear", exact: true })
+      const show = page.getByRole("button", {
+        name: "Show papers",
+        exact: true,
+      })
+      const close = page.getByRole("button", { name: "Close", exact: true })
+      // Wait for the sheet's actual geometry, never an animation duration.
+      await expect
+        .poll(() => show.element().getBoundingClientRect().bottom)
+        .toBeLessThanOrEqual(height + 1)
+      expectStandardScreen(width)
+      expectHittable(clear.element(), width, height)
+      expectHittable(show.element(), width, height)
+      expectHittable(close.element(), width, height)
+      expect(sheet.scrollWidth).toBeLessThanOrEqual(sheet.clientWidth + 1)
+      expect(page.getByRole("group", { name: "Order", exact: true }).elements())
+        .toHaveLength(trending ? 0 : 1)
+
+      const topics = page
+        .getByRole("group", { name: "Topics", exact: true })
+        .element()
+      expect(topics.querySelectorAll("button")).toHaveLength(
+        Topic.literals.length,
+      )
+      const body = [...sheet.children].find((child) =>
+        getComputedStyle(child).overflowY === "auto"
+      )
+      if (!(body instanceof HTMLElement)) {
+        throw new Error("Missing scrolling sheet body")
+      }
+      expect(body.clientHeight).toBeGreaterThan(0)
+      const footerTop = show.element().getBoundingClientRect().top
+      for (
+        const choice of sheet.querySelectorAll<HTMLElement>(
+          "[role=group] button",
+        )
+      ) {
+        choice.scrollIntoView({ block: "nearest", behavior: "instant" })
+        const label = choice.firstElementChild ?? choice
+        expect(label.scrollWidth, choice.textContent ?? "")
+          .toBeLessThanOrEqual(label.clientWidth + 1)
+        const box = choice.getBoundingClientRect()
+        const visible = body.getBoundingClientRect()
+        expect(box.top, choice.textContent ?? "").toBeGreaterThanOrEqual(
+          visible.top - 1,
+        )
+        expect(box.bottom, choice.textContent ?? "").toBeLessThanOrEqual(
+          visible.bottom + 1,
+        )
+        expectHittable(choice, width, height)
+        expect(show.element().getBoundingClientRect().top).toBeCloseTo(
+          footerTop,
+          0,
+        )
+      }
+      if (width <= 667) {
+        expect(body.scrollTop).toBeGreaterThan(0)
+      }
+      await show.click()
+      await clear.click()
+      await show.click()
+      expect(onApply).toHaveBeenLastCalledWith({
+        topics: [],
+        tags: [],
+        sort: trending ? "trending" : "recommended",
+      })
+    }
+  })
+}
+
+test("filter labels and pinned actions survive 200 percent reader text", async () => {
+  const previous = document.documentElement.style.fontSize
+  document.documentElement.style.fontSize = "200%"
+  onTestFinished(() => {
+    document.documentElement.style.fontSize = previous
+    return page.viewport(1280, 720)
+  })
+  await render(
+    <FilterSheet
+      open
+      query={{ topics: [], tags, sort: "recommended" }}
+      trending={false}
+      onApply={noop}
+      onClose={noop}
+    />,
+  )
   for (const [width, height] of viewports) {
     await page.viewport(width, height)
     expectStandardScreen(width)
-
+    for (const name of ["Clear", "Show papers", "Close"]) {
+      expectHittable(
+        page.getByRole("button", { name, exact: true }).element(),
+        width,
+        height,
+      )
+    }
     const sheet = page.getByRole("dialog", { name: "Filters" }).element()
-    expect(sheet.scrollWidth).toBeLessThanOrEqual(sheet.clientWidth + 1)
-    for (const choice of sheet.querySelectorAll("[role=group] button")) {
-      const label = choice.firstElementChild ?? choice
-      expect(label.scrollWidth, choice.textContent ?? "")
-        .toBeLessThanOrEqual(label.clientWidth + 1)
+    for (const label of sheet.querySelectorAll("[role=group] button > span")) {
+      expect(label.scrollWidth, label.textContent ?? "").toBeLessThanOrEqual(
+        label.clientWidth + 1,
+      )
     }
   }
 })
