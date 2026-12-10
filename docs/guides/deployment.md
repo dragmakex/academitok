@@ -43,7 +43,7 @@ connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self';
 - **Scripts are the strict part.** `script-src` never carries `'unsafe-inline'` or `'unsafe-eval'`: an injected `<script>`, an inline event handler and `eval` are all refused.
 - **Styles allow inline declarations** because the interface animations write them.
 - **Images, fonts and the manifest** are same-origin files (`/newsprint.webp`, the icons, `/fonts/chomsky.woff2`), so `default-src 'self'` covers them. A page cannot load an image, font or frame from another host.
-- **Other responses carry no policy.** API answers, BibTeX downloads and static assets are not documents; `X-Frame-Options` and `nosniff` from Caddy still apply to them.
+- **Other responses carry no policy.** API answers and static assets are not documents; `X-Frame-Options` and `nosniff` from Caddy still apply to them.
 - **`vite dev` sends none.** The development server inlines its own scripts and opens its own sockets; the policy is a property of the production build.
 
 ### Browser analytics widen the policy at build time
@@ -125,7 +125,7 @@ From your laptop (or any machine with Playwright installed):
 BASE_URL="https://academitok.example.com" bun run smoke:staging
 ```
 
-The run checks the health endpoints and the document's `Content-Security-Policy` (exactly one, scripts named by a per-response nonce, `connect-src` naming hosts only), then drives Chromium through onboarding, the account gate on a like, sharing a clipping, paging the deck, `/saved`, a permalink and both BibTeX exports. It fails on any uncaught page error or policy violation.
+The run checks the health endpoints and the document's `Content-Security-Policy` (exactly one, scripts named by a per-response nonce, `connect-src` naming hosts only), then drives Chromium through onboarding, the account gate on a like, sharing a clipping, paging the deck, `/saved` and a permalink. It fails on any uncaught page error or policy violation.
 
 ## Health Endpoints
 

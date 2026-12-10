@@ -122,7 +122,7 @@ function Sheet(
       ref={viewportRef}
       inert={!present}
       aria-hidden={!present}
-      className="fixed inset-x-0 top-0 z-40 grid h-[100dvh] grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] place-items-end pt-[max(0.75rem,env(safe-area-inset-top))] sm:place-items-center sm:pr-[max(0.75rem,env(safe-area-inset-right))] sm:pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:pl-[max(0.75rem,env(safe-area-inset-left))]"
+      className="fixed inset-x-0 top-0 z-40 grid h-app grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] place-items-end pt-[max(0.75rem,env(safe-area-inset-top))] sm:place-items-center sm:pr-[max(0.75rem,env(safe-area-inset-right))] sm:pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:pl-[max(0.75rem,env(safe-area-inset-left))]"
     >
       {closeLabel === undefined
         ? (

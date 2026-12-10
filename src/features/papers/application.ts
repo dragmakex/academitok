@@ -11,7 +11,6 @@ import {
 import { curatedPapers } from "@/data/papers"
 import { ReaderStateRepository } from "@/db/reader-state-repository"
 import { feedPageSize, sourceCandidates } from "@/features/papers/catalog"
-import { formatBibtex } from "@/features/papers/citation"
 import {
   buildFeedItems,
   buildFeedPage,
@@ -299,26 +298,11 @@ export const getSavedPapers = Effect
   })
   .pipe(Effect.withSpan("saved.list"))
 
-export const getSavedBibtex = Effect
-  .gen(function*() {
-    const page = yield* getSavedPapers
-    return formatBibtex(page.items.map((item) => item.paper))
-  })
-  .pipe(Effect.withSpan("saved.bibtex"))
-
 export const getPaperById = (id: string) =>
   knownPapers([id]).pipe(
     Effect.map(([paper]) => paper ?? null),
     Effect.withSpan("paper.byId"),
   )
-
-export const getPaperBibtex = (id: string) =>
-  Effect
-    .gen(function*() {
-      const paper = yield* getPaperById(id)
-      return paper === null ? "" : formatBibtex([paper])
-    })
-    .pipe(Effect.withSpan("paper.bibtex"))
 
 export const getPaperAudience = (id: string) =>
   Effect

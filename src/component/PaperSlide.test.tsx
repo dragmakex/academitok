@@ -1,4 +1,6 @@
 import { PaperSlide } from "@/design-system/components/PaperSlide"
+import { MotionProvider } from "@/design-system/foundation/MotionProvider"
+import "@/styles.css"
 import { renderToStaticMarkup } from "react-dom/server"
 import { expect, test, vi } from "vitest"
 import { render } from "vitest-browser-react"
@@ -51,7 +53,7 @@ test("compact clipping renders a list row with an unsave action", async () => {
   expect(onUnsave).toHaveBeenCalledOnce()
 })
 
-test("compact clipping headlines link to its permalink", () => {
+test("a compact clipping's headline is the one link, and it goes to the source", () => {
   const html = renderToStaticMarkup(
     <PaperSlide
       variant="compact"
@@ -72,11 +74,13 @@ test("compact clipping headlines link to its permalink", () => {
     />,
   )
 
-  expect(html).toContain("href=\"/paper/10.1000%2Fa%20b\"")
+  expect(html).toContain("href=\"https://example.com/saved\"")
+  expect(html).toContain("rel=\"noopener noreferrer\"")
   expect(html).toContain("3 min abstract")
   expect(html).toContain(">Saved Clipping</a>")
-  expect(html.match(/href="\/paper\//g)).toHaveLength(1)
-  expect(html).toContain(">Source</a>")
+  expect(html.match(/<a /g)).toHaveLength(1)
+  expect(html).not.toContain("/paper/")
+  expect(html).not.toContain("Source")
   expect(html).toContain(">Remove</button>")
 })
 
@@ -410,4 +414,41 @@ test("two quick taps on the sheet like; two slow taps do not", async () => {
   touch(sheet, "touchstart", 200, 200)
   touch(sheet, "touchend", 202, 201)
   expect(handlers.onDoubleTap).toHaveBeenCalledOnce()
+})
+
+test("the first-visit hint says how to open the paper and takes no press", async () => {
+  const slide = (openHint: boolean, externalUrl: string | undefined) => (
+    <MotionProvider>
+      <PaperSlide
+        id="paper-1"
+        title="Transparent Scientific Discovery"
+        byline="Ada Lovelace · 2026"
+        venue="Nature"
+        abstract="A real abstract supplied by the metadata source."
+        citations={42}
+        readMinutes={6}
+        topics={["AI"]}
+        tags={["clinical triage"]}
+        liked={false}
+        bookmarked={false}
+        externalUrl={externalUrl}
+        actions={actions}
+        position={1}
+        total={10}
+        skeleton={false}
+        openHint={openHint}
+      />
+    </MotionProvider>
+  )
+  const screen = await render(slide(true, "https://example.com/paper"))
+  const hint = page.getByRole("note")
+  await expect.element(hint).toHaveTextContent("Swipe left to read the paper")
+  // It lies over the sheet without taking a tap from what is under it.
+  expect(getComputedStyle(hint.element()).pointerEvents).toBe("none")
+
+  // Dismissed, it leaves; and a paper with no source to open never prints it.
+  await screen.rerender(slide(false, "https://example.com/paper"))
+  await expect.poll(() => page.getByRole("note").elements()).toHaveLength(0)
+  await screen.rerender(slide(true, undefined))
+  expect(page.getByRole("note").elements()).toHaveLength(0)
 })

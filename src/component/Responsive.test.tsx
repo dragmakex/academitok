@@ -2,7 +2,6 @@ import { Topic } from "@/api/paper-schema"
 import { DeckNav } from "@/design-system/components/DeckNav"
 import { FeedDeck } from "@/design-system/components/FeedDeck"
 import { IconButton } from "@/design-system/components/IconButton"
-import { LinkButton } from "@/design-system/components/LinkButton"
 import { Masthead } from "@/design-system/components/Masthead"
 import { Page } from "@/design-system/components/Page"
 import { PaperPage } from "@/design-system/components/PaperPage"
@@ -201,11 +200,6 @@ test("a printed page keeps its chrome and 44pt controls on every screen", async 
           back={{ href: "/", label: "Front page" }}
           left="The archive"
           right="1 filed"
-          trailing={
-            <LinkButton href="/api/saved.bib" variant="secondary">
-              BibTeX
-            </LinkButton>
-          }
         />
       }
     >
@@ -213,8 +207,6 @@ test("a printed page keeps its chrome and 44pt controls on every screen", async 
         abstract={abstract}
         accessLabel="Open access"
         authors={["Freddie Bray", "Mathieu Laversanne", "Hyuna Sung"]}
-        bibtexHref="/api/paper.bib?id=paper-1"
-        citation="Bray, F. (2024). Global cancer statistics 2022."
         citations={44967}
         externalUrl="https://example.com/paper"
         hiddenByReaders={0}

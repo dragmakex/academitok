@@ -11,7 +11,6 @@ import {
   getPaperLikedBy,
   getPaperOpenedBy,
 } from "@/features/papers/application"
-import { formatCitation } from "@/features/papers/citation"
 import { createFileRoute, notFound } from "@tanstack/react-router"
 import { createServerFn } from "@tanstack/react-start"
 import * as Schema from "effect/Schema"
@@ -50,14 +49,6 @@ const getPermalinkHiddenBy = createServerFn({ method: "GET" })
     Schema.decodeUnknownSync(paperPermalinkInput)(input)
   )
   .handler(({ data }) => serverRuntime.runPromise(getPaperHiddenBy(data.id)))
-
-/**
- * Download URL for one clipping's BibTeX entry (SPEC §14).
- * @param id - Paper id, percent-encoded so DOIs keep neither space nor slash.
- * @returns The `paper.bib` route URL.
- */
-export const paperBibtexHref = (id: string) =>
-  `/api/paper.bib?id=${encodeURIComponent(id)}`
 
 /**
  * Head entries for a clipping permalink: the paper title and abstract preview,
@@ -192,8 +183,6 @@ function PaperPermalinkRoute() {
           ? "Open access"
           : "Institution access"}
         authors={paper.authors}
-        bibtexHref={paperBibtexHref(paper.id)}
-        citation={formatCitation(paper)}
         citations={paper.citations}
         externalUrl={paper.externalUrl}
         hiddenByReaders={hiddenByReaders}

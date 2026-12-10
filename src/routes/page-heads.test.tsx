@@ -3,7 +3,7 @@ import { magicLinkTtlMs } from "@/lib/magic-link"
 import { sessionReaderCookie } from "@/lib/reader-id"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
-import { contactAddress, PrivacyPage } from "./-privacy/privacy"
+import { contactLabel, PrivacyPage } from "./-privacy/privacy"
 
 /**
  * Route head entries for the surfaces: deck, morgue, permalink and the privacy
@@ -144,14 +144,6 @@ describe("route heads", () => {
     })
   })
 
-  it("percent-encodes the clipping id in its BibTeX download", async () => {
-    const { paperBibtexHref } = await import("./paper/$id")
-
-    expect(paperBibtexHref("10.1000/a b")).toBe(
-      "/api/paper.bib?id=10.1000%2Fa%20b",
-    )
-  })
-
   it("gives every surface the AcademiTok tab title", async () => {
     const [
       { deckHead },
@@ -213,7 +205,7 @@ describe("privacy notice", () => {
     )
   })
 
-  it("renders on the server with its retention, a way back and the contact address", () => {
+  it("renders on the server with its retention, a way back and an address no harvester can read", () => {
     const markup = renderToStaticMarkup(<PrivacyPage />)
 
     expect(markup.match(/<h1/g)).toHaveLength(1)
@@ -222,7 +214,11 @@ describe("privacy notice", () => {
     expect(markup).toMatch(
       /<a [^>]*href="\/"[^>]*>(?:(?!<\/a>).)*Front page<\/a>/,
     )
-    expect(markup).toContain(`href="mailto:${contactAddress}"`)
-    expect(contactAddress).toBe("xyxlt0fb3@mozmail.com")
+    // Spelled out for a person; nothing a harvester's pattern matches.
+    expect(contactLabel).toBe("xyxlt0fb3 ät mozmail dot com")
+    expect(text()).toContain(contactLabel)
+    expect(markup).not.toContain("mailto:")
+    expect(markup).not.toMatch(/xyxlt0fb3\s*@|@\s*mozmail/)
+    expect(markup).not.toMatch(/mozmail\.com/)
   })
 })

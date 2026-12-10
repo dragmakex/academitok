@@ -20,6 +20,8 @@ export const registry = {
       "Focus trap hook — shared by every modal surface so keyboard dismissal and focus restore cannot drift",
     "foundation/useVisualViewport.ts":
       "Visible viewport bounds for fixed modals — keeps sheets and drawers above software keyboards without changing pinch zoom or the server-rendered CSS fallback",
+    "foundation/useAppHeight.ts":
+      "Visible height of the screen for every full-screen surface (`h-app`) — keeps the deck's rail above floating browser toolbars, in-app web views and keyboards that cover the layout viewport without resizing it",
     "foundation/control.ts":
       "The one recipe for every pressable control — 44pt height, caps label, press hook, focus ring and aria-pressed state, so buttons, links and stamps cannot drift apart",
     "foundation/motion.ts":
@@ -103,9 +105,7 @@ export const registry = {
     "components/IntroSheet.tsx":
       "Welcome sheet — kicker, large title, numbered points and one action that Escape also takes; opens onboarding before the picks",
     "components/PaperPage.tsx":
-      "Canonical permalink surface — full broadsheet clipping with citation copy",
-    "components/CopyBlock.tsx":
-      "Quoted plain-text block with clipboard control and polite status — shared by the citation and edition notices so the copy pattern cannot drift",
+      "Canonical permalink surface — full broadsheet clipping with the record of the paper and the link to read it",
     "components/Notice.tsx":
       "Transient notice line — save confirmation, undoable hide and remove; floats above the deck rail so it never covers a control",
     "components/ShortcutSheet.tsx":
