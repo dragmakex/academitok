@@ -660,3 +660,24 @@ describe("page selection", () => {
     expect(spreadAcrossTopics(ranked, 20)).toHaveLength(6)
   })
 })
+
+describe("vocabulary", () => {
+  it("scores the same papers the same once the word list has started over", () => {
+    const [liked] = curatedPapers
+    const reactions = liked === undefined ? [] : [did(liked.id, "like")]
+    const scores = () => [
+      ...scoresFor(reactions, curatedPapers, curatedPapers, baseState.profile),
+    ]
+    const before = scores()
+
+    // More distinct words than the vocabulary holds before it starts over.
+    const flood = EffectArray.makeBy(270, (paper) =>
+      paperFixture(
+        `flood-${paper}`,
+        EffectArray.makeBy(1_000, (word) => `w${paper}x${word}`).join(" "),
+      ))
+    scoresFor([], flood, [])
+
+    expect(scores()).toEqual(before)
+  })
+})

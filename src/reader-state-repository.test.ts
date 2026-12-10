@@ -651,6 +651,45 @@ describe("ReaderStateRepository", () => {
     expect(pooled.none).toEqual([])
   })
 
+  it("reads a paper from memory until it is stored again", async () => {
+    const dataDir = await mkdtemp(join(tmpdir(), "academitok-pool-memory-"))
+    directories.push(dataDir)
+    const fetched = pooledPaper("refetched", ["AI"], 10)
+
+    const read = await runWithDatabase(
+      dataDir,
+      Effect.gen(function*() {
+        const repository = yield* ReaderStateRepository
+        yield* repository.savePapers([fetched])
+        const [first] = yield* repository.papersByIds(["refetched"])
+        const [second] = yield* repository.papersByIds(["refetched"])
+        yield* repository.savePapers([{ ...fetched, citations: 11 }])
+        const [refetched] = yield* repository.papersByIds(["refetched"])
+        const [offered] = yield* repository.candidatePapers({
+          topics: ["AI"],
+          tags: [],
+          perTopic: 5,
+          ranking: "citations",
+          excluded: [],
+          until: "2026-01-01",
+        })
+        return {
+          sameObject: first === second,
+          first: first?.citations,
+          refetched: refetched?.citations,
+          offered: offered === refetched,
+        }
+      }),
+    )
+
+    expect(read).toEqual({
+      sameObject: true,
+      first: 10,
+      refetched: 11,
+      offered: true,
+    })
+  })
+
   it("offers the best papers of each topic a reader has not been shown", async () => {
     const dataDir = await mkdtemp(join(tmpdir(), "academitok-window-"))
     directories.push(dataDir)

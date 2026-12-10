@@ -2,25 +2,21 @@ import {
   defaultReaderState,
   type OnboardProfileInput,
   type Paper,
+  type PaperReaction,
+  type ReactionKind,
   type ReactToPaperInput,
-  type ReaderProfile,
   ReaderState,
   type SaveProfileInput,
   type TrackPaperViewInput,
 } from "@/api/paper-schema"
 import {
-  candidatePapers,
   type CatalogStream,
-  loadCatalogStreams,
-  paperRows,
+  makePaperPool,
   type PoolWindow,
-  saveCatalogStream,
-  storedPaper,
 } from "@/db/paper-pool"
 import {
   feedSessionsTable,
   impressionsTable,
-  papersTable,
   reactionsTable,
   readerProfilesTable,
   readerStateTable,
@@ -28,7 +24,18 @@ import {
 import { minAbstractWords } from "@/lib/openalex"
 import { ReaderId } from "@/lib/reader-id"
 import { PGlite } from "@electric-sql/pglite"
-import { and, desc, eq, gte, inArray, isNull, lt, ne } from "drizzle-orm"
+import {
+  and,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNull,
+  lt,
+  ne,
+  type SQL,
+} from "drizzle-orm"
+import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core"
 import { drizzle as drizzlePglite } from "drizzle-orm/pglite"
 import { drizzle as drizzlePostgres } from "drizzle-orm/postgres-js"
 import * as Config from "effect/Config"
@@ -71,114 +78,62 @@ export type ReactionEvent = {
   readonly active: boolean
 }
 
-type ReaderStateRepositoryShape = {
-  readonly load: Effect.Effect<typeof ReaderState.Type, never, ReaderId>
+type StoredState = {
+  readonly profile: typeof readerProfilesTable.$inferSelect | undefined
+  readonly reactions: ReadonlyArray<
+    Pick<
+      typeof reactionsTable.$inferSelect,
+      "paperId" | "kind" | "active" | "createdAt"
+    >
+  >
+  readonly impressions: ReadonlyArray<
+    Pick<
+      typeof impressionsTable.$inferSelect,
+      "paperId" | "shownAt" | "dwellMs"
+    >
+  >
+}
+
+/** Storage calls made for the request's reader, whose id leads the arguments. */
+type ReaderOperations = {
   readonly saveProfile: (
+    readerId: string,
     profile: SaveProfileInput,
-  ) => Effect.Effect<void, never, ReaderId>
+  ) => Promise<void>
   readonly onboard: (
+    readerId: string,
     input: OnboardProfileInput,
-  ) => Effect.Effect<void, never, ReaderId>
+  ) => Promise<void>
   readonly react: (
+    readerId: string,
     input: ReactToPaperInput,
-  ) => Effect.Effect<boolean, never, ReaderId>
+  ) => Promise<boolean>
   readonly track: (
+    readerId: string,
     input: TrackPaperViewInput,
-  ) => Effect.Effect<void, never, ReaderId>
+  ) => Promise<void>
   readonly loadFeedSession: (
+    readerId: string,
     sessionId: string,
-  ) => Effect.Effect<ReadonlyArray<string>, never, ReaderId>
+  ) => Promise<ReadonlyArray<string>>
   readonly saveFeedSession: (
+    readerId: string,
     sessionId: string,
     seenPaperIds: ReadonlyArray<string>,
     cursor: string | null,
-  ) => Effect.Effect<void, never, ReaderId>
-  readonly savePapers: (papers: ReadonlyArray<Paper>) => Effect.Effect<void>
+  ) => Promise<void>
+}
+
+/** Storage calls that span every reader: the pool, the catalog, the readouts. */
+type SharedOperations = {
+  readonly savePapers: (papers: ReadonlyArray<Paper>) => Promise<void>
   readonly papersByIds: (
     ids: ReadonlyArray<string>,
-  ) => Effect.Effect<ReadonlyArray<Paper>>
+  ) => Promise<ReadonlyArray<Paper>>
   /** The papers one reader can still be offered: the best of each topic. */
   readonly candidatePapers: (
     window: PoolWindow,
-  ) => Effect.Effect<ReadonlyArray<Paper>>
-  /** How far the catalog has read every stream it has fetched from. */
-  readonly catalogStreams: Effect.Effect<ReadonlyArray<CatalogStream>>
-  readonly saveCatalogStream: (stream: CatalogStream) => Effect.Effect<void>
-  readonly savedByReaders: (paperId: string) => Effect.Effect<number>
-  readonly openedByReaders: (paperId: string) => Effect.Effect<number>
-  readonly likedByReaders: (paperId: string) => Effect.Effect<number>
-  readonly hiddenByReaders: (paperId: string) => Effect.Effect<number>
-  readonly filedByOthers: (
-    paperIds: ReadonlyArray<string>,
-    readerId: string,
-  ) => Effect.Effect<Record<string, number>>
-  readonly likedByOthers: (
-    paperIds: ReadonlyArray<string>,
-    readerId: string,
-  ) => Effect.Effect<Record<string, number>>
-  /** Every identified reader's reactions since an instant, newest first. */
-  readonly reactionsSince: (
-    since: Date,
-  ) => Effect.Effect<ReadonlyArray<ReactionEvent>>
-  readonly ping: Effect.Effect<void>
-  readonly accounts: AccountsRepository
-}
-
-type StoredState = {
-  readonly sourceJson: string | undefined
-  readonly profile: typeof readerProfilesTable.$inferSelect | undefined
-  readonly reactions: ReadonlyArray<typeof reactionsTable.$inferSelect>
-  readonly impressions: ReadonlyArray<typeof impressionsTable.$inferSelect>
-}
-
-type StateStorage = {
-  readonly load: (readerId: string) => Promise<StoredState>
-  readonly migrate: (
-    state: typeof ReaderState.Type,
-    readerId: string,
-  ) => Promise<void>
-  readonly saveProfile: (
-    profile: ReaderProfile,
-    readerId: string,
-  ) => Promise<void>
-  readonly onboard: (
-    input: OnboardProfileInput,
-    createdAt: Date,
-    readerId: string,
-  ) => Promise<void>
-  readonly react: (
-    input: ReactToPaperInput,
-    createdAt: Date,
-    readerId: string,
-  ) => Promise<boolean>
-  readonly track: (
-    input: TrackPaperViewInput,
-    shownAt: Date,
-    readerId: string,
-  ) => Promise<void>
-  readonly loadFeedSession: (
-    sessionId: string,
-    now: Date,
-    readerId: string,
-  ) => Promise<ReadonlyArray<string>>
-  readonly saveFeedSession: (
-    sessionId: string,
-    seenPaperIds: ReadonlyArray<string>,
-    cursor: string | null,
-    now: Date,
-    readerId: string,
-  ) => Promise<void>
-  readonly savePapers: (
-    papers: ReadonlyArray<Paper>,
-    fetchedAt: Date,
-  ) => Promise<void>
-  readonly papersByIds: (
-    ids: ReadonlyArray<string>,
   ) => Promise<ReadonlyArray<Paper>>
-  readonly candidatePapers: (
-    window: PoolWindow,
-  ) => Promise<ReadonlyArray<Paper>>
-  readonly catalogStreams: () => Promise<ReadonlyArray<CatalogStream>>
   readonly saveCatalogStream: (stream: CatalogStream) => Promise<void>
   readonly savedByReaders: (paperId: string) => Promise<number>
   readonly openedByReaders: (paperId: string) => Promise<number>
@@ -192,12 +147,48 @@ type StateStorage = {
     paperIds: ReadonlyArray<string>,
     readerId: string,
   ) => Promise<Record<string, number>>
+  /** Every identified reader's reactions since an instant, newest first. */
   readonly reactionsSince: (
     since: Date,
   ) => Promise<ReadonlyArray<ReactionEvent>>
+}
+
+type StateStorage = ReaderOperations & SharedOperations & {
+  readonly stored: (readerId: string) => Promise<StoredState>
+  /** The legacy JSON row, present only until its one migration has run. */
+  readonly legacyStateJson: () => Promise<string | undefined>
+  readonly migrate: (
+    state: typeof ReaderState.Type,
+    readerId: string,
+  ) => Promise<void>
+  /** How far the catalog has read every stream it has fetched from. */
+  readonly catalogStreams: () => Promise<ReadonlyArray<CatalogStream>>
   readonly ping: () => Promise<void>
   readonly accounts: AccountsRepository
 }
+
+// The service is the storage lifted into Effect, so the operation lists above
+// are the only place a method's signature is written.
+type ReaderStateRepositoryShape =
+  & {
+    readonly [Name in keyof ReaderOperations]: ReaderOperations[Name] extends (
+      readerId: string,
+      ...args: infer Args
+    ) => Promise<infer A> ? (...args: Args) => Effect.Effect<A, never, ReaderId>
+      : never
+  }
+  & {
+    readonly [Name in keyof SharedOperations]: SharedOperations[Name] extends (
+      ...args: infer Args
+    ) => Promise<infer A> ? (...args: Args) => Effect.Effect<A>
+      : never
+  }
+  & {
+    readonly load: Effect.Effect<typeof ReaderState.Type, never, ReaderId>
+    readonly catalogStreams: Effect.Effect<ReadonlyArray<CatalogStream>>
+    readonly ping: Effect.Effect<void>
+    readonly accounts: AccountsRepository
+  }
 
 const decodeReaderState = Schema.decodeUnknownSync(ReaderState)
 const defaultReaderId = "singleton"
@@ -299,19 +290,6 @@ function parseSourceState(stateJson: string | undefined) {
 }
 
 /**
- * Normalizes user-entered profile values for storage.
- * @param input - Profile submitted through the API.
- * @returns Trimmed, deduplicated profile data.
- */
-function normalizeProfileInput(input: SaveProfileInput): ReaderProfile {
-  return {
-    name: input.name.trim(),
-    institution: input.institution,
-    interests: [...new Set(input.interests)],
-  }
-}
-
-/**
  * Converts legacy state events into normalized inserts.
  * @param state - Decoded legacy reader state.
  * @param readerId - Reader that owns the migrated rows.
@@ -382,46 +360,39 @@ function stateRows(
 /**
  * Reconstructs the ranker's reader state from normalized rows.
  * @param stored - Profile, reaction, and impression rows.
- * @returns Decoded reader state for ranking.
+ * @returns Reader state for ranking, events newest first.
  */
-function storedStateToReaderState(stored: StoredState) {
-  const profile = stored.profile === undefined
-    ? null
-    : {
-      name: stored.profile.name,
-      institution: stored.profile.institution,
-      interests: stored.profile.beats,
-    }
-  const reactions = stored.reactions.map((reaction) => ({
+function storedStateToReaderState(stored: StoredState): ReaderState {
+  const reactions: Array<PaperReaction> = stored.reactions.map((reaction) => ({
     paperId: reaction.paperId,
     kind: reaction.kind,
     active: reaction.active,
     timestamp: reaction.createdAt.getTime(),
   }))
-  const impressions = stored.impressions.flatMap((impression) => [
-    ...(impression.dwellMs === null
-      ? []
-      : [{
-        paperId: impression.paperId,
-        kind: "dwell",
-        active: true,
-        timestamp: impression.shownAt.getTime(),
-        dwellMs: impression.dwellMs,
-      }]),
-    {
+  for (const impression of stored.impressions) {
+    const seen = {
       paperId: impression.paperId,
-      kind: "view",
       active: true,
       timestamp: impression.shownAt.getTime(),
-    },
-  ])
+    }
+    if (impression.dwellMs !== null) {
+      reactions.push({ ...seen, kind: "dwell", dwellMs: impression.dwellMs })
+    }
+    reactions.push({ ...seen, kind: "view" })
+  }
 
-  return decodeReaderState({
-    profile,
-    reactions: [...reactions, ...impressions].sort((left, right) =>
+  return {
+    profile: stored.profile === undefined
+      ? null
+      : {
+        name: stored.profile.name,
+        institution: stored.profile.institution,
+        interests: stored.profile.beats,
+      },
+    reactions: reactions.sort((left, right) =>
       right.timestamp - left.timestamp
     ),
-  })
+  }
 }
 
 /**
@@ -444,7 +415,7 @@ function onboardingRows(
       id: randomUUID(),
       readerId,
       paperId,
-      kind: "onboard-keep",
+      kind: "onboard-keep" as const,
       active: true,
       createdAt,
     })),
@@ -452,7 +423,7 @@ function onboardingRows(
       id: randomUUID(),
       readerId,
       paperId,
-      kind: "onboard-reject",
+      kind: "onboard-reject" as const,
       active: true,
       createdAt,
     })),
@@ -514,24 +485,332 @@ const otherFilers = (
 }
 
 /**
- * Builds the repository service over adapter-specific storage.
- * @param storage - Database adapter operations.
+ * Builds the storage both adapters share; everything in it is plain Drizzle
+ * over the Postgres dialect, so only the connection differs between them.
+ * @param db - Adapter's Drizzle database.
+ * @param adapter - The two members that need the raw client.
+ * @returns Storage operations.
+ */
+function makeStorage<
+  Result extends PgQueryResultHKT,
+  Tables extends Record<string, unknown>,
+>(
+  db: PgDatabase<Result, Tables>,
+  adapter: Pick<StateStorage, "accounts" | "ping">,
+): StateStorage {
+  const pool = makePaperPool(db)
+  /** Guests share one reader id, so their reactions say nothing of an audience. */
+  const identified = ne(reactionsTable.readerId, defaultReaderId)
+
+  /**
+   * Counts the readers whose newest reaction of one kind to a paper is active.
+   * @param kind - Reaction kind.
+   * @param paperId - Paper being read out.
+   * @param scope - Further reader filters.
+   * @returns Number of readers.
+   */
+  const readersOf = async (
+    kind: ReactionKind,
+    paperId: string,
+    ...scope: ReadonlyArray<SQL>
+  ) =>
+    activeFilers(
+      await db
+        .select({
+          readerId: reactionsTable.readerId,
+          active: reactionsTable.active,
+        })
+        .from(reactionsTable)
+        .where(and(
+          eq(reactionsTable.paperId, paperId),
+          eq(reactionsTable.kind, kind),
+          ...scope,
+        ))
+        .orderBy(desc(reactionsTable.createdAt)),
+    )
+
+  /**
+   * Counts, per paper, the other identified readers whose newest reaction of
+   * one kind is active.
+   * @param kind - Reaction kind.
+   * @param paperIds - Papers being read out.
+   * @param readerId - Reader left out of the count.
+   * @returns Paper id to reader count, omitting papers with none.
+   */
+  const othersOf = async (
+    kind: ReactionKind,
+    paperIds: ReadonlyArray<string>,
+    readerId: string,
+  ) =>
+    paperIds.length === 0 ? {} : otherFilers(
+      await db
+        .select({
+          paperId: reactionsTable.paperId,
+          readerId: reactionsTable.readerId,
+          active: reactionsTable.active,
+        })
+        .from(reactionsTable)
+        .where(and(
+          inArray(reactionsTable.paperId, paperIds),
+          eq(reactionsTable.kind, kind),
+          ne(reactionsTable.readerId, readerId),
+          identified,
+        ))
+        .orderBy(desc(reactionsTable.createdAt)),
+    )
+
+  return {
+    ...adapter,
+    loadFeedSession: async (readerId, sessionId) => {
+      // Expired sessions and impressions go here, once per feed request;
+      // reactions are never swept.
+      const now = new Date()
+      await db
+        .delete(feedSessionsTable)
+        .where(
+          lt(
+            feedSessionsTable.updatedAt,
+            new Date(now.getTime() - feedSessionTtlMs),
+          ),
+        )
+      await db
+        .delete(impressionsTable)
+        .where(lt(impressionsTable.shownAt, impressionCutoff(now)))
+      const row = await db
+        .select()
+        .from(feedSessionsTable)
+        .where(and(
+          eq(feedSessionsTable.id, sessionId),
+          eq(feedSessionsTable.readerId, readerId),
+        ))
+        .limit(1)
+        .then(([found]) => found)
+      return row?.seenPaperIds ?? []
+    },
+    saveFeedSession: async (readerId, sessionId, seenPaperIds, cursor) => {
+      const updatedAt = new Date()
+      const session = {
+        readerId,
+        seenPaperIds,
+        cursor,
+        updatedAt,
+      }
+      await db
+        .insert(feedSessionsTable)
+        .values({ id: sessionId, ...session })
+        .onConflictDoUpdate({
+          target: feedSessionsTable.id,
+          set: session,
+          setWhere: eq(feedSessionsTable.readerId, readerId),
+        })
+    },
+    savePapers: pool.save,
+    papersByIds: pool.byIds,
+    candidatePapers: pool.candidates,
+    catalogStreams: pool.streams,
+    saveCatalogStream: pool.saveStream,
+    onboard: async (readerId, input) => {
+      const createdAt = new Date()
+      await db.transaction(async (tx) => {
+        await tx
+          .insert(readerProfilesTable)
+          .values({
+            id: readerId,
+            name: "Guest Reader",
+            institution: "Guest",
+            beats: [],
+            onboardedAt: createdAt,
+          })
+          .onConflictDoUpdate({
+            target: readerProfilesTable.id,
+            set: { onboardedAt: createdAt },
+          })
+        await tx.delete(reactionsTable).where(and(
+          eq(reactionsTable.readerId, readerId),
+          inArray(reactionsTable.kind, [
+            "onboard-keep",
+            "onboard-reject",
+          ]),
+        ))
+        const rows = onboardingRows(input, createdAt, readerId)
+        if (rows.length > 0) {
+          await tx.insert(reactionsTable).values(rows)
+        }
+      })
+    },
+    stored: async (readerId) => {
+      const [profile, reactions, impressions] = await Promise.all([
+        db
+          .select()
+          .from(readerProfilesTable)
+          .where(eq(readerProfilesTable.id, readerId))
+          .limit(1)
+          .then(([row]) => row),
+        db
+          .select({
+            paperId: reactionsTable.paperId,
+            kind: reactionsTable.kind,
+            active: reactionsTable.active,
+            createdAt: reactionsTable.createdAt,
+          })
+          .from(reactionsTable)
+          .where(eq(reactionsTable.readerId, readerId))
+          .orderBy(desc(reactionsTable.createdAt)),
+        db
+          .select({
+            paperId: impressionsTable.paperId,
+            shownAt: impressionsTable.shownAt,
+            dwellMs: impressionsTable.dwellMs,
+          })
+          .from(impressionsTable)
+          .where(eq(impressionsTable.readerId, readerId))
+          .orderBy(desc(impressionsTable.shownAt)),
+      ])
+      return { profile, reactions, impressions }
+    },
+    legacyStateJson: () =>
+      db
+        .select({ stateJson: readerStateTable.stateJson })
+        .from(readerStateTable)
+        .where(eq(readerStateTable.id, defaultReaderId))
+        .limit(1)
+        .then(([row]) => row?.stateJson),
+    migrate: async (state, readerId) => {
+      const rows = stateRows(state, readerId)
+      await db.transaction(async (tx) => {
+        await tx.delete(reactionsTable).where(
+          eq(reactionsTable.readerId, readerId),
+        )
+        await tx.delete(impressionsTable).where(
+          eq(impressionsTable.readerId, readerId),
+        )
+        await tx.delete(readerProfilesTable).where(
+          eq(readerProfilesTable.id, readerId),
+        )
+        if (state.profile !== null) {
+          await tx.insert(readerProfilesTable).values({
+            id: readerId,
+            name: state.profile.name,
+            institution: state.profile.institution,
+            beats: state.profile.interests,
+            onboardedAt: new Date(),
+          })
+        }
+        if (rows.reactions.length > 0) {
+          await tx.insert(reactionsTable).values(rows.reactions)
+        }
+        if (rows.impressions.length > 0) {
+          await tx.insert(impressionsTable).values(rows.impressions)
+        }
+        await tx.delete(readerStateTable).where(
+          eq(readerStateTable.id, defaultReaderId),
+        )
+      })
+    },
+    saveProfile: async (readerId, input) => {
+      const profile = {
+        name: input.name.trim(),
+        institution: input.institution,
+        beats: [...new Set(input.interests)],
+      }
+      await db
+        .insert(readerProfilesTable)
+        .values({ id: readerId, ...profile, onboardedAt: new Date() })
+        .onConflictDoUpdate({ target: readerProfilesTable.id, set: profile })
+    },
+    react: async (readerId, input) => {
+      const createdAt = new Date()
+      const current = input.kind === "open-site"
+        ? undefined
+        : await db
+          .select()
+          .from(reactionsTable)
+          .where(and(
+            eq(reactionsTable.readerId, readerId),
+            eq(reactionsTable.paperId, input.paperId),
+            eq(reactionsTable.kind, input.kind),
+          ))
+          .orderBy(desc(reactionsTable.createdAt))
+          .limit(1)
+          .then(([row]) => row)
+      const active = input.kind === "open-site" || current?.active !== true
+      await db.insert(reactionsTable).values({
+        id: randomUUID(),
+        readerId,
+        paperId: input.paperId,
+        kind: input.kind,
+        active,
+        createdAt,
+      })
+      return active
+    },
+    track: async (readerId, input) => {
+      const impression = input.kind === "view"
+        ? undefined
+        : await db
+          .select()
+          .from(impressionsTable)
+          .where(and(
+            eq(impressionsTable.readerId, readerId),
+            eq(impressionsTable.paperId, input.paperId),
+            isNull(impressionsTable.dwellMs),
+          ))
+          .orderBy(desc(impressionsTable.shownAt))
+          .limit(1)
+          .then(([row]) => row)
+      if (impression === undefined) {
+        await db.insert(impressionsTable).values({
+          id: randomUUID(),
+          readerId,
+          paperId: input.paperId,
+          shownAt: new Date(),
+          dwellMs: input.kind === "view" ? null : input.dwellMs,
+          position: input.position,
+          exploration: input.exploration,
+        })
+      } else {
+        await db
+          .update(impressionsTable)
+          .set({ dwellMs: input.dwellMs })
+          .where(eq(impressionsTable.id, impression.id))
+      }
+    },
+    savedByReaders: (paperId) => readersOf("bookmark", paperId, identified),
+    openedByReaders: (paperId) => readersOf("open-site", paperId, identified),
+    // Likes alone count the shared guest reader as one more reader.
+    likedByReaders: (paperId) => readersOf("like", paperId),
+    hiddenByReaders: (paperId) => readersOf("hide", paperId, identified),
+    filedByOthers: (paperIds, readerId) =>
+      othersOf("bookmark", paperIds, readerId),
+    likedByOthers: (paperIds, readerId) => othersOf("like", paperIds, readerId),
+    reactionsSince: (since) =>
+      db
+        .select({
+          paperId: reactionsTable.paperId,
+          readerId: reactionsTable.readerId,
+          kind: reactionsTable.kind,
+          active: reactionsTable.active,
+        })
+        .from(reactionsTable)
+        .where(and(gte(reactionsTable.createdAt, since), identified))
+        .orderBy(desc(reactionsTable.createdAt)),
+  }
+}
+
+/**
+ * Builds the repository service over storage.
+ * @param storage - Database operations.
  * @returns Reader-state repository service.
  */
 function makeRepositoryService(storage: StateStorage) {
   let ready: Promise<void> | undefined
 
+  // The legacy JSON row goes to the first reader a process serves, once.
   const ensureMigrated = (readerId: string = defaultReaderId) => {
     ready ??= (async () => {
-      const stored = await storage.load(readerId)
-      const hasNormalizedState = stored.profile !== undefined
-        || stored.reactions.length > 0
-        || stored.impressions.length > 0
-
-      if (stored.sourceJson !== undefined) {
-        await storage.migrate(parseSourceState(stored.sourceJson), readerId)
-      } else if (!hasNormalizedState) {
-        await storage.migrate(defaultReaderState, readerId)
+      const sourceJson = await storage.legacyStateJson()
+      if (sourceJson !== undefined) {
+        await storage.migrate(parseSourceState(sourceJson), readerId)
       }
     })()
     // A transient failure must not poison the memo: clear it so the next
@@ -542,111 +821,60 @@ function makeRepositoryService(storage: StateStorage) {
     return ready
   }
 
-  // Every reader-scoped operation resolves the request's identity first.
-  const withReader = <A>(
-    run: (readerId: string) => Promise<A>,
-  ): Effect.Effect<A, never, ReaderId> =>
+  /**
+   * Lifts a storage call that runs for the request's reader.
+   * @param run - Storage call taking the reader id first.
+   * @returns The call as an effect that resolves the request's identity.
+   */
+  const forReader = <Args extends ReadonlyArray<unknown>, A>(
+    run: (readerId: string, ...args: Args) => Promise<A>,
+  ) =>
+  (...args: Args): Effect.Effect<A, never, ReaderId> =>
     Effect.gen(function*() {
       const readerId = yield* ReaderId
       yield* Effect.promise(() => ensureMigrated(readerId))
-      return yield* Effect.promise(() => run(readerId))
+      return yield* Effect.promise(() => run(readerId, ...args))
+    })
+
+  /**
+   * Lifts a storage call that spans every reader.
+   * @param run - Storage call.
+   * @returns The call as an effect.
+   */
+  const forAll = <Args extends ReadonlyArray<unknown>, A>(
+    run: (...args: Args) => Promise<A>,
+  ) =>
+  (...args: Args): Effect.Effect<A> =>
+    Effect.promise(async () => {
+      await ensureMigrated()
+      return run(...args)
     })
 
   return ReaderStateRepository.of(
     {
       accounts: storage.accounts,
-      load: withReader(async (readerId) =>
-        storedStateToReaderState(await storage.load(readerId))
-      ),
-      saveProfile: (input) =>
-        withReader((readerId) =>
-          storage.saveProfile(normalizeProfileInput(input), readerId)
-        ),
-      onboard: (input) =>
-        withReader((readerId) => storage.onboard(input, new Date(), readerId)),
-      react: (input) =>
-        withReader((readerId) => storage.react(input, new Date(), readerId)),
-      track: (input) =>
-        withReader((readerId) => storage.track(input, new Date(), readerId)),
-      loadFeedSession: (sessionId) =>
-        withReader((readerId) =>
-          storage.loadFeedSession(sessionId, new Date(), readerId)
-        ),
-      saveFeedSession: (sessionId, seenPaperIds, cursor) =>
-        withReader((readerId) =>
-          storage.saveFeedSession(
-            sessionId,
-            seenPaperIds,
-            cursor,
-            new Date(),
-            readerId,
-          )
-        ),
-      savePapers: (papers) =>
-        Effect.promise(async () => {
-          await ensureMigrated()
-          await storage.savePapers(papers, new Date())
-        }),
-      papersByIds: (ids) =>
-        Effect.promise(async () => {
-          await ensureMigrated()
-          return storage.papersByIds(ids)
-        }),
-      candidatePapers: (window) =>
-        Effect.promise(async () => {
-          await ensureMigrated()
-          return storage.candidatePapers(window)
-        }),
-      catalogStreams: Effect.promise(async () => {
-        await ensureMigrated()
-        return storage.catalogStreams()
-      }),
-      saveCatalogStream: (stream) =>
-        Effect.promise(async () => {
-          await ensureMigrated()
-          await storage.saveCatalogStream(stream)
-        }),
-      // Deliberately not reader-scoped: the count spans every reader's filings.
-      savedByReaders: (paperId) =>
-        Effect.promise(async () => {
-          await ensureMigrated()
-          return storage.savedByReaders(paperId)
-        }),
-      // Deliberately not reader-scoped: the count spans every reader's opens.
-      openedByReaders: (paperId) =>
-        Effect.promise(async () => {
-          await ensureMigrated()
-          return storage.openedByReaders(paperId)
-        }),
-      // Deliberately not reader-scoped: the count spans every reader's likes.
-      likedByReaders: (paperId) =>
-        Effect.promise(async () => {
-          await ensureMigrated()
-          return storage.likedByReaders(paperId)
-        }),
-      // Deliberately not reader-scoped: the count spans every reader's hides.
-      hiddenByReaders: (paperId) =>
-        Effect.promise(async () => {
-          await ensureMigrated()
-          return storage.hiddenByReaders(paperId)
-        }),
-      filedByOthers: (paperIds, readerId) =>
-        Effect.promise(async () => {
-          await ensureMigrated()
-          return storage.filedByOthers(paperIds, readerId)
-        }),
-      likedByOthers: (paperIds, readerId) =>
-        Effect.promise(async () => {
-          await ensureMigrated()
-          return storage.likedByOthers(paperIds, readerId)
-        }),
-      // Deliberately not reader-scoped: trending reads every reader's reactions.
-      reactionsSince: (since) =>
-        Effect.promise(async () => {
-          await ensureMigrated()
-          return storage.reactionsSince(since)
-        }),
-      ping: Effect.promise(() => storage.ping()),
+      ping: Effect.promise(storage.ping),
+      load: forReader(async (readerId) =>
+        storedStateToReaderState(await storage.stored(readerId))
+      )(),
+      saveProfile: forReader(storage.saveProfile),
+      onboard: forReader(storage.onboard),
+      react: forReader(storage.react),
+      track: forReader(storage.track),
+      loadFeedSession: forReader(storage.loadFeedSession),
+      saveFeedSession: forReader(storage.saveFeedSession),
+      savePapers: forAll(storage.savePapers),
+      papersByIds: forAll(storage.papersByIds),
+      candidatePapers: forAll(storage.candidatePapers),
+      catalogStreams: forAll(storage.catalogStreams)(),
+      saveCatalogStream: forAll(storage.saveCatalogStream),
+      savedByReaders: forAll(storage.savedByReaders),
+      openedByReaders: forAll(storage.openedByReaders),
+      likedByReaders: forAll(storage.likedByReaders),
+      hiddenByReaders: forAll(storage.hiddenByReaders),
+      filedByOthers: forAll(storage.filedByOthers),
+      likedByOthers: forAll(storage.likedByOthers),
+      reactionsSince: forAll(storage.reactionsSince),
     } satisfies ReaderStateRepositoryShape,
   )
 }
@@ -707,416 +935,26 @@ function makePostgresRepository(databaseUrl: string) {
       yield* Effect.promise(() =>
         migrateWithRetry(() => prepareSchema(postgresMigrationExecutor(client)))
       )
-      const db = drizzlePostgres(client, {
-        schema: {
-          impressionsTable,
-          papersTable,
-          reactionsTable,
-          readerProfilesTable,
-          readerStateTable,
-        },
-      })
-      const accounts = makeAccountsRepository({
-        query: <Row extends Record<string, unknown>>(
-          sql: string,
-          params: ReadonlyArray<string | number | boolean | Date | null>,
-        ) =>
-          client.unsafe<Row[]>(
-            sql,
-            // postgres.js infers column types for `unsafe` queries and its
-            // timestamptz serializer chokes on Date inputs; ISO strings bind
-            // cleanly to every timestamptz/text column here.
-            params.map((param) =>
-              param instanceof Date ? param.toISOString() : param
+      return makeRepositoryService(makeStorage(drizzlePostgres(client), {
+        accounts: makeAccountsRepository({
+          query: <Row extends Record<string, unknown>>(
+            sql: string,
+            params: ReadonlyArray<string | number | boolean | Date | null>,
+          ) =>
+            client.unsafe<Row[]>(
+              sql,
+              // postgres.js infers column types for `unsafe` queries and its
+              // timestamptz serializer chokes on Date inputs; ISO strings bind
+              // cleanly to every timestamptz/text column here.
+              params.map((param) =>
+                param instanceof Date ? param.toISOString() : param
+              ),
             ),
-          ),
-      })
-
-      /**
-       * Sweeps expired sessions and impressions; reactions are never swept.
-       * @param now - Current time.
-       * @returns Sweep completion.
-       */
-      const sweepExpired = async (now: Date) => {
-        await db
-          .delete(feedSessionsTable)
-          .where(
-            lt(
-              feedSessionsTable.updatedAt,
-              new Date(now.getTime() - feedSessionTtlMs),
-            ),
-          )
-        await db
-          .delete(impressionsTable)
-          .where(lt(impressionsTable.shownAt, impressionCutoff(now)))
-      }
-
-      const feedSessionStorage: Pick<
-        StateStorage,
-        "loadFeedSession" | "saveFeedSession"
-      > = {
-        loadFeedSession: async (sessionId, now, readerId) => {
-          await sweepExpired(now)
-          const row = await db
-            .select()
-            .from(feedSessionsTable)
-            .where(and(
-              eq(feedSessionsTable.id, sessionId),
-              eq(feedSessionsTable.readerId, readerId),
-            ))
-            .limit(1)
-            .then(([found]) => found)
-          return row?.seenPaperIds ?? []
-        },
-        saveFeedSession: async (
-          sessionId,
-          seenPaperIds,
-          cursor,
-          now,
-          readerId,
-        ) => {
-          await db
-            .insert(feedSessionsTable)
-            .values({
-              id: sessionId,
-              readerId,
-              seenPaperIds,
-              cursor,
-              updatedAt: now,
-            })
-            .onConflictDoUpdate({
-              target: feedSessionsTable.id,
-              set: { readerId, seenPaperIds, cursor, updatedAt: now },
-              setWhere: eq(feedSessionsTable.readerId, readerId),
-            })
-          await sweepExpired(now)
-        },
-      }
-
-      const postgresStorage: StateStorage = {
-        ...feedSessionStorage,
-        accounts,
+        }),
         ping: async () => {
           await client`SELECT 1`
         },
-        savePapers: async (papers, fetchedAt) => {
-          if (papers.length === 0) {
-            return
-          }
-          const rows = paperRows(papers, fetchedAt)
-          await db.transaction(async (tx) => {
-            await tx
-              .delete(papersTable)
-              .where(inArray(papersTable.id, rows.map((row) => row.id)))
-            await tx.insert(papersTable).values(rows)
-          })
-        },
-        papersByIds: async (ids) => {
-          if (ids.length === 0) {
-            return []
-          }
-          const rows = await db
-            .select()
-            .from(papersTable)
-            .where(inArray(papersTable.id, ids))
-          return rows.map(storedPaper)
-        },
-        candidatePapers: (window) => candidatePapers(db, window),
-        catalogStreams: () => loadCatalogStreams(db),
-        saveCatalogStream: (stream) => saveCatalogStream(db, stream),
-        onboard: async (input, createdAt, readerId) => {
-          await db.transaction(async (tx) => {
-            await tx
-              .insert(readerProfilesTable)
-              .values({
-                id: readerId,
-                name: "Guest Reader",
-                institution: "Guest",
-                beats: [],
-                onboardedAt: createdAt,
-              })
-              .onConflictDoUpdate({
-                target: readerProfilesTable.id,
-                set: { onboardedAt: createdAt },
-              })
-            await tx.delete(reactionsTable).where(and(
-              eq(reactionsTable.readerId, readerId),
-              inArray(reactionsTable.kind, [
-                "onboard-keep",
-                "onboard-reject",
-              ]),
-            ))
-            const rows = onboardingRows(input, createdAt, readerId)
-            if (rows.length > 0) {
-              await tx.insert(reactionsTable).values(rows)
-            }
-          })
-        },
-        load: async (readerId) => {
-          const source = await db
-            .select()
-            .from(readerStateTable)
-            .where(eq(readerStateTable.id, defaultReaderId))
-            .limit(1)
-            .then(([row]) => row)
-          const profile = await db
-            .select()
-            .from(readerProfilesTable)
-            .where(eq(readerProfilesTable.id, readerId))
-            .limit(1)
-            .then(([row]) => row)
-          const reactions = await db
-            .select()
-            .from(reactionsTable)
-            .where(eq(reactionsTable.readerId, readerId))
-            .orderBy(desc(reactionsTable.createdAt))
-          const impressions = await db
-            .select()
-            .from(impressionsTable)
-            .where(eq(impressionsTable.readerId, readerId))
-            .orderBy(desc(impressionsTable.shownAt))
-          return {
-            sourceJson: source?.stateJson,
-            profile,
-            reactions,
-            impressions,
-          }
-        },
-        migrate: async (state, readerId) => {
-          const rows = stateRows(state, readerId)
-          await db.transaction(async (tx) => {
-            await tx.delete(reactionsTable).where(
-              eq(reactionsTable.readerId, readerId),
-            )
-            await tx.delete(impressionsTable).where(
-              eq(impressionsTable.readerId, readerId),
-            )
-            await tx.delete(readerProfilesTable).where(
-              eq(readerProfilesTable.id, readerId),
-            )
-            if (state.profile !== null) {
-              await tx.insert(readerProfilesTable).values({
-                id: readerId,
-                name: state.profile.name,
-                institution: state.profile.institution,
-                beats: state.profile.interests,
-                onboardedAt: new Date(),
-              })
-            }
-            if (rows.reactions.length > 0) {
-              await tx.insert(reactionsTable).values(rows.reactions)
-            }
-            if (rows.impressions.length > 0) {
-              await tx.insert(impressionsTable).values(rows.impressions)
-            }
-            await tx.delete(readerStateTable).where(
-              eq(readerStateTable.id, defaultReaderId),
-            )
-          })
-        },
-        saveProfile: async (profile, readerId) => {
-          await db
-            .insert(readerProfilesTable)
-            .values({
-              id: readerId,
-              name: profile.name,
-              institution: profile.institution,
-              beats: profile.interests,
-              onboardedAt: new Date(),
-            })
-            .onConflictDoUpdate({
-              target: readerProfilesTable.id,
-              set: {
-                name: profile.name,
-                institution: profile.institution,
-                beats: profile.interests,
-              },
-            })
-        },
-        react: async (input, createdAt, readerId) => {
-          const current = input.kind === "open-site"
-            ? undefined
-            : await db
-              .select()
-              .from(reactionsTable)
-              .where(and(
-                eq(reactionsTable.readerId, readerId),
-                eq(reactionsTable.paperId, input.paperId),
-                eq(reactionsTable.kind, input.kind),
-              ))
-              .orderBy(desc(reactionsTable.createdAt))
-              .limit(1)
-              .then(([row]) => row)
-          const active = input.kind === "open-site" || current?.active !== true
-          await db.insert(reactionsTable).values({
-            id: randomUUID(),
-            readerId,
-            paperId: input.paperId,
-            kind: input.kind,
-            active,
-            createdAt,
-          })
-          return active
-        },
-        track: async (input, shownAt, readerId) => {
-          if (input.kind === "view") {
-            await db.insert(impressionsTable).values({
-              id: randomUUID(),
-              readerId,
-              paperId: input.paperId,
-              shownAt,
-              dwellMs: null,
-              position: input.position,
-              exploration: input.exploration,
-            })
-            return
-          }
-          const impression = await db
-            .select()
-            .from(impressionsTable)
-            .where(and(
-              eq(impressionsTable.readerId, readerId),
-              eq(impressionsTable.paperId, input.paperId),
-              isNull(impressionsTable.dwellMs),
-            ))
-            .orderBy(desc(impressionsTable.shownAt))
-            .limit(1)
-            .then(([row]) => row)
-          if (impression === undefined) {
-            await db.insert(impressionsTable).values({
-              id: randomUUID(),
-              readerId,
-              paperId: input.paperId,
-              shownAt,
-              dwellMs: input.dwellMs,
-              position: input.position,
-              exploration: input.exploration,
-            })
-          } else {
-            await db
-              .update(impressionsTable)
-              .set({ dwellMs: input.dwellMs })
-              .where(eq(impressionsTable.id, impression.id))
-          }
-        },
-        savedByReaders: async (paperId) =>
-          activeFilers(
-            await db
-              .select({
-                readerId: reactionsTable.readerId,
-                active: reactionsTable.active,
-              })
-              .from(reactionsTable)
-              .where(and(
-                eq(reactionsTable.paperId, paperId),
-                eq(reactionsTable.kind, "bookmark"),
-                ne(reactionsTable.readerId, defaultReaderId),
-              ))
-              .orderBy(desc(reactionsTable.createdAt)),
-          ),
-        filedByOthers: async (paperIds, readerId) => {
-          if (paperIds.length === 0) {
-            return {}
-          }
-          return otherFilers(
-            await db
-              .select({
-                paperId: reactionsTable.paperId,
-                readerId: reactionsTable.readerId,
-                active: reactionsTable.active,
-              })
-              .from(reactionsTable)
-              .where(and(
-                inArray(reactionsTable.paperId, paperIds),
-                eq(reactionsTable.kind, "bookmark"),
-                ne(reactionsTable.readerId, readerId),
-                ne(reactionsTable.readerId, defaultReaderId),
-              ))
-              .orderBy(desc(reactionsTable.createdAt)),
-          )
-        },
-        reactionsSince: async (since) =>
-          db
-            .select({
-              paperId: reactionsTable.paperId,
-              readerId: reactionsTable.readerId,
-              kind: reactionsTable.kind,
-              active: reactionsTable.active,
-            })
-            .from(reactionsTable)
-            .where(and(
-              gte(reactionsTable.createdAt, since),
-              ne(reactionsTable.readerId, defaultReaderId),
-            ))
-            .orderBy(desc(reactionsTable.createdAt)),
-        likedByOthers: async (paperIds, readerId) => {
-          if (paperIds.length === 0) {
-            return {}
-          }
-          return otherFilers(
-            await db
-              .select({
-                paperId: reactionsTable.paperId,
-                readerId: reactionsTable.readerId,
-                active: reactionsTable.active,
-              })
-              .from(reactionsTable)
-              .where(and(
-                inArray(reactionsTable.paperId, paperIds),
-                eq(reactionsTable.kind, "like"),
-                ne(reactionsTable.readerId, readerId),
-                ne(reactionsTable.readerId, defaultReaderId),
-              ))
-              .orderBy(desc(reactionsTable.createdAt)),
-          )
-        },
-        openedByReaders: async (paperId) =>
-          activeFilers(
-            await db
-              .select({
-                readerId: reactionsTable.readerId,
-                active: reactionsTable.active,
-              })
-              .from(reactionsTable)
-              .where(and(
-                eq(reactionsTable.paperId, paperId),
-                eq(reactionsTable.kind, "open-site"),
-                ne(reactionsTable.readerId, defaultReaderId),
-              ))
-              .orderBy(desc(reactionsTable.createdAt)),
-          ),
-        likedByReaders: async (paperId) =>
-          activeFilers(
-            await db
-              .select({
-                readerId: reactionsTable.readerId,
-                active: reactionsTable.active,
-              })
-              .from(reactionsTable)
-              .where(and(
-                eq(reactionsTable.paperId, paperId),
-                eq(reactionsTable.kind, "like"),
-              ))
-              .orderBy(desc(reactionsTable.createdAt)),
-          ),
-        hiddenByReaders: async (paperId) =>
-          activeFilers(
-            await db
-              .select({
-                readerId: reactionsTable.readerId,
-                active: reactionsTable.active,
-              })
-              .from(reactionsTable)
-              .where(and(
-                eq(reactionsTable.paperId, paperId),
-                eq(reactionsTable.kind, "hide"),
-                ne(reactionsTable.readerId, defaultReaderId),
-              ))
-              .orderBy(desc(reactionsTable.createdAt)),
-          ),
-      }
-
-      return makeRepositoryService(postgresStorage)
+      }))
     })
     .pipe(Effect.orDie)
 }
@@ -1273,408 +1111,18 @@ function makePgliteRepository(dataDir: string | undefined) {
       yield* Effect.promise(() =>
         prepareSchema(pgliteMigrationExecutor(client))
       )
-      const db = drizzlePglite({
-        client,
-        schema: {
-          impressionsTable,
-          papersTable,
-          reactionsTable,
-          readerProfilesTable,
-          readerStateTable,
-        },
-      })
-      const accounts = makeAccountsRepository({
-        query: <Row extends Record<string, unknown>>(
-          sql: string,
-          params: ReadonlyArray<string | number | boolean | Date | null>,
-        ) => client.query<Row>(sql, [...params]).then((result) => result.rows),
-      })
-
-      /**
-       * Sweeps expired sessions and impressions; reactions are never swept.
-       * @param now - Current time.
-       * @returns Sweep completion.
-       */
-      const sweepExpired = async (now: Date) => {
-        await db
-          .delete(feedSessionsTable)
-          .where(
-            lt(
-              feedSessionsTable.updatedAt,
-              new Date(now.getTime() - feedSessionTtlMs),
-            ),
-          )
-        await db
-          .delete(impressionsTable)
-          .where(lt(impressionsTable.shownAt, impressionCutoff(now)))
-      }
-
-      const feedSessionStorage: Pick<
-        StateStorage,
-        "loadFeedSession" | "saveFeedSession"
-      > = {
-        loadFeedSession: async (sessionId, now, readerId) => {
-          await sweepExpired(now)
-          const row = await db
-            .select()
-            .from(feedSessionsTable)
-            .where(and(
-              eq(feedSessionsTable.id, sessionId),
-              eq(feedSessionsTable.readerId, readerId),
-            ))
-            .limit(1)
-            .then(([found]) => found)
-          return row?.seenPaperIds ?? []
-        },
-        saveFeedSession: async (
-          sessionId,
-          seenPaperIds,
-          cursor,
-          now,
-          readerId,
-        ) => {
-          await db
-            .insert(feedSessionsTable)
-            .values({
-              id: sessionId,
-              readerId,
-              seenPaperIds,
-              cursor,
-              updatedAt: now,
-            })
-            .onConflictDoUpdate({
-              target: feedSessionsTable.id,
-              set: { readerId, seenPaperIds, cursor, updatedAt: now },
-              setWhere: eq(feedSessionsTable.readerId, readerId),
-            })
-          await sweepExpired(now)
-        },
-      }
-
-      const storage: StateStorage = {
-        ...feedSessionStorage,
-        accounts,
+      return makeRepositoryService(makeStorage(drizzlePglite({ client }), {
+        accounts: makeAccountsRepository({
+          query: <Row extends Record<string, unknown>>(
+            sql: string,
+            params: ReadonlyArray<string | number | boolean | Date | null>,
+          ) =>
+            client.query<Row>(sql, [...params]).then((result) => result.rows),
+        }),
         ping: async () => {
           await client.query("SELECT 1")
         },
-        savePapers: async (papers, fetchedAt) => {
-          if (papers.length === 0) {
-            return
-          }
-          const rows = paperRows(papers, fetchedAt)
-          await db.transaction(async (tx) => {
-            await tx
-              .delete(papersTable)
-              .where(inArray(papersTable.id, rows.map((row) => row.id)))
-            await tx.insert(papersTable).values(rows)
-          })
-        },
-        papersByIds: async (ids) => {
-          if (ids.length === 0) {
-            return []
-          }
-          const rows = await db
-            .select()
-            .from(papersTable)
-            .where(inArray(papersTable.id, ids))
-          return rows.map(storedPaper)
-        },
-        candidatePapers: (window) => candidatePapers(db, window),
-        catalogStreams: () => loadCatalogStreams(db),
-        saveCatalogStream: (stream) => saveCatalogStream(db, stream),
-        onboard: async (input, createdAt, readerId) => {
-          await db.transaction(async (tx) => {
-            await tx
-              .insert(readerProfilesTable)
-              .values({
-                id: readerId,
-                name: "Guest Reader",
-                institution: "Guest",
-                beats: [],
-                onboardedAt: createdAt,
-              })
-              .onConflictDoUpdate({
-                target: readerProfilesTable.id,
-                set: { onboardedAt: createdAt },
-              })
-            await tx.delete(reactionsTable).where(and(
-              eq(reactionsTable.readerId, readerId),
-              inArray(reactionsTable.kind, [
-                "onboard-keep",
-                "onboard-reject",
-              ]),
-            ))
-            const rows = onboardingRows(input, createdAt, readerId)
-            if (rows.length > 0) {
-              await tx.insert(reactionsTable).values(rows)
-            }
-          })
-        },
-        load: async (readerId) => {
-          const source = await db
-            .select()
-            .from(readerStateTable)
-            .where(eq(readerStateTable.id, defaultReaderId))
-            .limit(1)
-            .then(([row]) => row)
-          const profile = await db
-            .select()
-            .from(readerProfilesTable)
-            .where(eq(readerProfilesTable.id, readerId))
-            .limit(1)
-            .then(([row]) => row)
-          const reactions = await db
-            .select()
-            .from(reactionsTable)
-            .where(eq(reactionsTable.readerId, readerId))
-            .orderBy(desc(reactionsTable.createdAt))
-          const impressions = await db
-            .select()
-            .from(impressionsTable)
-            .where(eq(impressionsTable.readerId, readerId))
-            .orderBy(desc(impressionsTable.shownAt))
-          return {
-            sourceJson: source?.stateJson,
-            profile,
-            reactions,
-            impressions,
-          }
-        },
-        migrate: async (state, readerId) => {
-          const rows = stateRows(state, readerId)
-          await db.transaction(async (tx) => {
-            await tx.delete(reactionsTable).where(
-              eq(reactionsTable.readerId, readerId),
-            )
-            await tx.delete(impressionsTable).where(
-              eq(impressionsTable.readerId, readerId),
-            )
-            await tx.delete(readerProfilesTable).where(
-              eq(readerProfilesTable.id, readerId),
-            )
-            if (state.profile !== null) {
-              await tx.insert(readerProfilesTable).values({
-                id: readerId,
-                name: state.profile.name,
-                institution: state.profile.institution,
-                beats: state.profile.interests,
-                onboardedAt: new Date(),
-              })
-            }
-            if (rows.reactions.length > 0) {
-              await tx.insert(reactionsTable).values(rows.reactions)
-            }
-            if (rows.impressions.length > 0) {
-              await tx.insert(impressionsTable).values(rows.impressions)
-            }
-            await tx.delete(readerStateTable).where(
-              eq(readerStateTable.id, defaultReaderId),
-            )
-          })
-        },
-        saveProfile: async (profile, readerId) => {
-          await db
-            .insert(readerProfilesTable)
-            .values({
-              id: readerId,
-              name: profile.name,
-              institution: profile.institution,
-              beats: profile.interests,
-              onboardedAt: new Date(),
-            })
-            .onConflictDoUpdate({
-              target: readerProfilesTable.id,
-              set: {
-                name: profile.name,
-                institution: profile.institution,
-                beats: profile.interests,
-              },
-            })
-        },
-        react: async (input, createdAt, readerId) => {
-          const current = input.kind === "open-site"
-            ? undefined
-            : await db
-              .select()
-              .from(reactionsTable)
-              .where(and(
-                eq(reactionsTable.readerId, readerId),
-                eq(reactionsTable.paperId, input.paperId),
-                eq(reactionsTable.kind, input.kind),
-              ))
-              .orderBy(desc(reactionsTable.createdAt))
-              .limit(1)
-              .then(([row]) => row)
-          const active = input.kind === "open-site" || current?.active !== true
-          await db.insert(reactionsTable).values({
-            id: randomUUID(),
-            readerId,
-            paperId: input.paperId,
-            kind: input.kind,
-            active,
-            createdAt,
-          })
-          return active
-        },
-        track: async (input, shownAt, readerId) => {
-          if (input.kind === "view") {
-            await db.insert(impressionsTable).values({
-              id: randomUUID(),
-              readerId,
-              paperId: input.paperId,
-              shownAt,
-              dwellMs: null,
-              position: input.position,
-              exploration: input.exploration,
-            })
-            return
-          }
-          const impression = await db
-            .select()
-            .from(impressionsTable)
-            .where(and(
-              eq(impressionsTable.readerId, readerId),
-              eq(impressionsTable.paperId, input.paperId),
-              isNull(impressionsTable.dwellMs),
-            ))
-            .orderBy(desc(impressionsTable.shownAt))
-            .limit(1)
-            .then(([row]) => row)
-          if (impression === undefined) {
-            await db.insert(impressionsTable).values({
-              id: randomUUID(),
-              readerId,
-              paperId: input.paperId,
-              shownAt,
-              dwellMs: input.dwellMs,
-              position: input.position,
-              exploration: input.exploration,
-            })
-          } else {
-            await db
-              .update(impressionsTable)
-              .set({ dwellMs: input.dwellMs })
-              .where(eq(impressionsTable.id, impression.id))
-          }
-        },
-        savedByReaders: async (paperId) =>
-          activeFilers(
-            await db
-              .select({
-                readerId: reactionsTable.readerId,
-                active: reactionsTable.active,
-              })
-              .from(reactionsTable)
-              .where(and(
-                eq(reactionsTable.paperId, paperId),
-                eq(reactionsTable.kind, "bookmark"),
-                ne(reactionsTable.readerId, defaultReaderId),
-              ))
-              .orderBy(desc(reactionsTable.createdAt)),
-          ),
-        filedByOthers: async (paperIds, readerId) => {
-          if (paperIds.length === 0) {
-            return {}
-          }
-          return otherFilers(
-            await db
-              .select({
-                paperId: reactionsTable.paperId,
-                readerId: reactionsTable.readerId,
-                active: reactionsTable.active,
-              })
-              .from(reactionsTable)
-              .where(and(
-                inArray(reactionsTable.paperId, paperIds),
-                eq(reactionsTable.kind, "bookmark"),
-                ne(reactionsTable.readerId, readerId),
-                ne(reactionsTable.readerId, defaultReaderId),
-              ))
-              .orderBy(desc(reactionsTable.createdAt)),
-          )
-        },
-        reactionsSince: async (since) =>
-          db
-            .select({
-              paperId: reactionsTable.paperId,
-              readerId: reactionsTable.readerId,
-              kind: reactionsTable.kind,
-              active: reactionsTable.active,
-            })
-            .from(reactionsTable)
-            .where(and(
-              gte(reactionsTable.createdAt, since),
-              ne(reactionsTable.readerId, defaultReaderId),
-            ))
-            .orderBy(desc(reactionsTable.createdAt)),
-        likedByOthers: async (paperIds, readerId) => {
-          if (paperIds.length === 0) {
-            return {}
-          }
-          return otherFilers(
-            await db
-              .select({
-                paperId: reactionsTable.paperId,
-                readerId: reactionsTable.readerId,
-                active: reactionsTable.active,
-              })
-              .from(reactionsTable)
-              .where(and(
-                inArray(reactionsTable.paperId, paperIds),
-                eq(reactionsTable.kind, "like"),
-                ne(reactionsTable.readerId, readerId),
-                ne(reactionsTable.readerId, defaultReaderId),
-              ))
-              .orderBy(desc(reactionsTable.createdAt)),
-          )
-        },
-        openedByReaders: async (paperId) =>
-          activeFilers(
-            await db
-              .select({
-                readerId: reactionsTable.readerId,
-                active: reactionsTable.active,
-              })
-              .from(reactionsTable)
-              .where(and(
-                eq(reactionsTable.paperId, paperId),
-                eq(reactionsTable.kind, "open-site"),
-                ne(reactionsTable.readerId, defaultReaderId),
-              ))
-              .orderBy(desc(reactionsTable.createdAt)),
-          ),
-        likedByReaders: async (paperId) =>
-          activeFilers(
-            await db
-              .select({
-                readerId: reactionsTable.readerId,
-                active: reactionsTable.active,
-              })
-              .from(reactionsTable)
-              .where(and(
-                eq(reactionsTable.paperId, paperId),
-                eq(reactionsTable.kind, "like"),
-              ))
-              .orderBy(desc(reactionsTable.createdAt)),
-          ),
-        hiddenByReaders: async (paperId) =>
-          activeFilers(
-            await db
-              .select({
-                readerId: reactionsTable.readerId,
-                active: reactionsTable.active,
-              })
-              .from(reactionsTable)
-              .where(and(
-                eq(reactionsTable.paperId, paperId),
-                eq(reactionsTable.kind, "hide"),
-                ne(reactionsTable.readerId, defaultReaderId),
-              ))
-              .orderBy(desc(reactionsTable.createdAt)),
-          ),
-      }
-
-      return makeRepositoryService(storage)
+      }))
     })
     .pipe(Effect.orDie)
 }

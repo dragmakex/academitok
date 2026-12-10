@@ -574,7 +574,7 @@ gh pr create
 - 📚 [Getting Started Guide](./docs/guides/getting-started.md)
 - 🏗️ [Architecture Overview](./docs/architecture/overview.md)
 - 🧪 [Testing Guide](./docs/guides/testing.md)
-- 📊 [Telemetry Guide](./docs/guides/telemetry.md)
+- 📊 [Observability Setup](./docs/guides/observability-setup.md)
 - 📈 [PostHog Guide](./docs/guides/posthog.md)
 - 🐳 [Docker Guide](./docs/guides/docker.md)
 - ✨ [Code Quality Guide](./docs/guides/code-quality.md)

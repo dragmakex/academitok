@@ -8,7 +8,7 @@
 import type { Paper, Topic, TopicFilter } from "@/api/paper-schema"
 import { catalogStreamsTable, papersTable } from "@/db/schema"
 import type { CatalogOrder } from "@/lib/openalex"
-import { and, asc, desc, eq, gte, lte, sql } from "drizzle-orm"
+import { and, asc, desc, eq, gte, inArray, lte, not, sql } from "drizzle-orm"
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core"
 
 /** Which end of a topic a window starts from: most cited, or newest. */
@@ -55,43 +55,33 @@ export type CatalogStream = {
 }
 
 /**
- * Converts papers from the catalog into pool rows.
- * @param papers - Fetched papers.
- * @param fetchedAt - Shared fetch timestamp.
- * @returns Rows for the pool.
+ * Papers the pool keeps in memory. A feed page ranks several hundred papers
+ * to print ten, and the next page ranks nearly the same ones, so they are read
+ * from the database once and not once per page.
  */
-export function paperRows(papers: ReadonlyArray<Paper>, fetchedAt: Date) {
-  return papers.map((paper) => ({
-    id: paper.id,
-    title: paper.title,
-    abstract: paper.abstract,
-    summary: paper.summary,
-    year: paper.year,
-    publishedOn: paper.publishedOn ?? null,
-    venue: paper.venue,
-    establishedJournal: paper.establishedJournal,
-    authors: paper.authors,
-    topics: paper.topics,
-    tags: paper.tags,
-    citations: paper.citations,
-    readMinutes: paper.readMinutes,
-    site: paper.site,
-    source: paper.source,
-    externalUrl: paper.externalUrl ?? null,
-    isOpenAccess: paper.access === "open",
-    allowedInstitutions: paper.allowedInstitutions ?? null,
-    fetchedAt,
-  }))
-}
+const remembered = 4_096
+
+/** Which stored version of a paper a query saw. */
+type Stamp = { readonly id: string; readonly fetchedAt: Date }
+
+/**
+ * Matches papers by id. The ids travel as one JSON parameter: a list spelled
+ * out per id costs a parameter each, and a long one repeated per topic runs
+ * into Postgres's 65,535-parameter limit.
+ * @param ids - Paper ids.
+ * @returns A condition on `papers.id`.
+ */
+const among = (ids: ReadonlyArray<string>) =>
+  sql`${papersTable.id} IN (
+    SELECT jsonb_array_elements_text(${JSON.stringify(ids)}::jsonb)
+  )`
 
 /**
  * Rebuilds a paper from its pool row.
  * @param row - Stored pool row.
  * @returns Paper metadata.
  */
-export function storedPaper(
-  row: Omit<typeof papersTable.$inferSelect, "primaryTopic">,
-): Paper {
+function storedPaper(row: typeof papersTable.$inferSelect): Paper {
   return {
     id: row.id,
     title: row.title,
@@ -115,106 +105,218 @@ export function storedPaper(
 }
 
 /**
- * Reads the papers one reader can still be offered: the best of each wanted
- * topic, ranked inside the topic. One lateral subquery per topic walks that
- * topic's index and stops at `perTopic`, so the cost follows the window and
- * not the size of the pool. The excluded ids and the keywords each travel as
- * one JSON parameter.
+ * Opens the pool on one database.
+ *
+ * Queries answer with ids and the instant each row was stored; the papers
+ * themselves come from memory unless that instant has moved, which is the only
+ * way a stored paper changes (`save` rewrites the row). A paper is therefore
+ * always the stored one, a second server writing to the same database
+ * included, and every request is handed the same `Paper` object, which lets
+ * the ranker keep what it has read of an abstract (recommendation.ts).
  * @param db - Either database adapter.
- * @param window - Topics, keywords, size per topic, ranking, exclusions and
- * day range.
- * @returns At most `perTopic` papers for each topic, in topic order.
+ * @returns The pool's reads and writes.
  */
-export async function candidatePapers<
+export function makePaperPool<
   Result extends PgQueryResultHKT,
   Tables extends Record<string, unknown>,
->(
-  db: PgDatabase<Result, Tables>,
-  window: PoolWindow,
-): Promise<ReadonlyArray<Paper>> {
-  if (window.topics.length === 0) {
-    return []
+>(db: PgDatabase<Result, Tables>) {
+  const held = new Map<
+    string,
+    { readonly fetchedAt: number; readonly paper: Paper }
+  >()
+
+  /**
+   * Resolves what a query found into papers, reading only the rows memory
+   * does not hold as they are stored now.
+   * @param stamps - Ids and storage instants, in the order wanted.
+   * @returns The papers, in that order.
+   */
+  const papersOf = async (
+    stamps: ReadonlyArray<Stamp>,
+  ): Promise<ReadonlyArray<Paper>> => {
+    const stale = stamps
+      .filter(({ fetchedAt, id }) =>
+        held.get(id)?.fetchedAt !== fetchedAt.getTime()
+      )
+      .map(({ id }) => id)
+    const rows = stale.length === 0
+      ? []
+      : await db
+        .select()
+        .from(papersTable)
+        .where(among(stale))
+    for (const row of rows) {
+      // A concurrent read of the same row may have landed first; keep its
+      // paper, so one stored row is one object.
+      const fetchedAt = row.fetchedAt.getTime()
+      if (held.get(row.id)?.fetchedAt !== fetchedAt) {
+        held.set(row.id, { fetchedAt, paper: storedPaper(row) })
+      }
+    }
+
+    const papers: Array<Paper> = []
+    for (const { id } of stamps) {
+      const entry = held.get(id)
+      if (entry !== undefined) {
+        papers.push(entry.paper)
+        // A map lists its keys oldest first: move what was just read to the
+        // end, so the papers no page asks for are the ones forgotten.
+        held.delete(id)
+        held.set(id, entry)
+      }
+    }
+    for (const id of held.keys()) {
+      if (held.size <= remembered) {
+        break
+      }
+      held.delete(id)
+    }
+    return papers
   }
-  const best = db
-    .select()
-    .from(papersTable)
-    .where(and(
-      eq(papersTable.primaryTopic, sql`wanted.topic`),
-      lte(papersTable.publishedOn, window.until),
-      window.since === undefined
-        ? undefined
-        : gte(papersTable.publishedOn, window.since),
-      window.excluded.length === 0
-        ? undefined
-        : sql`${papersTable.id} NOT IN (
-          SELECT jsonb_array_elements_text(${
-          JSON.stringify(window.excluded)
-        }::jsonb)
-        )`,
-      window.tags.length === 0
-        ? undefined
-        : sql`EXISTS (
-          SELECT 1 FROM jsonb_array_elements_text(${papersTable.tags}) AS kept(tag)
-          WHERE lower(kept.tag) IN (
-            SELECT jsonb_array_elements_text(${
-          JSON.stringify(window.tags.map((tag) => tag.toLowerCase()))
-        }::jsonb)
+
+  return {
+    /**
+     * Stores fetched papers, replacing the rows of papers fetched before.
+     * @param papers - Papers from the catalog.
+     * @returns Write completion.
+     */
+    save: async (papers: ReadonlyArray<Paper>): Promise<void> => {
+      if (papers.length === 0) {
+        return
+      }
+      const fetchedAt = new Date()
+      await db.transaction(async (tx) => {
+        await tx
+          .delete(papersTable)
+          .where(inArray(papersTable.id, papers.map((paper) => paper.id)))
+        await tx.insert(papersTable).values(papers.map((paper) => ({
+          id: paper.id,
+          title: paper.title,
+          abstract: paper.abstract,
+          summary: paper.summary,
+          year: paper.year,
+          publishedOn: paper.publishedOn ?? null,
+          venue: paper.venue,
+          establishedJournal: paper.establishedJournal,
+          authors: paper.authors,
+          topics: paper.topics,
+          tags: paper.tags,
+          citations: paper.citations,
+          readMinutes: paper.readMinutes,
+          site: paper.site,
+          source: paper.source,
+          externalUrl: paper.externalUrl ?? null,
+          isOpenAccess: paper.access === "open",
+          allowedInstitutions: paper.allowedInstitutions ?? null,
+          fetchedAt,
+        })))
+      })
+      // Two saves inside one millisecond carry the same instant, so this
+      // process does not wait for the instant to tell it what it just wrote.
+      for (const paper of papers) {
+        held.delete(paper.id)
+      }
+    },
+
+    /**
+     * Reads papers by id.
+     * @param ids - Paper ids.
+     * @returns The papers the pool holds, in no particular order.
+     */
+    byIds: async (
+      ids: ReadonlyArray<string>,
+    ): Promise<ReadonlyArray<Paper>> =>
+      ids.length === 0 ? [] : papersOf(
+        await db
+          .select({ id: papersTable.id, fetchedAt: papersTable.fetchedAt })
+          .from(papersTable)
+          .where(among(ids)),
+      ),
+
+    /**
+     * Reads the papers one reader can still be offered: the best of each
+     * wanted topic, ranked inside the topic. One lateral subquery per topic
+     * walks that topic's index and stops at `perTopic`, so the cost follows
+     * the window and not the size of the pool.
+     * @param window - Topics, keywords, size per topic, ranking, exclusions
+     * and day range.
+     * @returns At most `perTopic` papers for each topic, in topic order.
+     */
+    candidates: async (window: PoolWindow): Promise<ReadonlyArray<Paper>> => {
+      if (window.topics.length === 0) {
+        return []
+      }
+      const best = db
+        .select({ id: papersTable.id, fetchedAt: papersTable.fetchedAt })
+        .from(papersTable)
+        .where(and(
+          eq(papersTable.primaryTopic, sql`wanted.topic`),
+          lte(papersTable.publishedOn, window.until),
+          window.since === undefined
+            ? undefined
+            : gte(papersTable.publishedOn, window.since),
+          window.excluded.length === 0
+            ? undefined
+            : not(among(window.excluded)),
+          window.tags.length === 0
+            ? undefined
+            : sql`EXISTS (
+              SELECT 1 FROM jsonb_array_elements_text(${papersTable.tags}) AS kept(tag)
+              WHERE lower(kept.tag) IN (
+                SELECT jsonb_array_elements_text(${
+              JSON.stringify(window.tags.map((tag) => tag.toLowerCase()))
+            }::jsonb)
+              )
+            )`,
+        ))
+        .orderBy(
+          ...(window.ranking === "latest"
+            ? [desc(papersTable.publishedOn)]
+            : []),
+          desc(papersTable.citations),
+          asc(papersTable.id),
+        )
+        .limit(window.perTopic)
+        .as("best")
+      return papersOf(
+        await db
+          .select({ id: best.id, fetchedAt: best.fetchedAt })
+          .from(
+            sql`jsonb_array_elements_text(${
+              JSON.stringify(window.topics)
+            }::jsonb) AS wanted(topic)`,
           )
-        )`,
-    ))
-    .orderBy(
-      ...(window.ranking === "latest" ? [desc(papersTable.publishedOn)] : []),
-      desc(papersTable.citations),
-      asc(papersTable.id),
-    )
-    .limit(window.perTopic)
-    .as("best")
-  const rows = await db
-    .select({ best: best._.selectedFields })
-    .from(
-      sql`jsonb_array_elements_text(${
-        JSON.stringify(window.topics)
-      }::jsonb) AS wanted(topic)`,
-    )
-    .crossJoinLateral(best)
-  return rows.map((row) => storedPaper(row.best))
-}
+          .crossJoinLateral(best),
+      )
+    },
 
-/**
- * Reads how far the catalog has read every stream: at most one row per topic
- * and order, so a hundred rows at the outside.
- * @param db - Either database adapter.
- * @returns Every stream the catalog has fetched from.
- */
-export async function loadCatalogStreams<
-  Result extends PgQueryResultHKT,
-  Tables extends Record<string, unknown>,
->(
-  db: PgDatabase<Result, Tables>,
-): Promise<ReadonlyArray<CatalogStream>> {
-  const rows = await db.select().from(catalogStreamsTable)
-  return rows.map(({ ordering, ...stream }) => ({ ...stream, order: ordering }))
-}
+    /**
+     * Reads how far the catalog has read every stream: at most one row per
+     * topic and order, so a hundred rows at the outside.
+     * @returns Every stream the catalog has fetched from.
+     */
+    streams: async (): Promise<ReadonlyArray<CatalogStream>> => {
+      const rows = await db.select().from(catalogStreamsTable)
+      return rows.map(({ ordering, ...stream }) => ({
+        ...stream,
+        order: ordering,
+      }))
+    },
 
-/**
- * Records how far the catalog has read one stream.
- * @param db - Either database adapter.
- * @param stream - The stream and its new progress.
- * @returns Write completion.
- */
-export async function saveCatalogStream<
-  Result extends PgQueryResultHKT,
-  Tables extends Record<string, unknown>,
->(
-  db: PgDatabase<Result, Tables>,
-  stream: CatalogStream,
-): Promise<void> {
-  const { order, ...progress } = stream
-  await db
-    .insert(catalogStreamsTable)
-    .values({ ...progress, ordering: order })
-    .onConflictDoUpdate({
-      target: [catalogStreamsTable.topic, catalogStreamsTable.ordering],
-      set: progress,
-    })
+    /**
+     * Records how far the catalog has read one stream.
+     * @param stream - The stream and its new progress.
+     * @returns Write completion.
+     */
+    saveStream: async (stream: CatalogStream): Promise<void> => {
+      const { order, ...progress } = stream
+      await db
+        .insert(catalogStreamsTable)
+        .values({ ...progress, ordering: order })
+        .onConflictDoUpdate({
+          target: [catalogStreamsTable.topic, catalogStreamsTable.ordering],
+          set: progress,
+        })
+    },
+  }
 }

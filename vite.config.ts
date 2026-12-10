@@ -230,12 +230,8 @@ const config = defineConfig(async ({ mode }) => {
           "src/router.tsx",
           "src/db/schema.ts",
           "src/lib/atom-utils.ts",
-          "src/lib/codefabrik-workflow-state.ts",
-          "src/lib/posthog-server.ts",
           "src/lib/pyroscope-server.ts",
           "src/lib/server-env.ts",
-          "src/lib/telemetry-client.ts",
-          "src/lib/telemetry-server.ts",
         ],
         exclude: [
           "src/**/*.test.{ts,tsx}",

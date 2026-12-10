@@ -20,3 +20,10 @@
   so it passed while the actual Clear/Show papers buttons were cut off on a small phone. Fix:
   measure the real filter sheet, including footer bounds and hit targets, body scrolling,
   portrait/landscape, and safe-area/keyboard viewport changes.
+- 2026-12-11: I branched and started work in the shared checkout; another session switched it to
+  its own branch, and my next commit landed on that branch. Fix: before the first edit, add a
+  worktree under `.worktrees/` for the branch and work only there; before any commit in a shared
+  checkout, read `git branch --show-current`.
+- 2026-12-11: I read "2 ms a query" off a benchmark that summed the waits of four statements PGlite
+  had queued, and nearly restructured the catalog's queries to merge them. Fix: when a number
+  argues for a redesign, check how it was taken (an `EXPLAIN ANALYZE` showed 0.8 ms) first.
