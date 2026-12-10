@@ -15,7 +15,6 @@ import {
 } from "@/design-system/foundation/motion"
 import { enterFrom, useMotion } from "@/design-system/foundation/MotionProvider"
 import {
-  ArrowLeft,
   ArrowUpRight,
   Bookmark,
   ChevronDown,
@@ -112,8 +111,6 @@ type DeckPaperSlideProps = PaperIdentity & {
   readonly leaving?: boolean | undefined
   /** Called once a leaving clipping's text is gone. */
   readonly onLeft?: (() => void) | undefined
-  /** First visit on a touch screen: says how a swipe opens the paper. */
-  readonly openHint?: boolean | undefined
 }
 
 type CompactPaperSlideProps = PaperMeta & {
@@ -666,26 +663,6 @@ export const PaperSlide = forwardRef<HTMLElement, PaperSlideProps>(
               </div>
             </>
           )}
-        {/* Above the rail; it takes no press. */}
-        <AnimatePresence>
-          {props.openHint === true && externalUrl !== undefined && !skeleton
-            ? (
-              <m.p
-                role="note"
-                className="pointer-events-none absolute right-[clamp(1rem,2.5vw,3rem)] bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-10 m-0 inline-flex max-w-[calc(100%-2rem)] items-center gap-xs rounded-full bg-ink px-m py-xs font-label text-control font-bold uppercase tracking-[0.12em] text-paper"
-                initial={enterFrom(motion, { opacity: 0 })}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                transition={fade.calm}
-              >
-                <span className="inline-flex motion-safe:animate-nudge">
-                  <ArrowLeft aria-hidden="true" size="1rem" strokeWidth={2} />
-                </span>
-                Swipe left to read the paper
-              </m.p>
-            )
-            : null}
-        </AnimatePresence>
         <AnimatePresence>
           {hearts.map((heart) => (
             <m.span

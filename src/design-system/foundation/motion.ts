@@ -30,6 +30,8 @@ export const fade = {
   quick: { duration: 0.12, ease: "easeOut" },
   /** A sheet of the deck replacing another. */
   calm: { duration: 0.2, ease: "easeOut" },
+  /** A veil over the whole page arriving or lifting: slower, so it never flashes. */
+  veil: { duration: 0.35, ease: "easeOut" },
 } as const satisfies Record<string, Transition>
 
 /** Distances in rem, so they grow with the root size on a 4K panel. */
@@ -59,6 +61,12 @@ export const dimmed = 0.5
 
 /** Milliseconds the double-tap heart stays before it fades. */
 export const heartHoldMs = 550
+
+/**
+ * Milliseconds the swipe coach stays under Reduce Motion, where the fingertip
+ * rests instead of sweeping; it lasts about as long as one sweep would.
+ */
+export const coachStillMs = 2400
 
 /** Gesture thresholds and the rubber band of a dragged surface. */
 export const drag = {
