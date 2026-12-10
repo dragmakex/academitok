@@ -1,13 +1,202 @@
-# TASKS — execution queue
+# TASKS — execution graph
 
-Work top to bottom. Take the **first unchecked task only**, implement it, run
-`bun run validate`, commit, then tick the box. One box per run. Never re-audit the whole
-repo and never report "already implemented" — if a task is already satisfied, tick it with
-the commit that satisfies it and take the next one, but never tick a box you did not verify
-against code.
+Tasks are nodes, not a line. An unchecked task may start as soon as every task on its `After`
+line is ticked (no `After` line: now), and any number may run at once: each task names the files
+it `Owns`, and no two open tasks own the same file. `SPEC.md` and `TASKS.md` belong to the
+integrator alone — a lane hands back the spec paragraph it needs instead of editing them.
+
+- **Alone** (one agent, one loop): take the first unchecked task that is free to start,
+  implement it, run `bun run validate`, commit, then tick the box. One box per run.
+- **A lane of a wave** (you were handed a task number): touch only what the task owns, run
+  `bun run typecheck`, `bun run lint` and the test files you touched, and report the files you
+  changed plus any spec paragraph. Do not commit, do not tick, do not run `bun run validate` —
+  the integrator joins the lanes, validates once, commits one task at a time by its `Owns` list
+  and ticks.
+
+Never re-audit the whole repo and never report "already implemented" — if a task is already
+satisfied, tick it with the commit that satisfies it and take the next one, but never tick a box
+you did not verify against code. Gates are the integrator's and are not boxes: nothing is pushed,
+merged or deployed without the owner's word.
 
 Source of truth for requirements: `SPEC.md`. If a task conflicts with the spec, stop and
 write the conflict at the bottom instead of guessing.
+
+Why files and not order: 31 of the first 63 task commits touched `src/routes/-index/app.tsx` and
+29 touched `src/features/papers/application.ts`. Tasks cut that way can never run more than two
+abreast, however many agents there are; tasks cut by ownership can all run at once.
+
+---
+
+## Open — launch hardening (wave 1)
+
+What the 2026-11-24 launch review named and the tree still lacks. The rest of that review has
+landed: the container builds, CI is green, `bun audit --prod` is clean, production refuses to
+boot without its environment, `/api/ready` proves the database, and the edge sets its headers
+and a body limit.
+
+```mermaid
+flowchart LR
+  A["Gate A · land feat/feed-polish-round"]
+  subgraph W1["Wave 1 · seven lanes, no shared file"]
+    T65["65 · request ceiling"]
+    T66["66 · privacy notice"]
+    T67["67 · recorded migrations"]
+    T68["68 · alert signals"]
+    T69["69 · script policy"]
+    T70["70 · tooling advisories"]
+    T71["71 · rule files"]
+  end
+  B["Gate B · join, validate once, PR, CI, merge"]
+  C["Gate C · deploy, create the alert rules"]
+  D1{{"Decision · first extra source"}}
+  D2{{"Decision · LLM dek cost ceiling"}}
+  D3{{"Decision · account deletion"}}
+  A --> B
+  T65 --> B
+  T66 --> B
+  T67 --> B
+  T68 --> B
+  T69 --> B
+  T70 --> B
+  T71 --> B
+  B --> C
+  D1 -.-> N1["source client task"]
+  D2 -.-> N2["dek task"]
+  D3 -.-> N3["deletion task"]
+  T66 -.-> N3
+  T67 -.-> N3
+```
+
+- **Gate A — land `feat/feed-polish-round`.** `5222e60`, `526f111` and `de8ae61` (teaser
+  abstracts, filters and the account gate, their spec) sit on a local branch with no upstream;
+  `main` and `origin/main` are `e48762f`. Push, pull request, CI, merge. Runs beside wave 1 and
+  must be merged before Gate B opens its pull request.
+- **Gate B — join wave 1.** Take 70 first (it moves the lockfile under every other lane), then
+  the rest in any order; apply the spec paragraphs the lanes handed back; `bun run validate`
+  once; one commit per task; pull request, CI, merge.
+- **Gate C — operate.** Redeploy from `main` (`deploy/vps-deploy.sh`) and create the two alert
+  rules task 68 writes down. Needs the server and the telemetry accounts, so it is not a lane.
+
+- [ ] **65. A ceiling on what one client may ask.** The only limit in the app is
+      `maxLinksPerHour`, counted per e-mail address in `src/db/account-repository.ts`. Nothing
+      bounds calls per client: one address can request links for any number of e-mail addresses
+      and can drive `feed.next` — a ranked database read each time — as fast as it can send, and
+      `deploy/Caddyfile` caps the size of a body, not the rate of requests. Add one pure
+      token-bucket module (`src/lib/rate-limit.ts`, time injected, idle buckets dropped) and
+      apply it in `src/routes/api/` as an `RpcMiddleware` beside `RpcLogger` and in front of the
+      plain HTTP routes, keyed on the client address the proxy forwards and on one shared key
+      when there is none. A refused call fails with a typed error the client can tell from an
+      outage, and a refused HTTP route answers `429` with `Retry-After`. The limits live in one
+      exported table; proposed: 240 calls a minute per client overall, 10 sign-in requests an
+      hour per client. In memory, per process — the deployment is one instance. No dependency,
+      no schema, ranking or PostHog change.
+      Owns: `src/lib/rate-limit.ts`, `src/lib/rate-limit.test.ts`, `src/routes/api/**`.
+      Accept: a client inside its budget is never refused; the call after the budget is spent
+      is refused and the first call after the refill interval passes; two clients do not spend
+      each other's budget; the sign-in budget runs out before the general one; a bucket idle
+      past its refill is forgotten; `/api/health` and `/api/ready` are never limited; the
+      bucket is unit-tested with an injected clock and the refusal is asserted from the real
+      route handler.
+
+- [ ] **66. A privacy notice a reader can reach.** The app sets a year-long
+      `academitok_reader_id` cookie on the first response, keys every impression, dwell and
+      reaction on it, takes an e-mail address for the magic link, and reports to PostHog and
+      Sentry when they are configured — and no page says so: `src/routes/` holds no notice and
+      nothing links to one. Add `/privacy`, written from what SPEC §6, §15 and §17 already
+      settle: the cookie and its lifetime, impressions kept 90 days, reactions kept and counted
+      anonymously, the address and the 15-minute single-use token stored as a digest, mail sent
+      through Resend, analytics only when configured, metadata only and never a PDF, and how to
+      ask for deletion. Build it from the registered `Page`, `PageHeader`, `Heading` and `Text`,
+      give it a name and description like every other surface (task 36), and link it from the
+      desk drawer and from the sign-in sheet, where the address is asked for. No new component,
+      no dependency, no data change. The deletion line names a contact address the owner
+      supplies; until then it reads from one exported constant the join fills in.
+      Owns: `src/routes/privacy.tsx`, `src/routes/page-heads.test.tsx`,
+      `src/routes/-index/app.tsx`, `src/routes/-index/sign-in-sheet.tsx`,
+      `src/routeTree.gen.ts`.
+      Accept: `/privacy` renders server-side with its own title and description; every claim on
+      it matches a number in the spec (one year, 90 days, 15 minutes); the drawer and the
+      sign-in sheet each link to it and it links back to the papers; it scrolls as a page, not
+      a deck; route and feature code carry no `className`.
+
+- [ ] **67. Schema changes that run once and are recorded.** `createReaderStateTablesSql` in
+      `src/db/reader-state-repository.ts` is one string of `CREATE … IF NOT EXISTS`,
+      `ALTER … ADD COLUMN IF NOT EXISTS` and the teaser sweep, executed whole on every boot by
+      both storages (`client.exec` on PGlite, `client.unsafe` under `migrateWithRetry` on
+      Postgres). Nothing records what a database has had applied, so a change that is not
+      idempotent cannot be written at all, two builds cannot be told apart by their schema, and
+      a rollback has nothing to consult. Add `src/db/migrations.ts`: an ordered list of
+      `{ id, sql }`, a `schema_migrations` table (`id`, `applied_at`), a pure
+      `pendingMigrations(applied, all)` helper and one runner over an injected executor so both
+      storages share it, each migration and its record in one transaction. The present string
+      becomes migration `0001` unchanged — it is idempotent, so an existing database adopts it
+      by running it once more — and the teaser sweep, which SPEC §7 makes a boot step, leaves
+      the string and keeps running on every boot. No table, column, query, RPC contract or
+      dependency change.
+      Owns: `src/db/**`, `src/reader-state-repository.test.ts`,
+      `docs/guides/database-pglite.md`.
+      Accept: a fresh database applies every migration in order and records each; a second boot
+      applies none; a migration appended later runs exactly once on a database that already
+      holds the earlier ones; a failing migration leaves no record and fails the boot, so
+      `/api/ready` does not answer `OK`; the teaser sweep still runs on every boot; the helper
+      is unit-tested and the runner is asserted against a real PGlite directory opened twice.
+
+- [ ] **68. A signal an alert can hang on.** SPEC §14 says "Alert on `catalog.refresh` failure
+      streak and on `feed.next` p95 > 400ms". Both spans exist (`src/features/papers/catalog.ts`,
+      `src/features/papers/application.ts`), but the breaker in `src/lib/source-guard.ts` opens
+      in silence — `openedAt = now`, no log, no event — so the streak the spec alerts on leaves
+      no trace, and no guide states either rule. Report the opening once per opening through a
+      reporter injected into `createSourceGuard` (the guard stays pure; `src/lib/openalex.ts`
+      passes a structured warning naming the source and the streak), and write both rules into
+      `docs/guides/observability-setup.md` against the exact names the code emits, with the
+      threshold, the window and what to do when each fires. Creating the rules is Gate C. No
+      retry schedule, breaker threshold, ranking or PostHog change.
+      Owns: `src/lib/source-guard.ts`, `src/lib/source-guard.test.ts`, `src/lib/openalex.ts`,
+      `src/lib/openalex.test.ts`, `docs/guides/observability-setup.md`.
+      Accept: three consecutive failures report one opening and a fourth call inside the
+      cooldown reports nothing more; a success followed by three failures reports a second
+      opening; two failures report nothing; the guide's two rules use the span names and the
+      warning the code emits, with a threshold and a window each.
+
+- [ ] **69. A content policy that names its scripts.** `deploy/Caddyfile` sends
+      `frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'` — no
+      `default-src` and no `script-src`, so an injected script runs exactly as it would with no
+      policy. Send a policy with `default-src 'self'`, a `script-src` that admits neither
+      `'unsafe-inline'` nor `'unsafe-eval'` (a per-response nonce or hashes for the scripts
+      TanStack Start inlines for hydration), `connect-src` naming only the analytics hosts that
+      are configured, and the four directives already there. Whichever layer can know the nonce
+      owns the header; the other stops sending one. If Start cannot nonce or hash its inline
+      scripts, write that at the bottom and stop rather than ship `'unsafe-inline'`.
+      Owns: `deploy/Caddyfile`, `src/routes/__root.tsx`, `scripts/smoke-staging.ts`,
+      `docs/guides/deployment.md`.
+      Accept: a document response from the built server carries exactly one
+      `Content-Security-Policy` with `default-src` and a `script-src` free of `'unsafe-inline'`;
+      the deck hydrates and pages under it with no violation reported; with PostHog and Sentry
+      unset `connect-src` is `'self'` alone; `scripts/smoke-staging.ts` asserts the header and
+      the hydrated deck.
+
+- [ ] **70. Tooling without known-critical advisories.** `bun audit --prod` is clean over 257
+      packages and CI gates on it, but the full `bun audit` lists 24 advisories — 3 critical, 14
+      high, 5 moderate, 2 low — in `seroval`, `ws`, `protobufjs`, `minimatch`, `cross-spawn`,
+      `@opentelemetry/core`, `@effect/platform` and `@ai-sdk/provider-utils`, reached through
+      the test runner, the devtools and the workflow orchestrator. They never ship, and they
+      run on every developer machine and CI runner with the repository's secrets beside them.
+      Upgrade inside the declared ranges first, cross a major only where a critical or high
+      survives, add no dependency.
+      Owns: `package.json`, `bun.lock`.
+      Accept: `bun audit` reports no critical and no high, or each survivor is written at the
+      bottom with the package that pins it; `bun audit --prod` stays clean; `bun run validate`
+      is green on the new lockfile before any other lane is joined.
+
+- [ ] **71. Rule files that agree with the spec's inks.** SPEC §5.4 gives the page two spot inks
+      with one job each — red for a like, blue for a save — while `CLAUDE.md` and `PROMPT.md`
+      still list "one accent ink" among the non-negotiables, so an agent obeying its rules
+      would paint the spec's colours back out. Make both lines say what §5.4 says. The
+      integrator updates the spec's own status line ("P0 candidate", with P0–P3 shipped) at the
+      join. No other rule changes.
+      Owns: `CLAUDE.md`, `PROMPT.md`.
+      Accept: neither file says "one accent ink"; both name the two inks and their one job
+      each; nothing else in either file differs.
 
 ---
 
@@ -1370,6 +1559,10 @@ write the conflict at the bottom instead of guessing.
   drift surface and rate-limit etiquette. Pick which one lands first, or none.
 - **LLM dek behind a flag.** Costs money per page view and adds a provider dependency;
   SPEC keeps it out of P0. Needs a written cost ceiling before it becomes a task.
+- **Account deletion and export.** Task 66 can only promise deletion on request. A reader
+  deleting their own account, reactions and impressions from the desk touches the account
+  tables, the reader tables and the drawer; decide whether that is built or stays a mailbox,
+  and whether an export goes with it. Free to start only after 66 and 67.
 
 ## Done (P1, for the record)
 
@@ -1377,3 +1570,14 @@ Reaction/impression tables · batched impression transport · tf-idf content aff
 MMR diversity with topic/author caps · author and venue affinity · onboarding picks ·
 `WHY THIS` from real scoring terms · PostHog feed-health events · packaging identity ·
 todo template retired.
+
+## Done outside the queue (for the record)
+
+After task 64 work stopped passing through this file. On `main`: magic-link accounts over the
+cookie reader · the swipe-pager onboarding and its welcome card · launch hardening (container,
+CI, Postgres, VPS kit, environment preflight, `/api/ready`, staging smoke) · venue and tag
+labels · the trending edition · the 24-topic OpenAlex taxonomy, endless topic streams and the
+X-staged ranker · one control system on every screen. Waiting at Gate A: teaser abstracts
+turned away, decks filtered by topics and tags, likes and saves behind an account, the deck
+gestures. Task text above is a record of what was asked at the time — where it says nine beats,
+SPEC §17.2 now says 24 topics.
