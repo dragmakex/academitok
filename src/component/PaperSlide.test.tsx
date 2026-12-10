@@ -144,12 +144,14 @@ test("the deck slide is one paper, one screen, one way out", async () => {
   expect(html).toContain("Ada Lovelace and Charles Babbage · 2026")
   expect(html).toContain("A real abstract supplied by the metadata source.")
 
-  // The "Read the paper" link is the one way out; the sheet itself is not a
-  // link, so a tap on the abstract never leaves the deck.
+  // "Read the paper", in the action bar, is the one way out; the sheet itself
+  // is not a link, so a tap on the abstract never leaves the deck.
   expect(html).toContain("href=\"https://example.com/paper\"")
   expect(html).toContain("rel=\"noopener noreferrer\"")
   expect(html.match(/href="https:\/\//g)).toHaveLength(1)
-  expect(html).toContain(">Read the paper →</a>")
+  expect(html).toContain("aria-label=\"Read the paper\"")
+  // A glyph in the bar, not a line of text under the abstract.
+  expect(html).not.toContain("Read the paper →")
   expect(html).toContain(">arXiv</p>")
 
   // Every piece of furniture the redesign removed stays removed.
@@ -262,7 +264,7 @@ test("the deck slide toggles like and save without leaving the page", async () =
     .element(page.getByRole("button", { name: "Remove saved paper" }))
     .toHaveAttribute("aria-pressed", "true")
   await expect
-    .element(page.getByRole("link", { name: "Open paper source in a new tab" }))
+    .element(page.getByRole("link", { name: "Read the paper" }))
     .toHaveAttribute("rel", "noopener noreferrer")
 })
 

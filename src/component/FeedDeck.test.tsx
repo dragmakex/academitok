@@ -44,33 +44,66 @@ const slide = (
   />
 )
 
-/** Every control of the rail, by the name a reader hears. */
-const railControls = [
+/** The paper's own actions, by the name a reader hears; the last is a link. */
+const paperActions = [
   "Like paper",
   "Save paper",
   "Share paper",
   "Hide paper",
-  "Previous paper",
-  "Next paper",
+  "Read the paper",
 ] as const
 
 /**
- * Asserts that everything a slide prints ends above a bottom edge: the six
- * rail controls whole, the headline whole, and at least one abstract line.
+ * Asserts that everything a slide prints ends above a bottom edge and inside
+ * the screen's width: the five actions whole, the headline whole, at least
+ * one abstract line, and the pager wherever the bar has room for it.
  * @param bottom - The lowest visible CSS pixel.
  * @param at - Screen name for failure messages.
  */
 const expectSlideAbove = (bottom: number, at: string) => {
-  for (const name of railControls) {
-    const box = page
-      .getByRole("button", { name, exact: true })
-      .element()
-      .getBoundingClientRect()
-    expect(box.height, `${name} at ${at}`).toBeGreaterThan(0)
+  const bar = page.getByRole("group", { name: "Paper actions" }).element()
+  // Read from the DOM: below 22.4rem the pager is not printed, so it has no role to find.
+  const controls = [
+    ...bar.querySelectorAll<HTMLElement>("button, a"),
+    ...document.querySelectorAll<HTMLElement>(
+      "[aria-label=\"Paper navigation\"] button",
+    ),
+  ]
+    .filter((control) => control.getClientRects().length > 0)
+  expect(controls, `pager at ${at}`)
+    .toHaveLength(window.innerWidth < 358.4 ? 5 : 7)
+  expect(
+    controls.slice(0, 5).map((control) => control.getAttribute("aria-label")),
+    `actions at ${at}`,
+  )
+    .toEqual(paperActions)
+  for (const control of controls) {
+    const name = control.getAttribute("aria-label")
+    const box = control.getBoundingClientRect()
     expect(box.top, `${name} top at ${at}`).toBeGreaterThanOrEqual(0)
     expect(box.bottom, `${name} bottom at ${at}`)
       .toBeLessThanOrEqual(bottom + 1)
+    expect(box.left, `${name} left at ${at}`).toBeGreaterThanOrEqual(0)
+    expect(box.right, `${name} right at ${at}`)
+      .toBeLessThanOrEqual(window.innerWidth)
   }
+  // No two controls of the bar overlap, however narrow the screen. The pager's
+  // two chevrons sit flush, so half a pixel covers a root size that is not whole.
+  for (const [index, control] of controls.entries()) {
+    const next = controls[index + 1]
+    if (next !== undefined) {
+      expect(control.getBoundingClientRect().right, `bar spacing at ${at}`)
+        .toBeLessThanOrEqual(next.getBoundingClientRect().left + 0.5)
+    }
+  }
+  // The rule sits under the actions: they belong to the paper above it.
+  const rail = bar.parentElement?.parentElement
+  if (rail === null || rail === undefined) {
+    throw new Error("rail not rendered")
+  }
+  expect(getComputedStyle(rail).borderTopWidth).toBe("0px")
+  expect(Number.parseFloat(getComputedStyle(rail).borderBottomWidth))
+    .toBeGreaterThan(0)
   const headline = page.getByRole("heading", { level: 2 }).element()
   expect(headline.getBoundingClientRect().bottom, `headline at ${at}`)
     .toBeLessThanOrEqual(bottom)
@@ -84,14 +117,6 @@ const expectSlideAbove = (bottom: number, at: string) => {
     .toBeGreaterThanOrEqual(
       Number.parseFloat(getComputedStyle(text).lineHeight),
     )
-  // The source link is printed whole wherever the screen is tall enough to print it.
-  const link = page
-    .getByRole("link", { name: "Open paper source in a new tab" })
-    .elements()[0]
-  if (link !== undefined && link.getClientRects().length > 0) {
-    expect(link.getBoundingClientRect().bottom, `source link at ${at}`)
-      .toBeLessThanOrEqual(bottom + 1)
-  }
 }
 
 test("every part of a slide is on screen on phones, tablets, laptops and TVs", async () => {

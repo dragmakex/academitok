@@ -1,6 +1,5 @@
 import { Button } from "@/design-system/components/Button"
 import { IconButton } from "@/design-system/components/IconButton"
-import { LinkButton } from "@/design-system/components/LinkButton"
 import { ReactionButton } from "@/design-system/components/ReactionButton"
 import { cx } from "@/design-system/foundation/classes"
 import { controlClass } from "@/design-system/foundation/control"
@@ -17,6 +16,7 @@ import {
 import { enterFrom, useMotion } from "@/design-system/foundation/MotionProvider"
 import {
   ArrowLeft,
+  ArrowUpRight,
   Bookmark,
   ChevronDown,
   ChevronUp,
@@ -582,28 +582,14 @@ export const PaperSlide = forwardRef<HTMLElement, PaperSlideProps>(
                   </p>
 
                   <TagLine tags={tags} onTag={actions.onTag} />
-
-                  {externalUrl === undefined
-                    ? null
-                    : (
-                      <div className="mt-xs shrink-0 short:hidden">
-                        <LinkButton
-                          variant="ghost"
-                          href={externalUrl}
-                          target="_blank"
-                          aria-label="Open paper source in a new tab"
-                          onClick={actions.onOpenSite}
-                        >
-                          Read the paper →
-                        </LinkButton>
-                      </div>
-                    )}
                 </m.div>
               </div>
 
               <div
                 className={cx(
-                  "shrink-0 border-t border-rule-soft bg-paper pt-xs pb-[max(0.5rem,env(safe-area-inset-bottom))]",
+                  // The rule closes the paper under its actions; a rule above
+                  // them read as the start of the next paper.
+                  "shrink-0 border-b border-rule-soft bg-paper pt-xs pb-[max(0.5rem,env(safe-area-inset-bottom))]",
                   gutterClass,
                 )}
               >
@@ -644,12 +630,24 @@ export const PaperSlide = forwardRef<HTMLElement, PaperSlideProps>(
                       label="Hide paper"
                       onClick={actions.onHide}
                     />
+                    {externalUrl === undefined ? null : (
+                      <IconButton
+                        variant="primary"
+                        icon={ArrowUpRight}
+                        label="Read the paper"
+                        href={externalUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={actions.onOpenSite}
+                      />
+                    )}
                   </div>
 
                   <div
                     role="group"
                     aria-label="Paper navigation"
-                    className="flex items-center"
+                    // Five actions fill a very narrow phone; it pages by swipe.
+                    className="flex items-center max-[22.4rem]:hidden"
                   >
                     <IconButton
                       variant="plain"
@@ -668,13 +666,13 @@ export const PaperSlide = forwardRef<HTMLElement, PaperSlideProps>(
               </div>
             </>
           )}
-        {/* Above the rail and the "Read the paper" line; it takes no press. */}
+        {/* Above the rail; it takes no press. */}
         <AnimatePresence>
           {props.openHint === true && externalUrl !== undefined && !skeleton
             ? (
               <m.p
                 role="note"
-                className="pointer-events-none absolute right-[clamp(1rem,2.5vw,3rem)] bottom-[calc(7.75rem+env(safe-area-inset-bottom))] z-10 m-0 inline-flex max-w-[calc(100%-2rem)] items-center gap-xs rounded-full bg-ink px-m py-xs font-label text-control font-bold uppercase tracking-[0.12em] text-paper short:bottom-[calc(4.5rem+env(safe-area-inset-bottom))]"
+                className="pointer-events-none absolute right-[clamp(1rem,2.5vw,3rem)] bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-10 m-0 inline-flex max-w-[calc(100%-2rem)] items-center gap-xs rounded-full bg-ink px-m py-xs font-label text-control font-bold uppercase tracking-[0.12em] text-paper"
                 initial={enterFrom(motion, { opacity: 0 })}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}

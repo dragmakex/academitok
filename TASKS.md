@@ -117,6 +117,12 @@ abreast, however many agents there are; tasks cut by ownership can all run at on
       no `mailto:` and no `name@host` in the HTML or in any built file.
       Note: the address was printed whole in earlier commits of this file and in PR #16's
       description; git history cannot be unsaid.
+- [x] **87. The actions belong to the paper on screen (reader feedback).** A reader took the
+      action bar for the next paper's, because a rule separated it from the text above. Move the
+      rule under the bar, and put "Read the paper" in the bar as the one solid-ink control with a
+      diagonal arrow, replacing the text line under the abstract.
+      Accept: no rule above the bar, one below; five actions in order on every screen without
+      touching or leaving the viewport; the pager drops out only below 22.4rem.
 
 ---
 
