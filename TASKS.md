@@ -68,6 +68,12 @@ abreast, however many agents there are; tasks cut by ownership can all run at on
       in addition to the existing selected-state inversion. Do not recolor unrelated controls.
       Accept: computed-style checks for both resting glyphs pass in all three browser engines.
 
+- [x] **79. Name hiding after its action.** Keep the eye-slash control Hide paper and its
+      confirmation Hidden, with Undo. No reader-facing Clipped out wording.
+      Accept: actual hide/undo feedback is visible in a real browser and notice tests pass.
+      Verified with a real mobile-Chromium hide/restore flow, screenshot and six notice tests
+      across Chromium, Firefox and WebKit.
+
 ---
 
 ## Wave 1 — implemented, awaiting review and merge

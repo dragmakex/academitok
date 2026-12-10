@@ -6,22 +6,22 @@ import { page } from "vitest/browser"
 test("announces the label and offers its single action", async () => {
   const onAction = vi.fn()
   await render(
-    <Notice label="Clipped out" action={{ label: "Undo", onAction }} />,
+    <Notice label="Hidden" action={{ label: "Undo", onAction }} />,
   )
 
   await expect
     .element(page.getByRole("status"))
-    .toHaveTextContent("Clipped out")
+    .toHaveTextContent("Hidden")
 
   await page.getByRole("button", { name: "Undo" }).click()
   expect(onAction).toHaveBeenCalledOnce()
 })
 
 test("renders no control when the notice carries no action", async () => {
-  await render(<Notice label="Filed in clippings" />)
+  await render(<Notice label="Saved" />)
 
   await expect
     .element(page.getByRole("status"))
-    .toHaveTextContent("Filed in clippings")
+    .toHaveTextContent("Saved")
   expect(page.getByRole("button").elements()).toHaveLength(0)
 })
