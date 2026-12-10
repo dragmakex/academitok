@@ -82,7 +82,7 @@ flowchart LR
 - **Gate C — operate.** Redeploy from `main` (`deploy/vps-deploy.sh`) and create the two alert
   rules task 68 writes down. Needs the server and the telemetry accounts, so it is not a lane.
 
-- [ ] **65. A ceiling on what one client may ask.** The only limit in the app is
+- [x] **65. A ceiling on what one client may ask.** The only limit in the app is
       `maxLinksPerHour`, counted per e-mail address in `src/db/account-repository.ts`. Nothing
       bounds calls per client: one address can request links for any number of e-mail addresses
       and can drive `feed.next` — a ranked database read each time — as fast as it can send, and
@@ -103,8 +103,9 @@ flowchart LR
       past its refill is forgotten; `/api/health` and `/api/ready` are never limited; the
       bucket is unit-tested with an injected clock and the refusal is asserted from the real
       route handler.
+      — `87e08a1`
 
-- [ ] **66. A privacy notice a reader can reach.** The app sets a year-long
+- [x] **66. A privacy notice a reader can reach.** The app sets a year-long
       `academitok_reader_id` cookie on the first response, keys every impression, dwell and
       reaction on it, takes an e-mail address for the magic link, and reports to PostHog and
       Sentry when they are configured — and no page says so: `src/routes/` holds no notice and
@@ -123,8 +124,9 @@ flowchart LR
       it matches a number in the spec (one year, 90 days, 15 minutes); the contact address is a
       `mailto:` link read from the constant; it links back to the papers; it scrolls as a page,
       not a deck; the route carries no `className`.
+      — `37c39d9`
 
-- [ ] **67. Schema changes that run once and are recorded.** `createReaderStateTablesSql` in
+- [x] **67. Schema changes that run once and are recorded.** `createReaderStateTablesSql` in
       `src/db/reader-state-repository.ts` is one string of `CREATE … IF NOT EXISTS`,
       `ALTER … ADD COLUMN IF NOT EXISTS` and the teaser sweep, executed whole on every boot by
       both storages (`client.exec` on PGlite, `client.unsafe` under `migrateWithRetry` on
@@ -145,8 +147,9 @@ flowchart LR
       holds the earlier ones; a failing migration leaves no record and fails the boot, so
       `/api/ready` does not answer `OK`; the teaser sweep still runs on every boot; the helper
       is unit-tested and the runner is asserted against a real PGlite directory opened twice.
+      — `fd28705`
 
-- [ ] **68. A signal an alert can hang on.** SPEC §14 says "Alert on `catalog.refresh` failure
+- [x] **68. A signal an alert can hang on.** SPEC §14 says "Alert on `catalog.refresh` failure
       streak and on `feed.next` p95 > 400ms". Both spans exist (`src/features/papers/catalog.ts`,
       `src/features/papers/application.ts`), but the breaker in `src/lib/source-guard.ts` opens
       in silence — `openedAt = now`, no log, no event — so the streak the spec alerts on leaves
@@ -162,8 +165,9 @@ flowchart LR
       cooldown reports nothing more; a success followed by three failures reports a second
       opening; two failures report nothing; the guide's two rules use the span names and the
       warning the code emits, with a threshold and a window each.
+      — `eeb6b97`
 
-- [ ] **69. A content policy that names its scripts.** `deploy/Caddyfile` sends
+- [x] **69. A content policy that names its scripts.** `deploy/Caddyfile` sends
       `frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'` — no
       `default-src` and no `script-src`, so an injected script runs exactly as it would with no
       policy. Send a policy with `default-src 'self'`, a `script-src` that admits neither
@@ -181,8 +185,9 @@ flowchart LR
       the deck hydrates and pages under it with no violation reported; with PostHog and Sentry
       unset `connect-src` is `'self'` alone; `scripts/smoke-staging.ts` asserts the header and
       the hydrated deck.
+      — `2fc9f09`
 
-- [ ] **70. Tooling without known-critical advisories.** `bun audit --prod` is clean over 257
+- [x] **70. Tooling without known-critical advisories.** `bun audit --prod` is clean over 257
       packages and CI gates on it, but the full `bun audit` lists 24 advisories — 3 critical, 14
       high, 5 moderate, 2 low — in `seroval`, `ws`, `protobufjs`, `minimatch`, `cross-spawn`,
       `@opentelemetry/core`, `@effect/platform` and `@ai-sdk/provider-utils`, reached through
@@ -194,8 +199,10 @@ flowchart LR
       Accept: `bun audit` reports no critical and no high, or each survivor is written at the
       bottom with the package that pins it; `bun audit --prod` stays clean; `bun run validate`
       is green on the new lockfile before any other lane is joined.
+      — `7e98e9f`; one moderate survives, `@effect/platform` 0.94.5 under the workflow
+      orchestrator's Effect 3 peers (see the bottom of this file)
 
-- [ ] **71. Rule files that agree with the spec's inks.** SPEC §5.4 gives the page two spot inks
+- [x] **71. Rule files that agree with the spec's inks.** SPEC §5.4 gives the page two spot inks
       with one job each — red for a like, blue for a save — while `CLAUDE.md` and `PROMPT.md`
       still list "one accent ink" among the non-negotiables, so an agent obeying its rules
       would paint the spec's colours back out. Make both lines say what §5.4 says. The
@@ -204,8 +211,9 @@ flowchart LR
       Owns: `CLAUDE.md`, `PROMPT.md`.
       Accept: neither file says "one accent ink"; both name the two inks and their one job
       each; nothing else in either file differs.
+      — `1350b0f`
 
-- [ ] **72. A desk of two buttons and a quieter line under the nameplate.** The owner's
+- [x] **72. A desk of two buttons and a quieter line under the nameplate.** The owner's
       requests. The sign-in sheet says "Sign in" and nothing more: the "Sign in to like papers."
       and "Sign in to save papers." lines go, and with them the reason the prompt atom carried —
       it becomes open or closed. Filters leave the desk; their one opener stays at the trailing
@@ -224,6 +232,7 @@ flowchart LR
       trailing edge, keeps a 44pt target, and is filled exactly while the deck is narrowed; the
       nameplate's trailing control leads to `/saved`; the 320×568 and sideways layouts in
       `src/component/Responsive.test.tsx` still hold.
+      — `3624089`
 
 - [ ] **73. Motion on Apple's terms.** SPEC §5.5 allows three animations — the snap settle, a
       100 ms press stamp and the desk sliding in — so a sheet appears and vanishes inside one
@@ -1639,3 +1648,23 @@ X-staged ranker · one control system on every screen. Waiting at Gate A: teaser
 turned away, decks filtered by topics and tags, likes and saves behind an account, the deck
 gestures. Task text above is a record of what was asked at the time — where it says nine beats,
 SPEC §17.2 now says 24 topics.
+
+## Found during wave 1 (not yet tasks)
+
+- **Surviving advisory (task 70).** `@effect/platform` 0.94.5, GHSA-chp3-j5qr-2vfr, moderate,
+  held by `smithers-orchestrator` 0.12.3 whose Effect 3 packages peer on `^0.94`. It leaves
+  with an orchestrator upgrade; it is tooling and never ships.
+- **A head test that is red and never runs.** `src/routes/page-heads.test.tsx` expects a
+  permalink description of at most 160 characters; `permalinkHead` in `src/routes/paper/$id.tsx`
+  emits the whole abstract. `bun run test:coverage` does not run `src/routes/*.test.tsx`, so
+  nothing noticed. Clamp again or drop the assertion, and put the file in the gate.
+- **Headers inside an RPC message join the request's own.** Task 65 keys the request ceiling on
+  the HTTP request for that reason; `RpcReaderId` still reads `cookie` from the merged headers.
+  Check what a cookie appended through the message body can do.
+- **Browser analytics cannot be built into the image.** `VITE_POSTHOG_KEY`, `VITE_POSTHOG_HOST`
+  and `VITE_SENTRY_DSN` are read at build time and the `Dockerfile` builder stage takes no
+  `ARG` for them, so the documented image ships without PostHog or Sentry in the browser.
+- **Sentry session replay is on whenever a DSN is set** (`src/lib/client-init.ts`); `/privacy`
+  says so. Decide whether launch wants replay.
+- **Client reading of a refused call.** `RateLimited.retryAfterSeconds` reaches the client and
+  nothing reads it; a refusal shows as the ordinary failure notice.
