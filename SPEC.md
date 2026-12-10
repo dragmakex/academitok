@@ -145,11 +145,21 @@ start of the next paper (reader feedback). Below 22.4rem (a folded phone) the fi
 the bar and the chevrons drop out; the deck pages by swipe. Notices float above the rail, never
 on it. Deck shortcuts are off while the onboarding picks hold the screen.
 
-**First visit, touch screens.** The first time the deck itself is shown to a coarse pointer, the
-current slide prints one ink pill above its rail: "← Swipe left to read the paper". It takes no
-press, leaves after 8 s or as soon as the paper is opened, and is claimed once per browser
-(`localStorage`, `academitok_swipe_hint_seen`; a browser that keeps no storage sees it again
-rather than never). A mouse has the rail's "Read the paper" and is shown nothing.
+**First visit, touch screens: the swipe coach.** A fresh reader is taught the swipe once, without
+a word. When the deck first appears after the onboarding picks, on a coarse pointer, the whole page
+blurs behind a light veil and a fingertip carrying a left arrow presses at the right, sweeps to
+the left on the iOS sheet curve and lifts — three times, with two fainter copies trailing it as
+motion blur. No banner, no text. The veil takes no press: any touch, key or wheel lifts it and the
+touch goes on to the deck, so the reader's first swipe is the lesson's last step; otherwise it
+lifts when the last sweep ends (about 5 s). Under Reduce Motion the fingertip rests and the veil
+lifts after 2.4 s.
+
+"Fresh" is decided by the server, not the browser: only a page load that began with the
+onboarding picks (no reader cookie, or a reader who never set a front page) and whose session is
+anonymous qualifies, so a returning reader or an account never sees it. On top of that it is
+claimed once per browser (`localStorage`, `academitok_swipe_hint_seen`), so signing out — which
+mints a fresh reader — does not teach it twice. A mouse has the rail's "Read the paper" and is
+shown nothing.
 
 ### 5.3 Slide anatomy (the paper)
 
