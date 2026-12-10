@@ -28,8 +28,8 @@ display headlines, drop caps, datelines, vermilion stamps.
 - **Diversity is enforced.** Dedupe near-identical papers, cap per-topic share per page (≤2 of 10),
   reserve ~15% of each page for exploration.
 - **Newspaper, not "newspaper theme".** Set type like a broadsheet: measure ≈ 60ch, ragged-right
-  serif body, letterspaced small caps kickers, hairline rules, one accent ink. No gradients, no
-  glassmorphism, no rounded cards on glass.
+  serif body, letterspaced small caps kickers, hairline rules, two spot inks with one job each
+  (red for a like, blue for a save). No gradients, no glassmorphism, no rounded cards on glass.
 - **Metadata and open access only.** Never store or serve PDFs. Link out. Respect source rate
   limits and licenses.
 
