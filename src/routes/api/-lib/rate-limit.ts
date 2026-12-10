@@ -1,7 +1,7 @@
 /**
  * Request ceiling at the API boundary (SPEC §9). One limiter per server
- * process answers both the RPC middleware and the plain HTTP routes, so a
- * client's calls are counted against one budget whichever door they use.
+ * process answers the RPC middleware, so a client's calls are counted against
+ * one budget whichever procedure they name.
  */
 
 import { type DomainRpc, RpcRateLimit } from "@/api/domain-rpc"
@@ -10,7 +10,7 @@ import { clientKeyFromForwardedFor, makeRateLimiter } from "@/lib/rate-limit"
 import * as Clock from "effect/Clock"
 import * as Context from "effect/Context"
 import * as Effect from "effect/Effect"
-import { Headers, HttpServerRequest, HttpServerResponse } from "effect/http"
+import { Headers, HttpServerRequest } from "effect/http"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import type { RpcGroup, RpcMiddleware } from "effect/rpc"
@@ -107,32 +107,3 @@ export const RpcRateLimitLive = Layer
     ),
   )
   .pipe(Layer.provide(RateLimiterLive))
-
-/**
- * Puts the ceiling in front of a plain HTTP route: a client over budget is
- * answered `429` with `Retry-After` and the route's handler never runs.
- * @param handler - The route's handler.
- * @returns The handler, refusing clients that have spent their budget.
- */
-export const rateLimited = <E, R>(
-  handler: (
-    request: HttpServerRequest.HttpServerRequest,
-  ) => Effect.Effect<HttpServerResponse.HttpServerResponse, E, R>,
-) =>
-(
-  request: HttpServerRequest.HttpServerRequest,
-): Effect.Effect<HttpServerResponse.HttpServerResponse, E, R | RateLimiter> =>
-  RateLimiter
-    .use((limiter) => limiter.retryAfterSeconds(request, false))
-    .pipe(
-      Effect.flatMap((retryAfterSeconds) =>
-        retryAfterSeconds === 0
-          ? handler(request)
-          : Effect.succeed(
-            HttpServerResponse.empty({
-              status: 429,
-              headers: { "retry-after": String(retryAfterSeconds) },
-            }),
-          )
-      ),
-    )

@@ -1,12 +1,9 @@
-import { CopyBlock } from "./CopyBlock"
 import { LinkButton } from "./LinkButton"
 
 type PaperPageProps = {
   readonly abstract: string
   readonly accessLabel: string
   readonly authors: ReadonlyArray<string>
-  readonly bibtexHref: string
-  readonly citation: string
   readonly citations: number
   readonly externalUrl: string | undefined
   readonly hiddenByReaders: number
@@ -30,12 +27,10 @@ const factValueClass = "m-0 font-body text-[0.9rem] leading-[1.3]"
 /**
  * Renders the canonical broadsheet clipping for one paper: headline, byline
  * and the one action the page exists for (read the paper), the abstract, then
- * the record and the citation tools in the side column. The nameplate and the
- * way back belong to the page around it.
- * @param props - Paper metadata and the prepared citation.
- * @param props.citation - Plain-text citation copied to the clipboard.
- * @param props.bibtexHref - Download URL for the clipping's BibTeX entry.
- * @returns Full clipping with metadata and citation.
+ * the record in the side column. The nameplate and the way back belong to the
+ * page around it.
+ * @param props - Paper metadata.
+ * @returns Full clipping with metadata.
  */
 export function PaperPage(props: PaperPageProps) {
   return (
@@ -183,23 +178,6 @@ export function PaperPage(props: PaperPageProps) {
               </dd>
             </div>
           </dl>
-
-          <div className="mt-l flex flex-col gap-s">
-            <CopyBlock
-              actionLabel="Copy citation"
-              announcement="Citation copied to the clipboard"
-              label="Cite this"
-              text={props.citation}
-            />
-            <LinkButton
-              block
-              href={props.bibtexHref}
-              variant="secondary"
-              download="academitok-paper.bib"
-            >
-              Export BibTeX
-            </LinkButton>
-          </div>
         </aside>
       </div>
     </article>

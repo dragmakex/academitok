@@ -74,6 +74,8 @@ export const drag = {
 export const media = {
   reduce: "(prefers-reduced-motion: reduce)",
   wide: "(min-width: 40rem)",
+  /** A finger, not a mouse: the screen is swiped. */
+  coarse: "(pointer: coarse)",
 } as const
 
 /**

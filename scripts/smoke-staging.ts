@@ -6,8 +6,7 @@
  * Verifies HTTP liveness/readiness, removed debug endpoints, the document's
  * `Content-Security-Policy`, SSR + hydration and paging under that policy
  * with no violation, onboarding, the account gate on likes, the `/saved`
- * morgue, BibTeX exports, and `/paper/$id` permalinks against a live running
- * server.
+ * morgue, and `/paper/$id` permalinks against a live running server.
  *
  * Usage:
  * BASE_URL=http://127.0.0.1:3109 bun run smoke:staging
@@ -288,28 +287,6 @@ async function checkBrowserJourney(): Promise<void> {
     })
     console.log("  ✓ /saved rendered for a reader with no account")
 
-    const savedBib = await page.evaluate(async () => {
-      const response = await fetch("/api/saved.bib")
-      return {
-        status: response.status,
-        contentType: response.headers.get("content-type"),
-        body: await response.text(),
-      }
-    })
-    assert(
-      savedBib.status === 200,
-      `/api/saved.bib returned ${savedBib.status}`,
-    )
-    assert(
-      savedBib.contentType?.includes("application/x-bibtex") === true,
-      `Unexpected /api/saved.bib content-type: ${savedBib.contentType}`,
-    )
-    assert(
-      savedBib.body === "",
-      "/api/saved.bib exported papers for a reader who saved none",
-    )
-    console.log("  ✓ /api/saved.bib answered an empty BibTeX export")
-
     const paperResponse = await page.goto(`${baseUrl}${paperHref}`, {
       waitUntil: "networkidle",
     })
@@ -321,20 +298,7 @@ async function checkBrowserJourney(): Promise<void> {
       state: "visible",
       timeout: 10_000,
     })
-
-    const paperId = decodeURIComponent(paperHref.slice("/paper/".length))
-    const paperBib = await fetch(
-      `${baseUrl}/api/paper.bib?id=${encodeURIComponent(paperId)}`,
-    )
-    assert(
-      paperBib.status === 200,
-      `/api/paper.bib returned ${paperBib.status}`,
-    )
-    assert(
-      (await paperBib.text()).includes("@article{"),
-      "/api/paper.bib did not return a BibTeX entry",
-    )
-    console.log(`  ✓ Permalink ${paperHref} and /api/paper.bib verified`)
+    console.log(`  ✓ Permalink ${paperHref} verified`)
 
     assert(
       pageErrors.length === 0,

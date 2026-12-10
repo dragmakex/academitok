@@ -22,10 +22,13 @@ import { PaperPick } from "@/design-system/components/PaperPick"
 import { PaperSlide } from "@/design-system/components/PaperSlide"
 import { ShortcutSheet } from "@/design-system/components/ShortcutSheet"
 import { Text } from "@/design-system/components/Text"
+import { media } from "@/design-system/foundation/motion"
+import { useMedia } from "@/design-system/foundation/MotionProvider"
 import { Inline } from "@/design-system/primitives/Inline"
 import { Stack } from "@/design-system/primitives/Stack"
 import { clippingTags, formatByline } from "@/features/papers/labels"
 import { reactionFailureNotice, trackFeedPageEvent } from "@/lib/feed-analytics"
+import { claimOnce, swipeHintKey } from "@/lib/first-visit"
 import { appShare, paperShare, sharePayload } from "@/lib/share"
 import type { SharePayload } from "@/lib/share"
 import { deckAction, shortcutRows } from "@/lib/shortcuts"
@@ -83,6 +86,10 @@ type VisiblePaperSlideProps = {
   readonly onShare: () => void
   readonly onTag: (tag: string) => void
   readonly onNavigate: (index: number) => void
+  /** The reader went to the paper's source, by link or by swipe. */
+  readonly onOpened: () => void
+  /** Whether this clipping prints the first-visit swipe hint. */
+  readonly openHint: boolean
   readonly onVisible: (index: number) => void
   /** Registers the slide's node at its index; returns how to take it back. */
   readonly registerNode: (index: number, node: HTMLElement) => () => void
@@ -104,6 +111,8 @@ type VisiblePaperSlideProps = {
  * @param root0.onTag - Narrows the deck to a pressed tag.
  * @param root0.onNavigate - Navigation callback.
  * @param root0.onVisible - Visibility callback.
+ * @param root0.onOpened - Called when the reader opens the source.
+ * @param root0.openHint - Whether the first-visit swipe hint is printed.
  * @param root0.registerNode - Slide registration callback.
  * @returns Tracked paper slide.
  */
@@ -119,6 +128,8 @@ function VisiblePaperSlide({
   onShare,
   onTag,
   onNavigate,
+  onOpened,
+  openHint,
   onVisible,
   registerNode,
   total,
@@ -254,6 +265,7 @@ function VisiblePaperSlide({
   const openSite = () => {
     openedAt.current = performance.now()
     reactToPaper({ kind: "open-site", paperId: item.paper.id })
+    onOpened()
   }
 
   return (
@@ -279,6 +291,7 @@ function VisiblePaperSlide({
       skeleton={!active}
       current={current}
       leaving={leaving}
+      openHint={openHint}
       // Its text gone, the deck moves on to the next clipping.
       onLeft={() => onNavigate(index + 1)}
       actions={{
@@ -475,6 +488,9 @@ export function App() {
   const [activeIndex, setActiveIndex] = useState(0)
   // The clipping the reader just hid, while its text slides away.
   const [leaving, setLeaving] = useState<string | null>(null)
+  // A first visit on a touch screen: how a swipe opens the paper.
+  const [swipeHint, setSwipeHint] = useState(false)
+  const touch = useMedia(media.coarse)
   const [origin, setOrigin] = useState("")
   const [query, setQuery] = useState<FeedQuery>({
     topics: snapshot?.selectedTopics ?? frontPageQuery.topics,
@@ -717,6 +733,27 @@ export function App() {
     ? "empty"
     : "papers"
   const deck = deckState === "papers" ? snapshot : undefined
+  const deckShown = deck !== undefined && !onboarding
+
+  // Claimed once per browser, the first time the deck itself is on a touch
+  // screen; it leaves after a moment or as soon as the paper is opened.
+  useEffect(() => {
+    if (
+      deckShown
+      && touch
+      && claimOnce(() => window.localStorage, swipeHintKey)
+    ) {
+      setSwipeHint(true)
+    }
+  }, [deckShown, touch])
+
+  useEffect(() => {
+    if (!swipeHint) {
+      return
+    }
+    const timer = window.setTimeout(() => setSwipeHint(false), 8000)
+    return () => window.clearTimeout(timer)
+  }, [swipeHint])
   const activeItem = snapshot?.items[activeIndex]
   const announcement = activeItem === undefined
     ? undefined
@@ -921,6 +958,8 @@ export function App() {
                   active={Math.abs(index - activeIndex) <= 1}
                   current={index === activeIndex}
                   leaving={item.paper.id === leaving}
+                  openHint={swipeHint && index === activeIndex}
+                  onOpened={() => setSwipeHint(false)}
                   onShare={() => {
                     void share(paperShare({
                       authors: item.paper.authors[0] ?? "Unknown",

@@ -1,5 +1,5 @@
+import { Button } from "@/design-system/components/Button"
 import { Heading } from "@/design-system/components/Heading"
-import { LinkButton } from "@/design-system/components/LinkButton"
 import { Masthead } from "@/design-system/components/Masthead"
 import { Page } from "@/design-system/components/Page"
 import { PageHeader } from "@/design-system/components/PageHeader"
@@ -10,9 +10,36 @@ import { backToFrontPage } from "../-lib/navigation"
 
 /**
  * The one address a reader writes to: feedback, deletion and any other
- * request. Every surface that prints it reads it from here.
+ * request. It is kept in pieces on purpose. An address harvester looks for
+ * `name@host.tld` and `mailto:` in the page and in the script, so neither is
+ * ever written whole: the page prints it spelled out, and the real address
+ * exists only for the instant a reader presses the button.
  */
-export const contactAddress = "xyxlt0fb3@mozmail.com"
+export const contact = {
+  name: "xyxlt0fb3",
+  host: "mozmail",
+  zone: "com",
+} as const
+
+/** The address as the page prints it: readable by a person, not by a pattern. */
+export const contactLabel =
+  `${contact.name} ät ${contact.host} dot ${contact.zone}`
+
+/**
+ * Opens the reader's mail program on a message to the contact address,
+ * putting the address together only now.
+ */
+const writeToContact = () => {
+  window.location.href = [
+    "mailto:",
+    contact.name,
+    "@",
+    contact.host,
+    ".",
+    contact.zone,
+  ]
+    .join("")
+}
 
 /**
  * How long an impression is kept, in days (SPEC §6). The notice prints it
@@ -133,12 +160,17 @@ export function PrivacyPage() {
         <Section title="Contact">
           <Text>
             For feedback, to have your account and what is kept under it
-            deleted, or for any other request, write to the address below.
+            deleted, or for any other request, write to the address below. It is
+            spelled out to keep it from spam robots: “ät” is @ and “dot” is a
+            full stop.
+          </Text>
+          <Text>
+            {contactLabel}
           </Text>
           <Stack align="start">
-            <LinkButton variant="secondary" href={`mailto:${contactAddress}`}>
-              {contactAddress}
-            </LinkButton>
+            <Button variant="secondary" onClick={writeToContact}>
+              Write an e-mail
+            </Button>
           </Stack>
         </Section>
       </Stack>

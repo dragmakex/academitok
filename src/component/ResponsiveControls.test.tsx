@@ -1,7 +1,6 @@
 import { Button } from "@/design-system/components/Button"
 import { Checkbox } from "@/design-system/components/Checkbox"
 import { ChoiceGroup } from "@/design-system/components/ChoiceGroup"
-import { CopyBlock } from "@/design-system/components/CopyBlock"
 import { Dialog } from "@/design-system/components/Dialog"
 import { EdgeDrawer } from "@/design-system/components/EdgeDrawer"
 import { ErrorState } from "@/design-system/components/ErrorState"
@@ -160,12 +159,6 @@ test("partial layouts, forms, choices and readouts reflow long labels at normal 
             Request an email sign-in link
           </Button>
         </Grid>
-        <CopyBlock
-          label={token}
-          text={token}
-          actionLabel="Copy citation to clipboard"
-          announcement="Copied"
-        />
         <ErrorState
           title={token}
           description={token}
