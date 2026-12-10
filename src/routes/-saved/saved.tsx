@@ -13,6 +13,7 @@ import { Presence } from "@/design-system/primitives/Presence"
 import { Stack } from "@/design-system/primitives/Stack"
 import { clippingTags } from "@/features/papers/labels"
 import { useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react"
+import { Bookmark } from "lucide-react"
 import { useEffect, useState } from "react"
 import { savedPageAtom, toggleSavedPaperAtom } from "../-index/atoms"
 import { backToFrontPage } from "../-lib/navigation"
@@ -82,7 +83,7 @@ export function SavedPage(
       }
     >
       <Stack gap="l">
-        <PageHeader title="Saved papers" />
+        <PageHeader title="Saved papers" icon={Bookmark} />
 
         {pageAsync._tag === "Failure"
           ? (

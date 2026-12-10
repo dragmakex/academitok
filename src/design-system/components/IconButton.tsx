@@ -7,7 +7,7 @@ type IconButtonLook = {
   readonly icon: LucideIcon
   /** Accessible name and pointer tooltip; a glyph alone never names a control. */
   readonly label: string
-  readonly variant?: "secondary" | "soft" | "plain" | undefined
+  readonly variant?: "secondary" | "soft" | "plain" | "red" | "blue" | undefined
 }
 
 type IconButtonAsButton =

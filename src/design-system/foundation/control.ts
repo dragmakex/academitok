@@ -35,12 +35,12 @@ const variantClass = {
   /** A hairline stamp for dense sets (reactions, filters). Pressed, it inverts. */
   soft:
     "border-rule-soft bg-paper text-ink hover:not-disabled:border-ink hover:not-disabled:bg-ink hover:not-disabled:text-paper aria-pressed:border-ink aria-pressed:bg-ink aria-pressed:text-paper",
-  /** A hairline stamp printed in red when pressed: a like, a skipped pick. */
+  /** A hairline stamp with a red glyph: a like, a skipped pick. */
   red:
-    "border-rule-soft bg-paper text-ink hover:not-disabled:border-ink-red hover:not-disabled:text-ink-red aria-pressed:border-ink-red aria-pressed:bg-ink-red aria-pressed:text-paper",
-  /** A hairline stamp printed in blue when pressed: a save, a kept pick. */
+    "border-rule-soft bg-paper text-ink-red hover:not-disabled:border-ink-red aria-pressed:border-ink-red aria-pressed:bg-ink-red aria-pressed:text-paper",
+  /** A hairline stamp with a blue glyph: a save, a kept pick. */
   blue:
-    "border-rule-soft bg-paper text-ink hover:not-disabled:border-ink-blue hover:not-disabled:text-ink-blue aria-pressed:border-ink-blue aria-pressed:bg-ink-blue aria-pressed:text-paper",
+    "border-rule-soft bg-paper text-ink-blue hover:not-disabled:border-ink-blue aria-pressed:border-ink-blue aria-pressed:bg-ink-blue aria-pressed:text-paper",
   /** An underlined word, for secondary navigation and dismissal. No sides: it aligns with text. */
   ghost:
     "border-transparent bg-transparent text-ink underline underline-offset-4 hover:not-disabled:text-ink-muted",

@@ -81,3 +81,6 @@ Use `.pi/vision.sh` and stop re-probing.
 - 2026-12-10: The built preview sends Secure reader cookies even with runtime
   `NODE_ENV=development`. Chromium accepts them on HTTP loopback; WebKit needs local HTTPS.
   Test the production-style cookie flow over HTTPS rather than weakening cookie flags.
+- 2026-12-10: React Grab's development overlay can own a mobile tap (`data-react-grab`
+  intercepts it), while the production opener opens normally. Gate the loader on
+  `matchMedia('(pointer: fine)')` rather than changing application gesture handlers.
