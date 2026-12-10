@@ -189,7 +189,8 @@ desk opener at the leading edge, the wordmark centred, saved papers at the trail
 drawn as a blue book with a ribbon so the shelf is not mistaken for the rail's save.
 From 48rem the surrounding field multiplies the newsprint texture with `--color-paper-deep`, so it
 recedes behind the pure-white reading column. Below that width the paper fills the viewport, with
-no field to darken. The side cells are 44pt squares, so nothing can cover the wordmark or hang over the rule.
+no field to darken. The side cells are 44pt squares, so nothing can cover the wordmark. The feed
+banner has no heavy bottom rule separating it from the deck; printed-page headers keep their rule.
 
 Above a 1920×1080 canvas the root font size scales with the screen
 (`max(100%, min(0.8333vw, 1.4815vh))`). Every size in the design system is rem-based, icons

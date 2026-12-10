@@ -36,7 +36,7 @@ type MastheadProps = {
 
 /**
  * Renders the nameplate every printed screen shares: a centred blackletter
- * wordmark closed by a heavy rule, with navigation where Apple puts it —
+ * wordmark, with navigation where Apple puts it —
  * leading edge to go back or open the desk, trailing edge for the screen's
  * one extra action.
  *
@@ -61,7 +61,7 @@ export function Masthead(
 ) {
   if (variant === "banner") {
     return (
-      <header className="grid w-full shrink-0 grid-cols-[var(--spacing-touch)_minmax(0,1fr)_var(--spacing-touch)] items-center gap-x-xs border-b-[0.125rem] border-ink pt-[max(0.5rem,env(safe-area-inset-top))] pr-[max(0.5rem,env(safe-area-inset-right))] pb-xs pl-[max(0.5rem,env(safe-area-inset-left))] text-center max-md:bg-[url('/newsprint.webp')] max-md:bg-cover max-md:bg-center">
+      <header className="grid w-full shrink-0 grid-cols-[var(--spacing-touch)_minmax(0,1fr)_var(--spacing-touch)] items-center gap-x-xs pt-[max(0.5rem,env(safe-area-inset-top))] pr-[max(0.5rem,env(safe-area-inset-right))] pb-xs pl-[max(0.5rem,env(safe-area-inset-left))] text-center max-md:bg-[url('/newsprint.webp')] max-md:bg-cover max-md:bg-center">
         <div>
           {menu === undefined ? null : (
             <IconButton
