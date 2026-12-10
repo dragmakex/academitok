@@ -71,3 +71,7 @@ Use `.pi/vision.sh` and stop re-probing.
   browser's double-tap zoom without blocking pinch zoom or vertical scroll-snap, so a slide can
   read its own double taps and horizontal swipes. Chromium's `new Touch({...})` + `TouchEvent`
   dispatch drives React's touch handlers in vitest browser tests.
+- 2026-12-10: Add both `motion/react` and `motion/react-m` to Vite's `optimizeDeps.include`.
+  Discovering them during Vitest browser execution reloads the iframe and can leave motion
+  hooks using a different React dispatcher (`Invalid hook call`). Prebundling both avoids the
+  reload; clearing caches alone is not the fix.
