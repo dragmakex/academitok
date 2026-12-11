@@ -13,13 +13,17 @@ import { render } from "vitest-browser-react"
 import { page } from "vitest/browser"
 import {
   dashboardSnapshotAtom,
+  filterDraftTopicsAtom,
   reactionFailureAtom,
   reactToPaperAtom,
   restoreHiddenPaperAtom,
   toggleSavedPaperAtom,
+  topicTagsAtom,
 } from "./atoms"
 
-const { rpc } = vi.hoisted(() => ({ rpc: { refuse: true, snapshots: 0 } }))
+const { rpc } = vi.hoisted(() => ({
+  rpc: { refuse: true, snapshots: 0, topicTagCalls: 0 },
+}))
 
 vi.mock("@/api/api-client", async () => {
   const Context = await import("effect/Context")
@@ -40,6 +44,14 @@ vi.mock("@/api/api-client", async () => {
       papers_react: answer,
       papers_trackViews: answer,
       papers_savedList: answer,
+      papers_topicTags: ({ topics }: { topics: ReadonlyArray<string> }) => {
+        rpc.topicTagCalls += 1
+        return Effect.succeed(
+          topics.includes("Computer Science")
+            ? ["Artificial Intelligence", "Large Language Models"]
+            : ["Cancer Incidence"],
+        )
+      },
     },
   }
   const ApiClient = Context.Service<typeof api>("ApiClient")
@@ -138,4 +150,37 @@ test("the refusal is announced as a status line with no action", async () => {
     "Could not hide the paper",
   )
   expect(document.querySelector("button")).toBeNull()
+})
+
+test("selecting filter topics loads their specific tags and clears without a request", async () => {
+  rpc.topicTagCalls = 0
+  const registry = AtomRegistry.make()
+  const unmount = registry.mount(topicTagsAtom)
+
+  try {
+    await vi.waitFor(() => {
+      const empty = registry.get(topicTagsAtom)
+      expect(empty._tag === "Success" ? empty.value : null).toEqual([])
+    })
+    expect(rpc.topicTagCalls).toBe(0)
+
+    registry.set(filterDraftTopicsAtom, ["Computer Science"])
+    await vi.waitFor(() => {
+      const loaded = registry.get(topicTagsAtom)
+      expect(loaded._tag === "Success" ? loaded.value : null).toEqual([
+        "Artificial Intelligence",
+        "Large Language Models",
+      ])
+    })
+    expect(rpc.topicTagCalls).toBe(1)
+
+    registry.set(filterDraftTopicsAtom, [])
+    await vi.waitFor(() => {
+      const cleared = registry.get(topicTagsAtom)
+      expect(cleared._tag === "Success" ? cleared.value : null).toEqual([])
+    })
+    expect(rpc.topicTagCalls).toBe(1)
+  } finally {
+    unmount()
+  }
 })

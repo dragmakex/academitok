@@ -2,7 +2,8 @@ import {
   type FeedItem,
   type FeedQuery,
   frontPageQuery,
-  Topic,
+  isTopicName,
+  maxFeedTags,
 } from "@/api/paper-schema"
 import { Button } from "@/design-system/components/Button"
 import { type DeckFilter, DeckNav } from "@/design-system/components/DeckNav"
@@ -35,11 +36,11 @@ import { appShare, paperShare, sharePayload } from "@/lib/share"
 import type { SharePayload } from "@/lib/share"
 import { deckAction, shortcutRows } from "@/lib/shortcuts"
 import { useAtomSet, useAtomValue } from "@effect/atom-react"
-import * as Schema from "effect/Schema"
 import { BookMarked } from "lucide-react"
 import { useCallback, useEffect, useRef, useState } from "react"
 import {
   dashboardSnapshotAtom,
+  filterDraftTopicsAtom,
   loadNextPaperPageAtom,
   loadPaperFeedAtom,
   onboardReaderAtom,
@@ -49,13 +50,12 @@ import {
   sessionAtom,
   signInOpenAtom,
   signOutAtom,
+  topicTagsAtom,
   trackPaperViewAtom,
 } from "./atoms"
 import { FilterSheet, orderChoices } from "./filter-sheet"
 import { flushImpressionsOnHide } from "./impression-buffer"
 import { SignInSheet } from "./sign-in-sheet"
-
-const isTopic = Schema.is(Topic)
 
 const introPoints = [
   {
@@ -466,6 +466,13 @@ export function App() {
   const signInOpen = useAtomValue(signInOpenAtom)
   const openSignIn = useAtomSet(signInOpenAtom)
   const signOut = useAtomSet(signOutAtom)
+  const topicTagsAsync = useAtomValue(topicTagsAtom)
+  const setFilterDraftTopics = useAtomSet(filterDraftTopicsAtom)
+  const suggestedTags = topicTagsAsync._tag === "Success"
+    ? topicTagsAsync.value
+    : []
+  const loadingTags = topicTagsAsync._tag === "Initial"
+    || topicTagsAsync.waiting
   const email = sessionAsync._tag === "Success"
     ? sessionAsync.value.email
     : null
@@ -782,25 +789,17 @@ export function App() {
     loadPaperFeed(next)
   }
 
-  // A pressed tag that names a topic narrows by topic, any other by keyword.
+  // Pressing a tag pill on a slide narrows by tag only, never by topic.
   const narrowTo = (tag: string) => {
-    if (isTopic(tag)) {
-      if (!query.topics.includes(tag)) {
-        changeQuery({
-          ...query,
-          topics: [...query.topics, tag],
-          excludedTopics: query.excludedTopics.filter((hidden) =>
-            hidden !== tag
-          ),
-        })
-      }
+    const trimmed = tag.trim()
+    if (trimmed.length === 0 || isTopicName(trimmed)) {
       return
     }
     const known = query.tags.some((chosen) =>
-      chosen.toLowerCase() === tag.toLowerCase()
+      chosen.toLowerCase() === trimmed.toLowerCase()
     )
-    if (!known) {
-      changeQuery({ ...query, tags: [...query.tags, tag] })
+    if (!known && query.tags.length < maxFeedTags) {
+      changeQuery({ ...query, tags: [...query.tags, trimmed] })
     }
   }
 
@@ -930,6 +929,9 @@ export function App() {
         open={filtersOpen}
         query={query}
         trending={trending}
+        suggestedTags={suggestedTags}
+        loadingTags={loadingTags}
+        onDraftTopicsChange={setFilterDraftTopics}
         onApply={changeQuery}
         onClose={() => setFiltersOpen(false)}
       />

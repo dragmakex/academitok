@@ -11,6 +11,7 @@ import {
   getPaperLikedBy,
   getPaperOpenedBy,
 } from "@/features/papers/application"
+import { clippingTags } from "@/features/papers/labels"
 import { createFileRoute, notFound } from "@tanstack/react-router"
 import { createServerFn } from "@tanstack/react-start"
 import * as Schema from "effect/Schema"
@@ -191,7 +192,7 @@ function PaperPermalinkRoute() {
         readMinutes={paper.readMinutes}
         savedByReaders={savedByReaders}
         siteLabel={paper.site}
-        tags={paper.tags}
+        tags={clippingTags(paper)}
         title={paper.title}
         topics={paper.topics}
         venue={paper.venue}

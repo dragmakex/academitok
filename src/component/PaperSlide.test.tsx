@@ -183,7 +183,7 @@ test("the deck slide names its journal plainly and prints its tags as pills", ()
       citations={42}
       readMinutes={6}
       topics={["Computer Science"]}
-      tags={["Health", "clinical triage"]}
+      tags={["artificial intelligence", "clinical triage"]}
       liked={false}
       bookmarked={false}
       externalUrl="https://doi.org/10.1000/paper"
@@ -197,7 +197,9 @@ test("the deck slide names its journal plainly and prints its tags as pills", ()
   expect(html).toContain(">Nature</p>")
   expect(html).not.toContain("Established journal")
   expect(html).toContain("aria-label=\"Tags\"")
-  expect(html).toContain("aria-label=\"Show papers tagged Health\"")
+  expect(html).toContain(
+    "aria-label=\"Show papers tagged artificial intelligence\"",
+  )
   expect(html).toContain(">clinical triage</span>")
   // Tags are buttons inside the sheet: still one way out.
   expect(html.match(/href="https:\/\//g)).toHaveLength(1)

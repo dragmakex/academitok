@@ -102,6 +102,8 @@ class Api extends Context.Service<Api>()("@app/index/Api", {
       trackViews: (inputs: ReadonlyArray<TrackPaperViewInput>) =>
         rpc.papers_trackViews({ inputs }),
       savedList: () => rpc.papers_savedList(),
+      topicTags: (topics: ReadonlyArray<Topic>) =>
+        rpc.papers_topicTags({ topics }),
       requestSignIn: (input: SignInRequestInput) =>
         rpc.auth_requestSignIn({ input }),
       session: () => rpc.auth_session(),
@@ -205,6 +207,21 @@ export const sessionAtom = runtime.atom(
     const api = yield* Api
     return yield* api.session()
   }),
+)
+
+/** Broad topics currently selected in the open Filters draft. */
+export const filterDraftTopicsAtom = Atom.make<ReadonlyArray<Topic>>([])
+
+/** Specific tags subdividing the broad topics currently chosen in Filters. */
+export const topicTagsAtom = runtime.atom((get) =>
+  Effect.gen(function*() {
+    const topics = get(filterDraftTopicsAtom)
+    if (topics.length === 0) {
+      return [] as ReadonlyArray<string>
+    }
+    const api = yield* Api
+    return yield* api.topicTags(topics)
+  })
 )
 
 /** Progress of a sign-in request the desk is holding open. */

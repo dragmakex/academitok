@@ -1,4 +1,9 @@
-import { type FeedQuery, frontPageQuery, Topic } from "@/api/paper-schema"
+import {
+  type FeedQuery,
+  frontPageQuery,
+  maxFeedTags,
+  Topic,
+} from "@/api/paper-schema"
 import { Button } from "@/design-system/components/Button"
 import { ChoiceGroup } from "@/design-system/components/ChoiceGroup"
 import { Dialog } from "@/design-system/components/Dialog"
@@ -7,7 +12,8 @@ import { Text } from "@/design-system/components/Text"
 import { TextField } from "@/design-system/components/TextField"
 import { Grid } from "@/design-system/primitives/Grid"
 import { Stack } from "@/design-system/primitives/Stack"
-import { useState } from "react"
+import { mergeTagChoices } from "@/features/papers/labels"
+import { useEffect, useState } from "react"
 
 /** The orders a reader picks; trending is an edition of its own, not an order. */
 export const orderChoices: ReadonlyArray<
@@ -40,28 +46,46 @@ type FilterSheetProps = {
   readonly query: FeedQuery
   /** The trending edition keeps its own order, so the sheet hides Order. */
   readonly trending: boolean
+  /** Specific tags subdividing the topics currently selected in the draft. */
+  readonly suggestedTags?: ReadonlyArray<string> | undefined
+  /** Whether topic-specific tags are still loading. */
+  readonly loadingTags?: boolean | undefined
+  /** Called when the open sheet's selected broad topics change. */
+  readonly onDraftTopicsChange?:
+    | ((topics: ReadonlyArray<Topic>) => void)
+    | undefined
   readonly onApply: (query: FeedQuery) => void
   readonly onClose: () => void
 }
 
 /**
- * Edits what the deck prints: its order, the topics it holds and the ones it
- * hides, the years it covers and the tags picked up from papers. Choices stay
- * a draft until "Show papers", so a reader picking five topics reprints the
- * deck once, not five times. Every opening starts from the printed deck; it
- * stays mounted so that, like every other sheet, it can leave the way it
- * came.
+ * Edits what the deck prints: its order, the broad topics it holds and the
+ * ones it hides, the years it covers and specific tags (subdividing the
+ * selected topics or picked up from papers). Choices stay a draft until "Show
+ * papers", so a reader picking five topics reprints the deck once, not five
+ * times. Every opening starts from the printed deck; it stays mounted so that,
+ * like every other sheet, it can leave the way it came.
  * @param props - Sheet props.
+ * @param props.loadingTags - Whether topic-specific tags are loading.
  * @param props.onApply - Called with the edited deck.
  * @param props.onClose - Closes without applying.
+ * @param props.onDraftTopicsChange - Notifies when the draft's topics change.
  * @param props.open - Whether the sheet is shown.
  * @param props.query - The printed deck.
+ * @param props.suggestedTags - Specific tags for the draft's selected topics.
  * @param props.trending - Whether this is the trending edition.
  * @returns The filter sheet.
  */
-export function FilterSheet(
-  { onApply, onClose, open, query, trending }: FilterSheetProps,
-) {
+export function FilterSheet({
+  loadingTags = false,
+  onApply,
+  onClose,
+  onDraftTopicsChange,
+  open,
+  query,
+  suggestedTags = [],
+  trending,
+}: FilterSheetProps) {
   const [draft, setDraft] = useState(query)
   const [from, setFrom] = useState(yearText(query.fromYear))
   const [to, setTo] = useState(yearText(query.toYear))
@@ -74,11 +98,23 @@ export function FilterSheet(
       setTo(yearText(query.toYear))
     }
   }
+
+  useEffect(() => {
+    if (open) {
+      onDraftTopicsChange?.(draft.topics)
+    }
+  }, [draft.topics, onDraftTopicsChange, open])
+
   const fromYear = yearOf(from)
   const toYear = yearOf(to)
   const backwards = typeof fromYear === "number"
     && typeof toYear === "number"
     && fromYear > toYear
+  const tagChoices = mergeTagChoices([
+    query.tags,
+    draft.tags,
+    draft.topics.length > 0 ? suggestedTags : [],
+  ])
 
   return (
     <Dialog
@@ -195,18 +231,29 @@ export function FilterSheet(
           <Text tone="label" as="span">
             Tags
           </Text>
-          {query.tags.length === 0
+          {tagChoices.length === 0
             ? (
               <Text tone="muted">
-                Press a tag on any paper to read only papers that carry it.
+                {draft.topics.length === 0
+                  ? "Pick a topic above for specific tags, or press a tag on any paper."
+                  : loadingTags
+                  ? "Loading tags…"
+                  : "Press a tag on any paper to narrow further."}
               </Text>
             )
             : (
               <PillGroup
                 label="Tags"
-                items={query.tags.map((tag) => ({ key: tag, label: tag }))}
+                items={tagChoices.map((tag) => ({ key: tag, label: tag }))}
                 value={draft.tags}
-                onChange={(tags) => setDraft({ ...draft, tags })}
+                onChange={(tags) => {
+                  if (
+                    tags.length <= maxFeedTags
+                    || tags.length < draft.tags.length
+                  ) {
+                    setDraft({ ...draft, tags })
+                  }
+                }}
               />
             )}
         </Stack>
