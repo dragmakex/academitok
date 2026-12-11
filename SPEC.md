@@ -308,17 +308,21 @@ The newspaper is the look; Apple's Human Interface Guidelines are the floor unde
 
 ### 5.7 Filters
 
-A deck is a `FeedQuery`: an order, any number of topics and any number of tags. A paper is in it
-when its primary topic is one of the topics (none chosen: any) and it carries one of the tags,
-compared without case (none chosen: any). The filter sheet edits a draft — Order (For you ·
-Latest · Most cited, segmented; absent on trending, whose order is the edition), Topics (24
-pills, any number), Tags (the ones picked up from papers) — and reprints the deck once, on
-"Show papers". A tag pressed on a slide adds itself at once: a topic name as a topic, anything
-else as a keyword. The opener is a bare funnel at the trailing edge of the line under the
-nameplate: no word, no box, filled while anything narrows the deck. While it does, that line
-prints what narrows it as pills (order, topics, tags), each removing itself, plus Clear.
-A narrowed deck that holds nothing says so and offers Clear filters. Filters are not remembered
-across page loads: the front page and trending always open whole.
+A deck is a `FeedQuery`: an order, any number of topics, any number of hidden topics, any number
+of tags and a year range. A paper is in it when its primary topic is one of the topics (none
+chosen: any) and none of the hidden ones, it carries one of the tags, compared without case (none
+chosen: any), and its year lies from the From year through the To year (either blank: open). The
+filter sheet edits a draft — Order (For you · Latest · Most cited, segmented; absent on trending,
+whose order is the edition), Topics (24 pills, any number), Hide topics (the same 24; choosing a
+topic in one list drops it from the other), From year and To year (four digits or blank; "Show
+papers" waits until both read as years in order), Tags (the ones picked up from papers) — and
+reprints the deck once, on "Show papers". A tag pressed on a slide adds itself at once: a topic
+name as a topic (and no longer hidden), anything else as a keyword. The opener is a bare funnel at
+the trailing edge of the line under the nameplate: no word, no box, filled while anything narrows
+the deck. While it does, that line prints what narrows it as pills (order, topics, "No <topic>",
+tags, years as "2015–2020", "Since 2015", "Until 2015" or "2015"), each removing itself, plus
+Clear. A narrowed deck that holds nothing says so and offers Clear filters. Filters are not
+remembered across page loads: the front page and trending always open whole.
 
 ### 5.8 Likes and saves need an account
 
@@ -458,7 +462,7 @@ flowchart LR
 | Query hydration     | The reader's action sequence: their last 256 papers and what they did with each (`sequencePaperIds`, `actionSequence`)                                                                |
 | In-network source   | The topics a reader follows (chosen at onboarding, then learned from engagement; three at most), read 60 deep each (`followedTopics`, `catalog.ts`)                                   |
 | Out-of-network      | Every other topic, read for its best 12, so no field is left out and none can crowd the rest out of the candidates                                                                    |
-| Pre-scoring filters | Dismissed papers never return; papers read in the last 14 days and papers this session already served are excluded in the pool query; outside the chosen topics or tags when filtered |
+| Pre-scoring filters | Dismissed papers never return; papers read in the last 14 days and papers this session already served are excluded in the pool query; outside the deck asked for (§5.7) when filtered |
 | Weighted scorer     | `Σ weight × predicted action`, the value model below                                                                                                                                  |
 | Author diversity    | The k-th paper by an author already ranked above keeps `0.75·0.5^k + 0.25` of its score                                                                                               |
 | OON scorer          | A paper outside the topics the reader chose keeps 0.75 of its score                                                                                                                   |
@@ -470,7 +474,11 @@ flowchart LR
    in the pool query itself (a case-insensitive match on `papers.tags`), and every topic is then
    read 200 deep for them, so a window of N is N tagged papers. The unfiltered feed reads the same
    two streams for every topic, followed topics deeper. `latest` and `citations` read `newest` and
-   `most-cited` and keep that order through the page.
+   `most-cited` and keep that order through the page. Hidden topics are never read, so never
+   fetched. A year range narrows every window's publication days in the pool query; a stream
+   whose recency window starts after the From year (or any windowed stream, when only To is set)
+   cannot supply those years, so the deck reads the all-time `most-cited` stream in its place.
+   Old years therefore fill only as deep as that stream has been read.
 2. **Score** — X predicts a probability per action with a transformer and sums them with fixed
    weights. There is no trained model here, so the prediction is an estimate from the reader's own
    record: what they did with the papers of their history, averaged by how alike each is to the
@@ -621,8 +629,8 @@ trend(p) = log10(1 + citations(p) / yearsInPrint(p))   // yearsInPrint = max(1, 
 
 Both terms are log-damped so one runaway count cannot own the lead. The weighting between them is
 uncalibrated until there are enough readers to measure it. The tabs under the nameplate switch
-editions; on the trending edition the filter sheet offers topics and tags but no order, because
-the order is the edition.
+editions; on the trending edition the filter sheet offers topics, hidden topics, years and tags but
+no order, because the order is the edition.
 
 ## 9. API surface (Effect RPC, existing `domain-rpc` pattern)
 
