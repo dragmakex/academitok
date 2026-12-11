@@ -509,6 +509,7 @@ sim(p, i)   = 0.4·jaccard(topics) + 0.4·cosine(tf-idf abstracts) + 0.2·byline
 wᵢ          = 1 / min(12, ageDays(i))          // recent impressions count in full
 valueᵢ      = what the reader did with paper i, priced on the ladder below
 standing(p) = 0.4 + (recency + citations + access) / 8, never below 0.2
+              recency: 0.7·max(0, 5 − years since publication), the same in any year
 
 score(p) = offset(predicted(p)) × outOfNetwork(p) × authorDiversity(p)
 ```
@@ -573,7 +574,7 @@ impression, which is swept. A dismissal replaces everything else the reader did 
 
 **Calibration note.** The constants above are starting points, not measurements: prior strength
 2, the kernel shares, the diversity parameters (the values X's own tests use; its production
-configuration is unpublished), the out-of-network factor. Recency is `max(0, year−2021)·0.7`,
+configuration is unpublished), the out-of-network factor. Recency is `max(0, 5−age)·0.7`,
 citations `2.4·log10(citations+1)`, access `0.8 / 0.3 / −0.6`. Every ranking ties off by paper id
 so equal-score pools rank identically across requests. Scoring folds the history once, so a
 page costs the same for a reader with 10 impressions as with 512. An abstract is read into

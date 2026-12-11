@@ -97,12 +97,20 @@ const followedTopicCount = 3
 const cursorIdLimit = 100
 
 /**
- * Scores publication recency.
- * @param year - Publication year.
- * @returns Recency score.
+ * Years a paper keeps an edge for being recent: one published this year earns
+ * the whole boost, one this old earns none.
  */
-function recencyBoost(year: number): number {
-  return Math.max(0, year - 2021) * 0.7
+const recencyYears = 5
+
+/**
+ * Scores publication recency by a paper's age, so the boost means the same in
+ * whatever year the feed is read. A paper dated ahead of the clock is new.
+ * @param year - Publication year.
+ * @param thisYear - Year of the request.
+ * @returns Recency score, from zero to `recencyYears` times 0.7.
+ */
+function recencyBoost(year: number, thisYear: number): number {
+  return Math.max(0, recencyYears - Math.max(0, thisYear - year)) * 0.7
 }
 
 /**
@@ -120,14 +128,21 @@ function citationBoost(citations: number): number {
  * so standing orders a cold feed and yields to the reader's record.
  * @param paper - Candidate paper.
  * @param accessible - Whether the reader can open the source.
+ * @param thisYear - Year of the request, which a paper's age is counted from.
  * @returns Multiplier on the prior value, about 1 for an average paper.
  */
-function standing(paper: Paper, accessible: boolean): number {
+function standing(
+  paper: Paper,
+  accessible: boolean,
+  thisYear: number,
+): number {
   const access = paper.access === "open" ? 0.8 : accessible ? 0.3 : -0.6
   return Math.max(
     0.2,
     0.4
-      + (recencyBoost(paper.year) + citationBoost(paper.citations) + access)
+      + (recencyBoost(paper.year, thisYear)
+          + citationBoost(paper.citations)
+          + access)
         / 8,
   )
 }
@@ -871,6 +886,7 @@ export function buildFeedItems(
   now: number = Date.now(),
 ): ReadonlyArray<FeedItem> {
   const institution: Institution = state.profile?.institution ?? "Guest"
+  const thisYear = new Date(now).getUTCFullYear()
   const active = activeState(state)
   const sequence = actionSequence(state, history, now)
   // The same topics the feed sources deeper: one definition of in-network.
@@ -894,7 +910,8 @@ export function buildFeedItems(
         folded,
       )
       const predicted = (
-        priorStrength * priorValue * standing(paper, accessible) + evidence
+        priorStrength * priorValue * standing(paper, accessible, thisYear)
+        + evidence
       ) / (priorStrength + mass)
       const offset = predicted < 0
         ? (predicted - engagementWeights.hide)

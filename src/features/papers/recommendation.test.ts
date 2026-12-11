@@ -206,6 +206,24 @@ describe("value model", () => {
     expect(scores.get("also-unsigned")).toBeCloseTo(scores.get("signed") ?? 0)
   })
 
+  it("rates recency by a paper's age, the same in whatever year it is read", () => {
+    const scoreOf = (year: number, readIn: number) =>
+      buildFeedItems(
+        stranger,
+        [paperFixture("paper", "an abstract", { year })],
+        everyPaper,
+        "recommended",
+        [],
+        Date.UTC(readIn, 5, 1),
+      )[0]
+        ?.score ?? 0
+
+    expect(scoreOf(2030, 2030)).toBeCloseTo(scoreOf(2026, 2026))
+    expect(scoreOf(2021, 2026)).toBeLessThan(scoreOf(2026, 2026))
+    // Past the window a paper has no recency left to lose.
+    expect(scoreOf(2015, 2026)).toBeCloseTo(scoreOf(2021, 2026))
+  })
+
   it("prices a propensity, not a count", () => {
     // Physics was shown fifty times and liked twice; Biology was shown twice
     // and liked twice. Summing likes would call them equal.
