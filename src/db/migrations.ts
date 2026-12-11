@@ -221,7 +221,8 @@ export const migrations: ReadonlyArray<Migration> = [
   // came from, so a paper of a topic that gave subfields away cannot be
   // refiled here. Drop those no reader has seen or reacted to, and restart
   // the streams of every topic that changed, so the catalog fetches them
-  // again under the new table. A kept paper is refiled when a stream returns
+  // again under the new table, and of every topic whose filter now names
+  // subfields it used to miss. A kept paper is refiled when a stream returns
   // it.
   {
     id: "0003",
@@ -238,7 +239,7 @@ export const migrations: ReadonlyArray<Migration> = [
       DELETE FROM catalog_streams
        WHERE topic IN ('Political Science', 'Economics', 'History',
          'Philosophy', 'Ecology', 'Climate', 'Physics', 'Engineering',
-         'Chemistry');
+         'Chemistry', 'Health', 'Computer Science');
     `,
   },
 ]

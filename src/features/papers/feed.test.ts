@@ -10,7 +10,7 @@ import {
 } from "@/api/paper-schema"
 import type { ReaderStateRepository } from "@/db/reader-state-repository"
 import type { CatalogOrder } from "@/lib/openalex"
-import { topicSources } from "@/lib/openalex-taxonomy"
+import { topicsOf, topicSources } from "@/lib/openalex-taxonomy"
 import type { ReaderId } from "@/lib/reader-id"
 import * as EffectArray from "effect/Array"
 import * as ConfigProvider from "effect/ConfigProvider"
@@ -130,30 +130,28 @@ const streamCitations: Record<CatalogOrder, number> = {
 const isoDay = (ageInDays: number) =>
   new Date(Date.now() - ageInDays * day).toISOString().slice(0, 10)
 
+const placeAt = (subfield: number) => ({
+  subfield: { id: `https://openalex.org/subfields/${subfield}` },
+  field: { id: `https://openalex.org/fields/${Math.floor(subfield / 100)}` },
+})
+
 // A place in the taxonomy that only the topic's own stream returns.
 const placeOf = (topic: Topic) => {
   const { fields = [], subfields = [] } = topicSources[topic]
   const [field] = fields
-  const subfield = field === undefined ? subfields[0] ?? 0 : field * 100 + 99
-  return {
-    subfield: { id: `https://openalex.org/subfields/${subfield}` },
-    field: { id: `https://openalex.org/fields/${Math.floor(subfield / 100)}` },
-  }
+  return placeAt(field === undefined ? subfields[0] ?? 0 : field * 100 + 99)
 }
 
 const readCall = (url: string): Call => {
   const params = new URL(url).searchParams
   const filter = params.get("filter") ?? ""
-  const place = /primary_topic\.(field|subfield)\.id:(\d+)/.exec(filter)
+  const place = /primary_topic\.subfield\.id:(\d+)/.exec(filter)
   const from = /from_publication_date:([\d-]+)/.exec(filter)?.[1]
   const to = /to_publication_date:([\d-]+)/.exec(filter)?.[1] ?? ""
   return {
-    topic: place === null
+    topic: place?.[1] === undefined
       ? "All"
-      : Topic.literals.find((topic) =>
-        topicSources[topic][place[1] === "field" ? "fields" : "subfields"]
-          ?.includes(Number(place[2]))
-      ) ?? "All",
+      : topicsOf(placeAt(Number(place[1])), [])[0] ?? "All",
     order: params.get("sort") === "publication_date:desc"
       ? "newest"
       : from === undefined

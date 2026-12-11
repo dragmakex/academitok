@@ -81,26 +81,23 @@ describe("OpenAlex taxonomy", () => {
     }
   })
 
-  it("files a work under the topic whose stream returns it", () => {
-    // Every work a topic's filter selects must come back filed under that
-    // topic first, or the topic's own feed would drop what it fetched.
+  it("asks a topic's stream for exactly the subfields filed under it", () => {
+    // A subfield asked for but filed elsewhere would be dropped by the topic's
+    // own feed; one filed here but not asked for would never be fetched for it.
     for (const topic of Topic.literals) {
-      const { fields = [], subfields: claimed = [] } = topicSources[topic]
-      const excluded = [...topicFilter(topic).matchAll(/subfield\.id:!(\d+)/g)]
-        .map(([, id]) => Number(id))
-      const returned = fields.length > 0
-        // A field's stream returns any of its subfields but the excluded ones.
-        ? subfields
-          .filter((subfield) =>
-            fields.includes(subfield.field) && !excluded.includes(subfield.id)
-          )
-          .map((subfield) => subfield.id)
-        : claimed
+      const filter = topicFilter(topic)
+      const asked = (/^primary_topic\.subfield\.id:([\d|]+)$/
+        .exec(filter)
+        ?.[1] ?? "")
+        .split("|")
+        .map(Number)
+      const filed = subfields
+        .filter(({ id }) => topicsOf(classified(id), [])[0] === topic)
+        .map(({ id }) => id)
 
-      for (const subfield of returned) {
-        expect(topicsOf(classified(subfield), [])[0], `${topic} ${subfield}`)
-          .toBe(topic)
-      }
+      expect(asked, topic).toEqual(filed)
+      // OpenAlex takes at most 100 values in one OR filter.
+      expect(asked.length, topic).toBeLessThanOrEqual(100)
     }
   })
 

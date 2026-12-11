@@ -385,18 +385,20 @@ only grows, one stream page at a time (§7).
   **bioRxiv/medRxiv** (P2), **Crossref** (P2, DOI enrichment).
 - **A topic is a place in the source's taxonomy, not a search.** `src/lib/openalex-taxonomy.ts`
   maps each of the 29 topics onto OpenAlex fields and subfields. One table serves both directions:
-  it builds the filter a topic is fetched with (`primary_topic.field.id` / `.subfield.id`, a field
-  minus the subfields another topic owns) and it files an arriving work under topics. A work's
-  first topic is the home of its **primary** classification, so a topic's stream returns exactly
-  the works filed under it first, and a topic feed shows exactly those. A work whose primary
-  subject has no topic here (music, literature) is left unfiled and appears only unfiltered.
-  A test holds the table to a snapshot of all 252 subfields (`openalex-subfields.json`): each is
-  filed under a topic or listed in `unfiledSubfields`. `scripts/audit-topics.ts` shows which
-  subfields actually fill each topic; its first run (2026-12-11) found Law filling Political
-  Science, marketing Economics, religion Philosophy and water pollution Ecology, which is why Law,
-  Business, Religion, Environment and Energy are topics. A subfield a field-owning topic claims outside its
-  fields (Materials Chemistry, Environmental Chemistry for Chemistry) is filed under it when it
-  arrives but is not asked for: OpenAlex cannot OR a field with a subfield.
+  it builds the filter a topic is fetched with (`primary_topic.subfield.id`: every subfield of the
+  snapshot filed under the topic, one OR list of at most 100 values, Health's 68 the longest) and
+  it files an arriving work under topics. A work's first topic is the home of its **primary**
+  classification, so a topic's stream returns exactly the works filed under it first, and a topic
+  feed shows exactly those. A work whose primary subject has no topic here (music, literature) is
+  left unfiled and appears only unfiltered. A test holds the table to a snapshot of all 252
+  subfields (`openalex-subfields.json`): each is filed under a topic or listed in
+  `unfiledSubfields`, and each topic's filter names exactly the subfields filed under it.
+  `scripts/audit-topics.ts` shows which subfields actually fill each topic; its first run
+  (2026-12-11) found Law filling Political Science, marketing Economics, religion Philosophy and
+  water pollution Ecology, which is why Law, Business, Religion, Environment and Energy are topics.
+  Field-owning topics are asked for as subfields because OpenAlex cannot OR a field with a
+  subfield; asking by field had left 18 claimed subfields (Materials Chemistry for Chemistry, three
+  for Health, seven for Engineering…) never fetched by their own topic.
   Keyword matching is gone: it filed a model's system card under Health and dropped most of what
   a topic search returned.
 - **Streams.** Each topic can be walked in four orders, each a long stable sequence:

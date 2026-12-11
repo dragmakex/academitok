@@ -128,7 +128,7 @@ describe("OpenAlex abstract reconstruction", () => {
     const filter = params.get("filter") ?? ""
 
     expect(params.has("search")).toBe(false)
-    expect(filter).toContain("primary_topic.subfield.id:3302|1204")
+    expect(filter).toContain("primary_topic.subfield.id:1204|3302")
     // The source lists works dated years ahead; none of them is asked for.
     expect(filter).toContain("to_publication_date:2026-12-02")
     expect(params.get("page")).toBe("3")
@@ -141,7 +141,7 @@ describe("OpenAlex abstract reconstruction", () => {
     ])
   })
 
-  it("keeps a field's stream clear of the subfields other topics own", async () => {
+  it("asks for a field topic's subfields, its claims elsewhere included, not others'", async () => {
     const fetchMock = vi.fn((_url: string) =>
       Promise.resolve(new Response(JSON.stringify({ results: [] })))
     )
@@ -153,9 +153,15 @@ describe("OpenAlex abstract reconstruction", () => {
       new URL(url).searchParams.get("filter") ?? ""
     )
 
-    expect(topicFilter).toContain("primary_topic.field.id:17")
-    expect(topicFilter).toContain("primary_topic.subfield.id:!1702")
-    expect(topicFilter).toContain("primary_topic.subfield.id:!1707")
+    const asked =
+      (/primary_topic\.subfield\.id:([\d|]+)/.exec(topicFilter)?.[1] ?? "")
+        .split("|")
+        .map(Number)
+    expect(asked).toEqual(
+      expect.arrayContaining([1703, 1705, 1802, 2614, 3309]),
+    )
+    expect(asked).not.toContain(1702)
+    expect(asked).not.toContain(1707)
     expect(everything).not.toContain("primary_topic")
   })
 

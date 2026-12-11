@@ -1,4 +1,5 @@
 import { Topic } from "@/api/paper-schema"
+import snapshot from "./openalex-subfields.json"
 
 type TopicSource = {
   /** OpenAlex field ids filed under the topic unless a subfield says otherwise. */
@@ -15,11 +16,11 @@ type TopicSource = {
  * "Artificial Intelligence" (1702) is AI although its field (17) is Computer
  * Science. Subfields with no home here, listed in `unfiledSubfields`, carry
  * no topic and appear only in the unfiltered feed. `openalex-subfields.json`
- * is a snapshot of all 252 subfields; its test holds every one of them to a
- * topic or to that list.
+ * is a snapshot of all 252 subfields (`GET /subfields`, 2026-12-11); its test
+ * holds every one of them to a topic or to that list, and each topic's stream
+ * asks for exactly the snapshot's subfields filed under it.
  *
- * A subfield's first two digits are its field, which is how a field's stream
- * knows which of its subfields another topic has claimed.
+ * A subfield's first two digits are its field.
  */
 export const topicSources: Readonly<Record<Topic, TopicSource>> = {
   AI: { subfields: [1702, 1707] },
@@ -82,31 +83,35 @@ for (const topic of Topic.literals) {
   }
 }
 
+// What each topic's stream asks for: every subfield of the snapshot filed
+// under it, wherever its field is. A subfield OpenAlex adds after the
+// snapshot is filed by its field when it arrives, but not asked for.
+const subfieldsByTopic = new Map<Topic, Array<number>>()
+for (const { id } of snapshot) {
+  const topic = topicBySubfield.get(id)
+    ?? topicByField.get(Math.floor(id / 100))
+  const listed = topic === undefined ? undefined : subfieldsByTopic.get(topic)
+  if (listed !== undefined) {
+    listed.push(id)
+  } else if (topic !== undefined) {
+    subfieldsByTopic.set(topic, [id])
+  }
+}
+
 /**
  * Builds the OpenAlex filter that selects the works whose primary topic is
- * the given one. OpenAlex cannot OR across attributes, so a topic that owns
- * whole fields asks for those fields minus every subfield another topic
- * claims, and a topic made of subfields asks for exactly those. The few
- * subfields a field-owning topic claims outside its fields are filed under it
- * when they arrive but are not asked for.
+ * the given one: every subfield filed under it, as one OR list. OpenAlex
+ * cannot OR a field with a subfield, so a topic that owns whole fields is
+ * asked for as their subfields too, which also reaches the subfields it
+ * claims from other fields. The largest list, Health's, is 68 of the 100
+ * values one filter takes.
  * @param topic - Research topic.
- * @returns Comma-joined `primary_topic.*` filter clauses.
+ * @returns The `primary_topic.subfield.id` filter clause.
  */
 export function topicFilter(topic: Topic): string {
-  const { fields, subfields = [] } = topicSources[topic]
-  if (fields === undefined) {
-    return `primary_topic.subfield.id:${subfields.join("|")}`
-  }
-
-  return [
-    `primary_topic.field.id:${fields.join("|")}`,
-    ...[...topicBySubfield]
-      .filter(([subfield, owner]) =>
-        owner !== topic && fields.includes(Math.floor(subfield / 100))
-      )
-      .map(([subfield]) => `primary_topic.subfield.id:!${subfield}`),
-  ]
-    .join(",")
+  return `primary_topic.subfield.id:${
+    (subfieldsByTopic.get(topic) ?? []).join("|")
+  }`
 }
 
 /**
