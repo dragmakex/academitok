@@ -538,6 +538,43 @@ describe("reader hydration", () => {
       .toEqual(["c", "b", "a"])
   })
 
+  it("keeps what a reader liked in the model however much they scroll past afterwards", () => {
+    const flicked = EffectArray.makeBy(
+      300,
+      (index) =>
+        paperFixture(`flicked-${index}`, `seen ${index}`, {
+          topics: ["Biology"],
+        }),
+    )
+    const liked = paperFixture("liked", "seen liked", { topics: ["Physics"] })
+    // Newest first: three hundred papers flicked past since the like.
+    const reactions = [
+      ...flicked.flatMap((paper) => [
+        did(paper.id, "view"),
+        did(paper.id, "dwell", { dwellMs: 600 }),
+      ]),
+      did("liked", "view"),
+      did("liked", "like"),
+    ]
+
+    const sequence = sequencePaperIds({ profile: null, reactions })
+    expect(sequence).toContain("liked")
+    // The views are bounded on their own: the oldest flick has left the model.
+    expect(sequence).not.toContain("flicked-299")
+
+    const scores = scoresFor(
+      reactions,
+      [
+        paperFixture("like-liked", "fresh one", { topics: ["Physics"] }),
+        paperFixture("untouched", "fresh two", { topics: ["Geology"] }),
+      ],
+      [...flicked, liked],
+    )
+    expect(scores.get("like-liked")).toBeGreaterThan(
+      scores.get("untouched") ?? 0,
+    )
+  })
+
   it("follows the topics a reader chose, then the ones they engage with", () => {
     const history = [
       paperFixture("liked", "one", { topics: ["Physics", "Mathematics"] }),

@@ -38,10 +38,20 @@ const repeatWindowMs = 14 * 86_400_000
 const repeatShare = 0.03
 
 /**
- * Papers of the reader's history the value model reads, newest first: X's
- * `recent_views_sequence_length`.
+ * Papers the reader was merely shown that the value model reads, newest
+ * first: X's `recent_views_sequence_length`.
  */
-const sequenceLength = 256
+const viewsLength = 256
+
+/**
+ * Papers the reader acted on that the value model reads, newest first. They
+ * are kept apart from the views, as X keeps its engagement sequence: at a few
+ * deliberate acts per hundred slides, one shared sequence would let an
+ * afternoon of scrolling push every like and save out of the model. The
+ * length is a choice made here, not a figure X publishes; at that rate it
+ * spans weeks of heavy reading.
+ */
+const engagedLength = 256
 
 /** What the prior is worth, counted in fully similar past impressions. */
 const priorStrength = 2
@@ -440,21 +450,55 @@ export function savedPaperIds(state: ReaderState): ReadonlyArray<string> {
   )
 }
 
+// A request asks for the same reader's sequence several times over.
+const sequences = new WeakMap<ReaderState, ReadonlyMap<string, number>>()
+
+/**
+ * Names the papers the value model reads: the newest ones the reader acted
+ * on and the newest ones they were shown, each sequence bounded on its own.
+ * @param state - Reader state, events newest first.
+ * @returns Each paper's newest event time, newest paper first.
+ */
+function sequenceMembers(state: ReaderState): ReadonlyMap<string, number> {
+  const known = sequences.get(state)
+  if (known !== undefined) {
+    return known
+  }
+  const newest = new Map<string, number>()
+  const engaged = new Set<string>()
+  const viewed = new Set<string>()
+
+  for (const { kind, paperId, timestamp } of state.reactions) {
+    if (!newest.has(paperId)) {
+      newest.set(paperId, timestamp)
+    }
+    // A showing and the time spent on it are views; anything else is
+    // something the reader did.
+    const acted = kind !== "view" && kind !== "dwell"
+    const sequence = acted ? engaged : viewed
+    if (sequence.size < (acted ? engagedLength : viewsLength)) {
+      sequence.add(paperId)
+    }
+  }
+
+  const members = new Map<string, number>()
+  for (const [paperId, timestamp] of newest) {
+    if (engaged.has(paperId) || viewed.has(paperId)) {
+      members.set(paperId, timestamp)
+    }
+  }
+  sequences.set(state, members)
+  return members
+}
+
 /**
  * Lists the papers of the reader's action sequence, newest first: the ones
  * whose metadata the ranker needs to learn from what the reader did.
  * @param state - Reader state, events newest first.
- * @returns At most `sequenceLength` distinct paper ids.
+ * @returns The distinct papers of the engaged and the viewed sequence.
  */
 export function sequencePaperIds(state: ReaderState): ReadonlyArray<string> {
-  const ids = new Set<string>()
-  for (const reaction of state.reactions) {
-    ids.add(reaction.paperId)
-    if (ids.size === sequenceLength) {
-      break
-    }
-  }
-  return [...ids]
+  return [...sequenceMembers(state).keys()]
 }
 
 /** One paper the reader was shown, and what they did with it. */
@@ -482,17 +526,14 @@ function actionSequence(
 ): ReadonlyArray<Impression> {
   const papers = new Map(history.map((paper) => [paper.id, paper] as const))
   const active = activeState(state)
-  const latest = new Map<string, number>()
+  const members = sequenceMembers(state)
   const dwell = new Map<string, number>()
   const readThrough = new Map<string, number>()
   const opened = new Set<string>()
 
   for (const reaction of state.reactions) {
-    if (!latest.has(reaction.paperId)) {
-      if (latest.size === sequenceLength) {
-        continue
-      }
-      latest.set(reaction.paperId, reaction.timestamp)
+    if (!members.has(reaction.paperId)) {
+      continue
     }
     if (reaction.kind === "dwell") {
       dwell.set(
@@ -512,7 +553,7 @@ function actionSequence(
     }
   }
 
-  return [...latest].flatMap(([paperId, timestamp]) => {
+  return [...members].flatMap(([paperId, timestamp]) => {
     const paper = papers.get(paperId)
     if (paper === undefined) {
       return []

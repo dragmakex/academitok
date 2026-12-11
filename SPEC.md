@@ -469,17 +469,17 @@ flowchart LR
   E --> F[page of 10\n+ session remembers]
 ```
 
-| X stage             | Here                                                                                                                                                                                  |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Query hydration     | The reader's action sequence: their last 256 papers and what they did with each (`sequencePaperIds`, `actionSequence`)                                                                |
-| In-network source   | The topics a reader follows (chosen at onboarding, then learned from engagement; three at most), read 60 deep each (`followedTopics`, `catalog.ts`)                                   |
-| Out-of-network      | Every other topic, read for its best 12, so no field is left out and none can crowd the rest out of the candidates                                                                    |
-| Pre-scoring filters | Dismissed papers never return; papers read in the last 14 days and papers this session already served are excluded in the pool query; outside the deck asked for (§5.7) when filtered |
-| Weighted scorer     | `Σ weight × predicted action`, the value model below                                                                                                                                  |
-| Author diversity    | The k-th paper by an author already ranked above keeps `0.75·0.5^k + 0.25` of its score                                                                                               |
-| OON scorer          | A paper outside the topics the reader chose keeps 0.75 of its score                                                                                                                   |
-| Selection           | Top of the ranking with an MMR rerank, the page caps and one exploration slot                                                                                                         |
-| Side effects        | The session stores what it served; impressions and reactions arrive from the client                                                                                                   |
+| X stage             | Here                                                                                                                                                                                                                                                                                       |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Query hydration     | The reader's action sequence, as two bounded sequences: the newest 256 papers they acted on and the newest 256 they were merely shown, so scrolling cannot push a like out of the model. 256 views is X's figure; the engaged length is chosen here (`sequencePaperIds`, `actionSequence`) |
+| In-network source   | The topics a reader follows (chosen at onboarding, then learned from engagement; three at most), read 60 deep each (`followedTopics`, `catalog.ts`)                                                                                                                                        |
+| Out-of-network      | Every other topic, read for its best 12, so no field is left out and none can crowd the rest out of the candidates                                                                                                                                                                         |
+| Pre-scoring filters | Dismissed papers never return; papers read in the last 14 days and papers this session already served are excluded in the pool query; outside the deck asked for (§5.7) when filtered                                                                                                      |
+| Weighted scorer     | `Σ weight × predicted action`, the value model below                                                                                                                                                                                                                                       |
+| Author diversity    | The k-th paper by an author already ranked above keeps `0.75·0.5^k + 0.25` of its score                                                                                                                                                                                                    |
+| OON scorer          | A paper outside the topics the reader chose keeps 0.75 of its score                                                                                                                                                                                                                        |
+| Selection           | Top of the ranking with an MMR rerank, the page caps and one exploration slot                                                                                                                                                                                                              |
+| Side effects        | The session stores what it served; impressions and reactions arrive from the client                                                                                                                                                                                                        |
 
 1. **Candidates** — the pool, asked only for what this reader may still be shown. Chosen
    topics read their `acclaimed` and `rising` streams 200 deep. Chosen tags narrow every window
@@ -571,7 +571,7 @@ impression, which is swept. A dismissal replaces everything else the reader did 
 configuration is unpublished), the out-of-network factor. Recency is `max(0, year−2021)·0.7`,
 citations `2.4·log10(citations+1)`, access `0.8 / 0.3 / −0.6`. Every ranking ties off by paper id
 so equal-score pools rank identically across requests. Scoring folds the history once, so a
-page costs the same for a reader with 10 impressions as with 256. An abstract is read into
+page costs the same for a reader with 10 impressions as with 512. An abstract is read into
 numbered words once per paper and kept with it, and the rerank stops reading candidates where the
 best score still to come cannot beat the best it has found, so a warm page is scored and selected
 in about 6 ms for 650 candidates. Both are exact: they change no score. Revisit the constants
