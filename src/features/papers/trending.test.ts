@@ -18,7 +18,7 @@ const feedItem = (
     year,
     venue: "Test Journal",
     establishedJournal: false,
-    topics: ["AI"],
+    topics: ["Computer Science"],
     tags: [],
     access: "open",
     citations,
@@ -76,8 +76,10 @@ describe("trending lead", () => {
       2026,
     )
     const page = buildFeedPage(edition.rest, {
-      requestedTopics: ["AI"],
-      placed: buildFeedPage(edition.lead, { requestedTopics: ["AI"] }),
+      requestedTopics: ["Computer Science"],
+      placed: buildFeedPage(edition.lead, {
+        requestedTopics: ["Computer Science"],
+      }),
     })
 
     expect(ids(page)).toEqual(["uncited", "feed-a", "feed-b"])

@@ -195,7 +195,8 @@ const fakeSource = (
           ? []
           : EffectArray.makeBy(100, (index) => {
             const topic = call.topic === "All"
-              ? Topic.literals[index % Topic.literals.length] ?? "AI"
+              ? Topic.literals[index % Topic.literals.length]
+                ?? "Computer Science"
               : call.topic
             const key = [call.topic, topic, call.order, call.page, index]
               .join("-")
@@ -598,7 +599,7 @@ describe("narrowed decks", () => {
   }, async () => {
     const calls = fakeSource()
     const { onboard, readPages, run } = await loadFeed()
-    const hidden: ReadonlyArray<Topic> = ["AI", "Physics"]
+    const hidden: ReadonlyArray<Topic> = ["Computer Science", "Physics"]
 
     const pages = await run(Effect.gen(function*() {
       yield* onboard
@@ -790,7 +791,7 @@ describe("personal feed", () => {
     const { application, as, db, onboard, run } = await loadFeed()
     // Equal standing everywhere: only a reader's own history can reorder it.
     const otherTopics = [
-      "AI",
+      "Computer Science",
       "Biology",
       "Chemistry",
       "Ecology",

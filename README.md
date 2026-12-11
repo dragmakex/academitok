@@ -22,7 +22,7 @@ The feed learns from impressions, dwell time, likes, saves, hides, and source op
 ## Where the papers come from
 
 The catalog is **OpenAlex metadata**: title, abstract, authors, venue, publication date, citation
-count, open-access status and the publisher/DOI landing page. Each of the 24 topics is fetched from
+count, open-access status and the publisher/DOI landing page. Each of the 27 topics is fetched from
 its own place in OpenAlex's taxonomy and kept in a local pool that only grows: when a reader has
 nearly run through a topic, the catalog reads that topic one page deeper, so no topic's feed
 ends. A frozen seed edition keeps the deck readable when the source is unavailable. AcademiTok

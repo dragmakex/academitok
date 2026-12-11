@@ -230,7 +230,7 @@ describe("0003 redrawn topics", { timeout: 15_000 }, () => {
         "SELECT topic FROM catalog_streams ORDER BY topic",
       )
 
-      expect(migrated.run).toEqual(applied(["0003"]))
+      expect(migrated.run).toEqual(applied(["0003", "0004"]))
       expect(papers.rows.map((row) => row.id)).toEqual([
         "curated-economics",
         "saved-law",
@@ -238,6 +238,96 @@ describe("0003 redrawn topics", { timeout: 15_000 }, () => {
         "unread-astronomy",
       ])
       expect(streams.rows.map((row) => row.topic)).toEqual(["All", "Astronomy"])
+    } finally {
+      await client.close()
+    }
+  })
+})
+
+describe("0004 computing topics", { timeout: 15_000 }, () => {
+  it("relabels papers, interests and remembered filters without losing their order", async () => {
+    const dataDir = await temporaryDirectory()
+    await boot(dataDir, migrations.filter((migration) => migration.id < "0004"))
+    const seed = new PGlite(dataDir)
+    const paper = (id: string, topics: ReadonlyArray<string>) =>
+      seed.query(
+        `INSERT INTO papers (id, title, abstract, year, venue, authors, topics,
+           citations, site, source, is_open_access, fetched_at)
+         VALUES ($1, $1, '', 2024, '', '[]', $2::text::jsonb, 0, '', 'openalex',
+           true, now())`,
+        [id, JSON.stringify(topics)],
+      )
+    await paper("ai", ["AI"])
+    await paper("merged", ["AI", "Health", "Robotics", "Computer Science"])
+    await paper("unrelated", ["Astronomy"])
+    await seed.query(
+      `INSERT INTO reader_profiles (id, name, institution, beats, onboarded_at)
+       VALUES ('reader', 'Ada', 'Guest',
+         '["AI", "Robotics", "Health", "Robotics"]', now())`,
+    )
+    await seed.query(
+      `INSERT INTO accounts (id, email, reader_id, deck_query, created_at)
+       VALUES ('account', 'ada@example.org', 'reader', $1, now())`,
+      [JSON.stringify({
+        topics: ["AI", "Health"],
+        excludedTopics: ["Robotics", "Physics"],
+        tags: [],
+        fromYear: null,
+        toYear: null,
+        sort: "recommended",
+      })],
+    )
+    for (const topic of ["AI", "Robotics", "Computer Science", "Astronomy"]) {
+      await seed.query(
+        `INSERT INTO catalog_streams
+           (topic, ordering, pages, exhausted, head_fetched_at)
+         VALUES ($1, 'acclaimed', 3, false, now())`,
+        [topic],
+      )
+    }
+    await seed.close()
+
+    const migrated = await boot(dataDir, migrations)
+    const client = new PGlite(dataDir)
+    try {
+      const papers = await client.query<
+        { id: string; topics: Array<string>; primaryTopic: string }
+      >(
+        "SELECT id, topics, primary_topic AS \"primaryTopic\" FROM papers ORDER BY id",
+      )
+      const profile = await client.query<{ beats: Array<string> }>(
+        "SELECT beats FROM reader_profiles",
+      )
+      const account = await client.query<{
+        topics: Array<string>
+        excludedTopics: Array<string>
+      }>(
+        "SELECT deck_query -> 'topics' AS topics, deck_query -> 'excludedTopics' AS \"excludedTopics\" FROM accounts",
+      )
+      const streams = await client.query<{ topic: string }>(
+        "SELECT topic FROM catalog_streams",
+      )
+
+      expect(migrated.run).toEqual(applied(["0004"]))
+      expect(papers.rows).toEqual([
+        {
+          id: "ai",
+          topics: ["Computer Science"],
+          primaryTopic: "Computer Science",
+        },
+        {
+          id: "merged",
+          topics: ["Computer Science", "Health"],
+          primaryTopic: "Computer Science",
+        },
+        { id: "unrelated", topics: ["Astronomy"], primaryTopic: "Astronomy" },
+      ])
+      expect(profile.rows[0]?.beats).toEqual(["Computer Science", "Health"])
+      expect(account.rows[0]).toEqual({
+        topics: ["Computer Science", "Health"],
+        excludedTopics: ["Computer Science", "Physics"],
+      })
+      expect(streams.rows).toEqual([{ topic: "Astronomy" }])
     } finally {
       await client.close()
     }

@@ -20,7 +20,7 @@ test("renders the clipping and its record", async () => {
       siteLabel="OpenAlex"
       tags={[]}
       title="Notes on the Analytical Engine"
-      topics={["AI"]}
+      topics={["Computer Science"]}
       venue="Scientific Memoirs"
       year={1843}
     />,
@@ -61,7 +61,7 @@ const markupFor = (
       siteLabel="OpenAlex"
       tags={[]}
       title="Notes on the Analytical Engine"
-      topics={["AI"]}
+      topics={["Computer Science"]}
       venue="Scientific Memoirs"
       year={1843}
     />,

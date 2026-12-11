@@ -241,7 +241,7 @@ function inferSite(url: string | undefined): PaperSite {
 }
 
 /** Source keywords kept per paper; the slide prints one line of them. */
-const maxSourceTags = 5
+const maxSourceTags = 10
 
 /**
  * Reads the usable display names of source entities.

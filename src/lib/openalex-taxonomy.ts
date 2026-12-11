@@ -23,7 +23,6 @@ type TopicSource = {
  * A subfield's first two digits are its field.
  */
 export const topicSources: Readonly<Record<Topic, TopicSource>> = {
-  AI: { subfields: [1702, 1707] },
   Anthropology: { subfields: [3314, 3316] },
   Archaeology: { subfields: [3302, 1204] },
   Astronomy: { subfields: [3103, 1912] },
@@ -31,7 +30,10 @@ export const topicSources: Readonly<Record<Topic, TopicSource>> = {
   Business: { fields: [14] },
   Chemistry: { fields: [16, 15], subfields: [2304, 2505] },
   Climate: { subfields: [2306, 1902] },
-  "Computer Science": { fields: [17], subfields: [3309, 1802, 2614] },
+  "Computer Science": {
+    fields: [17],
+    subfields: [1702, 1707, 2207, 3309, 1802, 2614],
+  },
   Ecology: { subfields: [2303, 1105, 2302, 2309] },
   Economics: { fields: [20], subfields: [3303, 1803] },
   Education: { subfields: [3304] },
@@ -53,7 +55,6 @@ export const topicSources: Readonly<Record<Topic, TopicSource>> = {
   "Political Science": { subfields: [3320, 3321] },
   Psychology: { fields: [32] },
   Religion: { subfields: [1212] },
-  Robotics: { subfields: [2207] },
   Sociology: {
     subfields: [3312, 3300, 3305, 3315, 3317, 3318, 3319, 3322],
   },

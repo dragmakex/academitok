@@ -22,7 +22,7 @@ const baseState: ReaderState = {
   profile: {
     name: "Ada",
     institution: "MIT",
-    interests: ["AI", "Health"],
+    interests: ["Computer Science", "Health"],
   },
   reactions: [],
 }
@@ -42,7 +42,7 @@ const paperFixture = (
   year: 2024,
   venue: `Journal ${id}`,
   establishedJournal: false,
-  topics: ["AI"],
+  topics: ["Computer Science"],
   tags: [],
   access: "open",
   citations: 0,
@@ -272,11 +272,11 @@ describe("value model", () => {
         paperFixture("chosen", "fresh one"),
         paperFixture("outside", "fresh two", { topics: ["Physics"] }),
         paperFixture("filed-under", "fresh three", {
-          topics: ["Physics", "AI"],
+          topics: ["Physics", "Computer Science"],
         }),
       ],
       [],
-      { name: "Ada", institution: "Guest", interests: ["AI"] },
+      { name: "Ada", institution: "Guest", interests: ["Computer Science"] },
     )
 
     expect((scores.get("outside") ?? 0) / (scores.get("chosen") ?? 1))
@@ -353,8 +353,12 @@ describe("feed filters and orders", () => {
 
   it("files a paper under its first topic only", () => {
     const papers = [
-      paperFixture("health-first", "one", { topics: ["Health", "AI"] }),
-      paperFixture("ai-first", "two", { topics: ["AI", "Health"] }),
+      paperFixture("health-first", "one", {
+        topics: ["Health", "Computer Science"],
+      }),
+      paperFixture("ai-first", "two", {
+        topics: ["Computer Science", "Health"],
+      }),
       paperFixture("unfiled", "three", { topics: [] }),
     ]
 
@@ -372,15 +376,15 @@ describe("feed filters and orders", () => {
   it("holds papers filed under any chosen topic that carry any chosen keyword", () => {
     const papers = [
       paperFixture("ai-tagged", "one", {
-        topics: ["AI"],
+        topics: ["Computer Science"],
         tags: ["Large Language Models"],
       }),
       paperFixture("health-tagged", "two", {
-        topics: ["Health", "AI"],
+        topics: ["Health", "Computer Science"],
         tags: ["clinical trials", "large language models"],
       }),
       paperFixture("ai-untagged", "three", {
-        topics: ["AI"],
+        topics: ["Computer Science"],
         tags: ["vision"],
       }),
       paperFixture("physics-tagged", "four", {
@@ -388,7 +392,7 @@ describe("feed filters and orders", () => {
         tags: ["large language models"],
       }),
     ]
-    const deck = (topics: ReadonlyArray<"AI" | "Health">) =>
+    const deck = (topics: ReadonlyArray<"Computer Science" | "Health">) =>
       ids(buildFeedItems(
         stranger,
         papers,
@@ -400,14 +404,14 @@ describe("feed filters and orders", () => {
         "citations",
       ))
 
-    expect(new Set(deck(["AI", "Health"])))
+    expect(new Set(deck(["Computer Science", "Health"])))
       .toEqual(new Set(["ai-tagged", "health-tagged"]))
     expect(new Set(deck([])))
       .toEqual(new Set(["ai-tagged", "health-tagged", "physics-tagged"]))
     expect(ids(buildFeedItems(
       stranger,
       papers,
-      { ...everyPaper, topics: ["AI", "Physics"] },
+      { ...everyPaper, topics: ["Computer Science", "Physics"] },
       "citations",
     )))
       .toHaveLength(3)
@@ -415,10 +419,16 @@ describe("feed filters and orders", () => {
 
   it("leaves out papers filed under a hidden topic or outside the years", () => {
     const papers = [
-      paperFixture("ai-2019", "one", { topics: ["AI"], year: 2019 }),
-      paperFixture("ai-2022", "two", { topics: ["AI"], year: 2022 }),
+      paperFixture("ai-2019", "one", {
+        topics: ["Computer Science"],
+        year: 2019,
+      }),
+      paperFixture("ai-2022", "two", {
+        topics: ["Computer Science"],
+        year: 2022,
+      }),
       paperFixture("physics-2020", "three", {
-        topics: ["Physics", "AI"],
+        topics: ["Physics", "Computer Science"],
         year: 2020,
       }),
       paperFixture("health-2025", "four", { topics: ["Health"], year: 2025 }),
@@ -438,7 +448,13 @@ describe("feed filters and orders", () => {
     expect(deck({ fromYear: 2022 }))
       .toEqual(new Set(["ai-2022", "health-2025"]))
     expect(deck({ toYear: 2019 })).toEqual(new Set(["ai-2019"]))
-    expect(deck({ topics: ["AI"], excludedTopics: ["AI"] })).toEqual(new Set())
+    expect(
+      deck({
+        topics: ["Computer Science"],
+        excludedTopics: ["Computer Science"],
+      }),
+    )
+      .toEqual(new Set())
   })
 
   it("honours the latest and most-cited orders through a page", () => {
@@ -446,7 +462,7 @@ describe("feed filters and orders", () => {
       paperFixture("new-quiet", "one", {
         year: 2026,
         citations: 1,
-        topics: ["AI"],
+        topics: ["Computer Science"],
       }),
       paperFixture("old-loud", "two", {
         year: 2025,
@@ -553,8 +569,18 @@ describe("page selection", () => {
     const candidates: ReadonlyArray<
       readonly [string, string, Paper["topics"][number], number]
     > = [
-      ["leader", "neural networks classify medical images", "AI", 10],
-      ["near", "neural networks classify medical images", "AI", 9.9],
+      [
+        "leader",
+        "neural networks classify medical images",
+        "Computer Science",
+        10,
+      ],
+      [
+        "near",
+        "neural networks classify medical images",
+        "Computer Science",
+        9.9,
+      ],
       ["diverse", "ocean currents reshape coastal sediment", "Health", 9.8],
       ["explore", "forest fungi exchange soil nutrients", "Climate", 2],
       ["filler-left", "protein folding under pressure", "Biology", 1],
@@ -596,7 +622,7 @@ describe("page selection", () => {
       feedItem("unfiled-0", undefined, 10),
       feedItem("unfiled-1", undefined, 9),
       feedItem("unfiled-2", undefined, 8),
-      feedItem("filed", "AI", 1),
+      feedItem("filed", "Computer Science", 1),
     ])
 
     expect(ids(page).filter((id) => id.startsWith("unfiled")))
@@ -615,8 +641,8 @@ describe("page selection", () => {
 
   it("refills an exhausted page from the top 3% of ranked repeats", () => {
     const fresh = [
-      feedItem("fresh-0", "AI", 10),
-      feedItem("fresh-1", "AI", 9),
+      feedItem("fresh-0", "Computer Science", 10),
+      feedItem("fresh-1", "Computer Science", 9),
       feedItem("fresh-2", "Physics", 8),
       feedItem("fresh-3", "Physics", 7),
       feedItem("fresh-4", "Biology", 6),
@@ -649,14 +675,14 @@ describe("page selection", () => {
 
   it("never refills an exhausted slot from a repeat outside the top 3%", () => {
     const fresh = [
-      feedItem("fresh-0", "AI", 10),
-      feedItem("fresh-1", "AI", 9),
+      feedItem("fresh-0", "Computer Science", 10),
+      feedItem("fresh-1", "Computer Science", 9),
       feedItem("fresh-2", "Physics", 8),
     ]
     const repeats = [
       ...EffectArray.makeBy(
         6,
-        (index) => feedItem(`blocked-${index}`, "AI", 0),
+        (index) => feedItem(`blocked-${index}`, "Computer Science", 0),
       ),
       ...EffectArray.makeBy(
         194,
@@ -675,9 +701,9 @@ describe("page selection", () => {
 
   it("deals a short list across topics instead of from the top field", () => {
     const ranked = [
-      feedItem("ai-0", "AI", 10),
-      feedItem("ai-1", "AI", 9),
-      feedItem("ai-2", "AI", 8),
+      feedItem("ai-0", "Computer Science", 10),
+      feedItem("ai-1", "Computer Science", 9),
+      feedItem("ai-2", "Computer Science", 8),
       feedItem("health-0", "Health", 7),
       feedItem("physics-0", "Physics", 6),
       feedItem("health-1", "Health", 5),

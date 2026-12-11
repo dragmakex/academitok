@@ -12,7 +12,7 @@ use whatever institutional or publisher access they already have.
 
 ## How the feed works
 
-- **Candidates** come from a pool of OpenAlex metadata that only grows. Each of the 29
+- **Candidates** come from a pool of OpenAlex metadata that only grows. Each of the 27
   topics is fetched from its own place in OpenAlex's taxonomy, and read one page deeper
   whenever a reader has nearly run through it, so no topic's feed ends. A frozen seed
   edition is the offline fallback.

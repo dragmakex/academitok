@@ -242,6 +242,55 @@ export const migrations: ReadonlyArray<Migration> = [
          'Chemistry', 'Health', 'Computer Science');
     `,
   },
+  // AI and Robotics are now part of Computer Science. Re-label what is
+  // already stored, including a reader's interests and remembered filters,
+  // rather than leave names this schema no longer accepts. The temporary
+  // function folds both old names into Computer Science in place and removes
+  // a duplicate that merger can create, preserving topic order.
+  {
+    id: "0004",
+    sql: `
+      CREATE FUNCTION pg_temp.merge_computing_topics(labels jsonb)
+      RETURNS jsonb LANGUAGE sql AS $merge$
+        WITH normalized AS (
+          SELECT CASE WHEN value IN ('AI', 'Robotics')
+               THEN 'Computer Science' ELSE value END AS topic,
+                 ordinality::int AS position
+          FROM jsonb_array_elements_text(labels) WITH ORDINALITY
+        ), unique_topics AS (
+          SELECT topic, min(position) AS position
+          FROM normalized GROUP BY topic
+        )
+        SELECT jsonb_agg(topic ORDER BY position) FROM unique_topics
+      $merge$;
+
+      UPDATE papers
+         SET topics = pg_temp.merge_computing_topics(topics)
+       WHERE source = 'openalex'
+         AND (topics ? 'AI' OR topics ? 'Robotics');
+
+      UPDATE reader_profiles
+         SET beats = pg_temp.merge_computing_topics(beats)
+       WHERE beats ? 'AI' OR beats ? 'Robotics';
+
+      UPDATE accounts
+         SET deck_query = jsonb_set(
+           jsonb_set(deck_query, '{topics}',
+             pg_temp.merge_computing_topics(deck_query -> 'topics')),
+           '{excludedTopics}',
+           pg_temp.merge_computing_topics(deck_query -> 'excludedTopics'))
+       WHERE deck_query IS NOT NULL
+         AND (deck_query -> 'topics' ? 'AI'
+           OR deck_query -> 'topics' ? 'Robotics'
+           OR deck_query -> 'excludedTopics' ? 'AI'
+           OR deck_query -> 'excludedTopics' ? 'Robotics');
+
+      DELETE FROM catalog_streams
+       WHERE topic IN ('AI', 'Robotics', 'Computer Science');
+
+      DROP FUNCTION pg_temp.merge_computing_topics(jsonb);
+    `,
+  },
 ]
 
 const createLedgerSql = `

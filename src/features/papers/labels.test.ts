@@ -43,7 +43,7 @@ describe("clippingTags", () => {
   it("prints the secondary topics before the source keywords", () => {
     expect(
       clippingTags({
-        topics: ["AI", "Health"],
+        topics: ["Computer Science", "Health"],
         tags: ["clinical triage", "calibration drift"],
       }),
     )
@@ -53,24 +53,24 @@ describe("clippingTags", () => {
   it("never repeats the kicker topic or a tag in another case", () => {
     expect(
       clippingTags({
-        topics: ["AI", "Robotics"],
-        tags: ["ai", "robotics", "Grasping", "grasping"],
+        topics: ["Computer Science", "Health"],
+        tags: ["computer science", "health", "Grasping", "grasping"],
       }),
     )
-      .toEqual(["Robotics", "Grasping"])
+      .toEqual(["Health", "Grasping"])
   })
 
-  it("stops at six tags", () => {
+  it("stops at ten tags, favouring secondary topics over source keywords", () => {
     expect(
       clippingTags({
-        topics: ["AI"],
-        tags: ["a", "b", "c", "d", "e", "f", "g", "h"],
+        topics: ["Computer Science", "Health"],
+        tags: ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k"],
       }),
     )
-      .toEqual(["a", "b", "c", "d", "e", "f"])
+      .toEqual(["Health", "a", "b", "c", "d", "e", "f", "g", "h", "i"])
   })
 
   it("prints nothing for a paper with one topic and no keywords", () => {
-    expect(clippingTags({ topics: ["AI"], tags: [] })).toEqual([])
+    expect(clippingTags({ topics: ["Computer Science"], tags: [] })).toEqual([])
   })
 })

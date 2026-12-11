@@ -75,7 +75,7 @@ const renderCompact = (filedByOthers: number | undefined) =>
       siteLabel="OpenAlex"
       citations={9}
       readMinutes={3}
-      topics={["AI"]}
+      topics={["Computer Science"]}
       tags={[]}
       externalUrl="https://example.com/notes"
       filedByOthers={filedByOthers}

@@ -81,6 +81,11 @@ const venueWork = (id: string, source: Record<string, unknown>) =>
       { display_name: "self-reflection" },
       { display_name: "chain-of-thought" },
       { display_name: "a sixth keyword" },
+      { display_name: "a seventh keyword" },
+      { display_name: "an eighth keyword" },
+      { display_name: "a ninth keyword" },
+      { display_name: "a tenth keyword" },
+      { display_name: "an eleventh keyword, not stored" },
     ],
   })
 
@@ -110,7 +115,7 @@ describe("OpenAlex abstract reconstruction", () => {
               primary_topic: classified(1210),
               topics: [classified(1210), classified(1202)],
             }),
-            // Artificial Intelligence is its own topic inside Computer Science.
+            // Artificial Intelligence stays within Computer Science.
             upstreamWork("W44", {
               primary_topic: classified(1702),
               topics: [classified(1702), classified(1710)],
@@ -136,7 +141,7 @@ describe("OpenAlex abstract reconstruction", () => {
     expect(page.papers.map((paper) => paper.topics)).toEqual([
       ["Archaeology", "History"],
       [],
-      ["AI", "Computer Science"],
+      ["Computer Science"],
       [],
     ])
   })
@@ -160,8 +165,9 @@ describe("OpenAlex abstract reconstruction", () => {
     expect(asked).toEqual(
       expect.arrayContaining([1703, 1705, 1802, 2614, 3309]),
     )
-    expect(asked).not.toContain(1702)
-    expect(asked).not.toContain(1707)
+    expect(asked).toContain(1702)
+    expect(asked).toContain(1707)
+    expect(asked).toContain(2207)
     expect(everything).not.toContain("primary_topic")
   })
 
@@ -332,6 +338,11 @@ describe("OpenAlex abstract reconstruction", () => {
       "verification",
       "self-reflection",
       "chain-of-thought",
+      "a sixth keyword",
+      "a seventh keyword",
+      "an eighth keyword",
+      "a ninth keyword",
+      "a tenth keyword",
     ])
   })
 })

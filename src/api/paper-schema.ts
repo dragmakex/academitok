@@ -1,7 +1,6 @@
 import * as Schema from "effect/Schema"
 
 export const Topic = Schema.Literals([
-  "AI",
   "Anthropology",
   "Archaeology",
   "Astronomy",
@@ -28,7 +27,6 @@ export const Topic = Schema.Literals([
   "Political Science",
   "Psychology",
   "Religion",
-  "Robotics",
   "Sociology",
 ])
 export type Topic = typeof Topic.Type

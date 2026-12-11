@@ -197,8 +197,8 @@ is here.
 - **Venue**: the journal or server the paper appeared in, printed by name under the byline
   (`Nature`, `arXiv`): no stamp, no standing claim. The pool still records whether the venue is in
   the CWTS core set (`established_journal`); the slide does not print it.
-- **Tags**: the topics the paper is filed under beyond the kicker, then up to five keywords the
-  source assigned; six at most, as pills clipped to one line so they never take height from the
+- **Tags**: the topics the paper is filed under beyond the kicker, then up to ten keywords the
+  source assigned; ten tags in total, as pills clipped to one line so they never take height from the
   abstract. In the deck each pill is a control that narrows the deck to its tag (§5.7).
 - **Source link**: "Read the paper" in the rail and a swipe to the left are the only ways out. The sheet is
   read, not pressed: a tap on the abstract does nothing, a double tap likes. A clipping without a
@@ -314,7 +314,7 @@ of tags and a year range. A paper is in it when its primary topic is one of the 
 chosen: any) and none of the hidden ones, it carries one of the tags, compared without case (none
 chosen: any), and its year lies from the From year through the To year (either blank: open). The
 filter sheet edits a draft: Order (For you · Latest · Most cited, segmented; absent on trending,
-whose order is the edition), Topics (29 pills, any number), Hide topics (the same 29; choosing a
+whose order is the edition), Topics (27 pills, any number), Hide topics (the same 27; choosing a
 topic in one list drops it from the other), From year and To year (four digits or blank; "Show
 papers" waits until both read as years in order), Tags (the ones picked up from papers), and
 reprints the deck once, on "Show papers". A tag pressed on a slide adds itself at once: a topic
@@ -385,7 +385,7 @@ only grows, one stream page at a time (§7).
 - Sources: **OpenAlex** (primary, metadata + inverted abstract), **arXiv** (P2, atom feed),
   **bioRxiv/medRxiv** (P2), **Crossref** (P2, DOI enrichment).
 - **A topic is a place in the source's taxonomy, not a search.** `src/lib/openalex-taxonomy.ts`
-  maps each of the 29 topics onto OpenAlex fields and subfields. One table serves both directions:
+  maps each of the 27 topics onto OpenAlex fields and subfields. One table serves both directions:
   it builds the filter a topic is fetched with (`primary_topic.subfield.id`: every subfield of the
   snapshot filed under the topic, one OR list of at most 100 values, Health's 68 the longest) and
   it files an arriving work under topics. A work's first topic is the home of its **primary**
@@ -425,7 +425,7 @@ only grows, one stream page at a time (§7).
   without: a page it could not otherwise fill, or the head of the edition's own stream when that
   was never read. Every later page, which the client asks for four slides ahead, may wait for two
   upstream pages. A cold pool is therefore filled by its first readers, two streams a page, and
-  never by one reader waiting for 29 topics.
+  never by one reader waiting for 27 topics.
 - Polite usage: `mailto` in the OpenAlex query, `api_key` when `OPENALEX_API_KEY` is set (without
   one every request shares a small daily budget with the whole network address), one concurrent
   request per host, exponential backoff (1s → 8s, 3 tries), hard 10s timeout, circuit-break a
@@ -817,9 +817,9 @@ Retire the todo template in a single cleanup commit after P0 ships.
    the new id has no history and nothing leads back to the old one, whose impressions age out
    in 90 days and whose reactions remain only as anonymous counts. An `RpcMiddleware` beside
    `RpcLogger` resolves the cookie into the `ReaderId` service the repository writes under.
-2. Topic taxonomy: settled: 29 research topics mapped onto OpenAlex fields and subfields
+2. Topic taxonomy: settled: 27 research topics mapped onto OpenAlex fields and subfields
    (`src/lib/openalex-taxonomy.ts`, §7). Revisit when P2 sources land: they will need their own
-   mapping onto the same 29.
+   mapping onto the same 27.
 3. Citation count as a quality signal biases toward old papers: currently damped by `log10`/3 and
    mixed with recency. Keep, measure, revisit if the feed feels archival.
 4. `Space` for next conflicts with page scroll expectations in embedded contexts. P0: deck owns the

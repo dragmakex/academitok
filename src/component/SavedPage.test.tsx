@@ -37,7 +37,7 @@ const clipping = {
     site: "OpenAlex",
     citations: 9,
     readMinutes: 3,
-    topics: ["AI" as const],
+    topics: ["Computer Science" as const],
     tags: [],
     externalUrl: "https://example.com/kept",
   },
@@ -189,7 +189,7 @@ test("topic choices omit saved counts and filter the populated shelf", async () 
   expect(
     filters.getByRole("button").elements().map((button) => button.textContent),
   )
-    .toEqual(["All", "AI", "Biology"])
+    .toEqual(["All", "Computer Science", "Biology"])
   await filters.getByRole("button", { name: "Biology", exact: true }).click()
   await expect
     .element(page.getByRole("link", { name: "Biology Paper", exact: true }))
