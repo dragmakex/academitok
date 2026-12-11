@@ -214,13 +214,13 @@ describe("papers application", () => {
         if (viewed === undefined) {
           throw new Error("missing first page")
         }
-        yield* repository.track({
+        yield* repository.track([{
           paperId: viewed.paper.id,
           position: first.items.length - 1,
           exploration: false,
           kind: "view",
           dwellMs: 0,
-        })
+        }])
         return [
           first,
           yield* getPaperFeedSnapshot(requestFor("repeat-b")),

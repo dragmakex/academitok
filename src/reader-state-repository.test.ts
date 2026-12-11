@@ -52,6 +52,12 @@ const pooledPaper = (
   source: "openalex" as const,
 })
 
+const event = (
+  paperId: string,
+  kind: "view" | "dwell" | "read-through",
+  dwellMs = 0,
+) => ({ paperId, kind, dwellMs, position: 0, exploration: false })
+
 const paperIds = (papers: ReadonlyArray<{ readonly id: string }>) =>
   papers.map((paper) => paper.id)
 
@@ -214,20 +220,20 @@ describe("ReaderStateRepository", () => {
         const repository = yield* ReaderStateRepository
         const state = yield* repository.load
         yield* repository.react({ paperId: "paper-3", kind: "like" })
-        yield* repository.track({
+        yield* repository.track([{
           paperId: "paper-3",
           kind: "view",
           dwellMs: 0,
           position: 4,
           exploration: true,
-        })
-        yield* repository.track({
+        }])
+        yield* repository.track([{
           paperId: "paper-3",
           kind: "dwell",
           dwellMs: 8_000,
           position: 4,
           exploration: true,
-        })
+        }])
         return state
       }),
     )
@@ -327,13 +333,13 @@ describe("ReaderStateRepository", () => {
       dataDir,
       Effect.gen(function*() {
         const repository = yield* ReaderStateRepository
-        yield* repository.track({
+        yield* repository.track([{
           paperId: "paper-1",
           kind: "read-through",
           dwellMs: 240_000,
           position: 2,
           exploration: false,
-        })
+        }])
         return yield* repository.load
       }),
     )
@@ -348,6 +354,43 @@ describe("ReaderStateRepository", () => {
         dwellMs: 240_000,
       }),
     ])
+  })
+
+  it("writes a flush of showings as the reader lived them, completing an earlier one", async () => {
+    const dataDir = await mkdtemp(join(tmpdir(), "academitok-flush-"))
+    directories.push(dataDir)
+
+    const state = await runWithDatabase(
+      dataDir,
+      Effect.gen(function*() {
+        const repository = yield* ReaderStateRepository
+        // An earlier flush ended on a showing not yet timed.
+        yield* repository.track([event("carried", "view")])
+        yield* repository.track([
+          event("carried", "dwell", 9_000),
+          event("read", "view"),
+          event("read", "dwell", 12_000),
+          event("glimpsed", "view"),
+          event("read", "read-through", 180_000),
+        ])
+        return yield* repository.load
+      }),
+    )
+    const told = (paperId: string) =>
+      state
+        .reactions
+        .filter((reaction) => reaction.paperId === paperId)
+        .map(({ dwellMs, kind }) => `${kind} ${dwellMs ?? "-"}`)
+        .sort()
+
+    // The late dwell completes the stored showing: one showing, not two.
+    expect(told("carried")).toEqual(["dwell 9000", "view -"])
+    expect(told("read")).toEqual([
+      "dwell 12000",
+      "read-through 180000",
+      "view -",
+    ])
+    expect(told("glimpsed")).toEqual(["view -"])
   })
 
   it("builds a reader's state from their newest showings and every mark that stands", async () => {

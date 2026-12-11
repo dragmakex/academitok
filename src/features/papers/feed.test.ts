@@ -822,13 +822,13 @@ describe("personal feed", () => {
       // One reader reads and likes two physics papers.
       yield* onboard
       for (const paperId of ["z-physics-0", "z-physics-1"]) {
-        yield* repository.track({
+        yield* repository.track([{
           paperId,
           kind: "view",
           dwellMs: 0,
           position: 0,
           exploration: false,
-        })
+        }])
         yield* repository.react({ paperId, kind: "like" })
       }
       const stranger = as("another-cookie-0001")
@@ -874,13 +874,13 @@ describe("seen papers", () => {
         ),
       )
       yield* onboard
-      yield* repository.track({
+      yield* repository.track([{
         paperId: "physics-0",
         kind: "view",
         dwellMs: 0,
         position: 0,
         exploration: false,
-      })
+      }])
     }))
     // Twenty days on: past the fortnight a view once counted for, and well
     // inside the ninety days an impression is kept.

@@ -453,9 +453,7 @@ export const trackPaperViews = (inputs: TrackPaperViewsInput) =>
   Effect
     .gen(function*() {
       const repository = yield* ReaderStateRepository
-      yield* Effect.forEach(inputs, (input) => repository.track(input), {
-        discard: true,
-      })
+      yield* repository.track(inputs)
     })
     .pipe(Effect.withSpan("impression.flush"))
 

@@ -674,7 +674,9 @@ no order, because the order is the edition.
 | `saved.list`      | `{cursor}`                                  | `FeedPage`                                  |
 
 Impressions are batched (flush on `visibilitychange` + every 10 events) so scrolling does not spam
-the server. `feed.next` is never called per reaction; the client keeps a 12-item queue.
+the server, and a flush is written in at most three statements whatever its size: a showing and
+the dwell that followed it are one row. `feed.next` is never called per reaction; the client
+keeps a 12-item queue.
 
 **Request ceiling.** Every RPC procedure spends from one token bucket per client: 240 calls,
 earned back evenly over a

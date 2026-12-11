@@ -117,9 +117,10 @@ type ReaderOperations = {
     readerId: string,
     input: ReactToPaperInput,
   ) => Promise<boolean>
+  /** Records one flush of a reader's showings, in the order they happened. */
   readonly track: (
     readerId: string,
-    input: TrackPaperViewInput,
+    inputs: ReadonlyArray<TrackPaperViewInput>,
   ) => Promise<void>
   readonly loadFeedSession: (
     readerId: string,
@@ -781,50 +782,108 @@ function makeStorage<
       })
       return active
     },
-    track: async (readerId, input) => {
-      // A read at the source is the reader's own act, not a showing, so it is
-      // stored with their reactions. It carries time spent, so the sweep
-      // deletes it with the impressions.
-      if (input.kind === "read-through") {
-        await db.insert(reactionsTable).values({
+    track: async (readerId, inputs) => {
+      // One flush is written in at most three statements, whatever its size:
+      // a showing and the dwell that followed it in the same flush are one
+      // row from the start.
+      type Showing = typeof impressionsTable.$inferInsert
+      const now = Date.now()
+      const shown: Array<Showing> = []
+      const undwelled = new Map<string, Showing>()
+      const late: Array<
+        { readonly input: TrackPaperViewInput; readonly at: Date }
+      > = []
+      const reads: Array<typeof reactionsTable.$inferInsert> = []
+
+      for (const [index, input] of inputs.entries()) {
+        // Events keep their order: a millisecond apart, the last one now.
+        const at = new Date(now - (inputs.length - 1 - index))
+        if (input.kind === "read-through") {
+          // A read at the source is the reader's own act, not a showing, so
+          // it is stored with their reactions. It carries time spent, so the
+          // sweep deletes it with the impressions.
+          reads.push({
+            id: randomUUID(),
+            readerId,
+            paperId: input.paperId,
+            kind: input.kind,
+            active: true,
+            dwellMs: input.dwellMs,
+            createdAt: at,
+          })
+          continue
+        }
+        if (input.kind === "dwell") {
+          const pending = undwelled.get(input.paperId)
+          if (pending === undefined) {
+            late.push({ input, at })
+          } else {
+            pending.dwellMs = input.dwellMs
+            undwelled.delete(input.paperId)
+          }
+          continue
+        }
+        const showing: Showing = {
           id: randomUUID(),
           readerId,
           paperId: input.paperId,
-          kind: input.kind,
-          active: true,
-          dwellMs: input.dwellMs,
-          createdAt: new Date(),
-        })
-        return
+          shownAt: at,
+          dwellMs: null,
+          position: input.position,
+          exploration: input.exploration,
+        }
+        shown.push(showing)
+        undwelled.set(input.paperId, showing)
       }
-      const impression = input.kind === "view"
-        ? undefined
-        : await db
-          .select()
-          .from(impressionsTable)
-          .where(and(
-            eq(impressionsTable.readerId, readerId),
-            eq(impressionsTable.paperId, input.paperId),
-            isNull(impressionsTable.dwellMs),
-          ))
-          .orderBy(desc(impressionsTable.shownAt))
-          .limit(1)
-          .then(([row]) => row)
-      if (impression === undefined) {
-        await db.insert(impressionsTable).values({
-          id: randomUUID(),
+
+      // A dwell whose showing arrived in an earlier flush completes that
+      // stored showing: the newest one of the paper still without a dwell.
+      const waiting = late.length === 0 ? [] : await db
+        .selectDistinctOn([impressionsTable.paperId], {
+          id: impressionsTable.id,
+          paperId: impressionsTable.paperId,
+        })
+        .from(impressionsTable)
+        .where(and(
+          eq(impressionsTable.readerId, readerId),
+          inArray(
+            impressionsTable.paperId,
+            late.map(({ input }) => input.paperId),
+          ),
+          isNull(impressionsTable.dwellMs),
+        ))
+        .orderBy(impressionsTable.paperId, desc(impressionsTable.shownAt))
+      const stored = new Map(
+        waiting.map((row) => [row.paperId, row.id] as const),
+      )
+      for (const { at, input } of late) {
+        // A stored showing takes one dwell; a second is a showing of its own.
+        const id = stored.get(input.paperId) ?? randomUUID()
+        stored.delete(input.paperId)
+        shown.push({
+          id,
           readerId,
           paperId: input.paperId,
-          shownAt: new Date(),
-          dwellMs: input.kind === "view" ? null : input.dwellMs,
+          shownAt: at,
+          dwellMs: input.dwellMs,
           position: input.position,
           exploration: input.exploration,
         })
-      } else {
+      }
+
+      if (shown.length > 0) {
+        // On a stored showing only the dwell is written; the rest of the row
+        // stands as it was shown.
         await db
-          .update(impressionsTable)
-          .set({ dwellMs: input.dwellMs })
-          .where(eq(impressionsTable.id, impression.id))
+          .insert(impressionsTable)
+          .values(shown)
+          .onConflictDoUpdate({
+            target: impressionsTable.id,
+            set: { dwellMs: sql`excluded.dwell_ms` },
+          })
+      }
+      if (reads.length > 0) {
+        await db.insert(reactionsTable).values(reads)
       }
     },
     savedByReaders: (paperId) => readersOf("bookmark", paperId, identified),
