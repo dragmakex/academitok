@@ -112,6 +112,8 @@ export const registry = {
       "First-visit gesture coach — blurs the page and sweeps a fingertip with a left arrow to show, without words, that a swipe opens the paper; takes no press so the reader's own swipe goes through",
     "components/ShortcutSheet.tsx":
       "Keyboard reference sheet — key/action list on the shared Dialog, rendered from the deck binding table",
+    "components/KofiButton.tsx":
+      "Ko-fi donation link — wraps Ko-fi's own button image at the 44pt control height with the shared focus ring, so route code never styles a native img or anchor",
   },
 } as const
 

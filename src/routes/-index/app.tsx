@@ -13,6 +13,7 @@ import { FeedDeck } from "@/design-system/components/FeedDeck"
 import { FeedStateSlide } from "@/design-system/components/FeedStateSlide"
 import { IconButton } from "@/design-system/components/IconButton"
 import { IntroSheet } from "@/design-system/components/IntroSheet"
+import { KofiButton } from "@/design-system/components/KofiButton"
 import { LinkButton } from "@/design-system/components/LinkButton"
 import type { MastheadMenu } from "@/design-system/components/Masthead"
 import { Notice, type NoticeAction } from "@/design-system/components/Notice"
@@ -917,6 +918,7 @@ export function App() {
               {email}
             </Text>
           )}
+          <KofiButton href="https://ko-fi.com/godsticky" />
           <LinkButton block variant="ghost" href="/privacy">
             Privacy and contact
           </LinkButton>

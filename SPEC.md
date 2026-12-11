@@ -292,8 +292,9 @@ The newspaper is the look; Apple's Human Interface Guidelines are the floor unde
   Every printed page (`/saved`, `/paper/$id`, `/privacy`, sign-in, not found, error): a back
   control at the leading edge named for its destination ("For you"), the page's one extra
   action trailing.
-- **The desk is two buttons and a link.** Sign in (or Sign out, the address under it), Share
-  AcademiTok, which opens the share sheet or copies the link, and Privacy and contact. Close is
+- **The desk is two buttons, a link and a coffee.** Sign in (or Sign out, the address under it),
+  Share AcademiTok, which opens the share sheet or copies the link, Ko-fi's own red "Buy me a
+  coffee" button (served same-origin from `public/kofi.png`), and Privacy and contact. Close is
   the only thing above them. Filters open from the line under the nameplate and saved papers
   from the nameplate, and from nowhere else; Trending is a tab under the nameplate.
 - **Pop-ups are one sheet.** The welcome card, the filter sheet, the sign-in sheet and the shortcut
