@@ -202,13 +202,19 @@ type ReaderStateRepositoryShape =
 
 const decodeReaderState = Schema.decodeUnknownSync(ReaderState)
 const defaultReaderId = "singleton"
-/** Sessions idle for longer than this are swept on the next feed request. */
+/** Sessions idle for longer than this are no longer read, and are swept. */
 const feedSessionTtlMs = 24 * 60 * 60 * 1000
 /**
  * Impressions are retained this long (SPEC §6), and so is a read at the
  * source, which carries time spent. Every other reaction is kept.
  */
 const impressionTtlMs = 90 * 24 * 60 * 60 * 1000
+/**
+ * How often one server process sweeps what has outlived its keep. The limits
+ * are a day and 90 days, so an hour is prompt; between sweeps a page does not
+ * wait on three deletes that find nothing.
+ */
+const sweepEveryMs = 60 * 60 * 1000
 /**
  * Retention boundary for impressions.
  * @param now - Current time.
@@ -568,38 +574,52 @@ function makeStorage<
     return Object.fromEntries(rows.map((row) => [row.paperId, row.readers]))
   }
 
+  /** When this process last swept, in epoch milliseconds; zero before it has. */
+  let sweptAt = 0
+
   return {
     ...adapter,
     loadFeedSession: async (readerId, sessionId) => {
-      // Expired sessions go here, once per feed request, and so does what the
-      // privacy notice says is deleted after 90 days: impressions, and reads
-      // at the source, which carry time spent. No other reaction is swept.
       const now = new Date()
-      await db
-        .delete(feedSessionsTable)
-        .where(
-          lt(
-            feedSessionsTable.updatedAt,
-            new Date(now.getTime() - feedSessionTtlMs),
-          ),
-        )
-      await db
-        .delete(impressionsTable)
-        .where(lt(impressionsTable.shownAt, impressionCutoff(now)))
-      await db
-        .delete(reactionsTable)
-        .where(and(
-          // Spelled out, not bound, so the planner sees the predicate of the
-          // index that holds read-throughs by age.
-          sql`${reactionsTable.kind} = 'read-through'`,
-          lt(reactionsTable.createdAt, impressionCutoff(now)),
-        ))
+      const liveSince = new Date(now.getTime() - feedSessionTtlMs)
+      // What has outlived its keep is deleted here, at most once an hour per
+      // process: expired sessions, and what the privacy notice says is deleted
+      // after 90 days, which is impressions and reads at the source (they
+      // carry time spent). No other reaction is swept. A sweep that fails is
+      // tried again by the next request.
+      if (now.getTime() - sweptAt >= sweepEveryMs) {
+        const previous = sweptAt
+        sweptAt = now.getTime()
+        try {
+          await Promise.all([
+            db
+              .delete(feedSessionsTable)
+              .where(lt(feedSessionsTable.updatedAt, liveSince)),
+            db
+              .delete(impressionsTable)
+              .where(lt(impressionsTable.shownAt, impressionCutoff(now))),
+            db
+              .delete(reactionsTable)
+              .where(and(
+                // Spelled out, not bound, so the planner sees the predicate
+                // of the index that holds read-throughs by age.
+                sql`${reactionsTable.kind} = 'read-through'`,
+                lt(reactionsTable.createdAt, impressionCutoff(now)),
+              )),
+          ])
+        } catch (error) {
+          sweptAt = previous
+          throw error
+        }
+      }
       const row = await db
         .select()
         .from(feedSessionsTable)
         .where(and(
           eq(feedSessionsTable.id, sessionId),
           eq(feedSessionsTable.readerId, readerId),
+          // An expired session is not read, whether or not it is swept yet.
+          gte(feedSessionsTable.updatedAt, liveSince),
         ))
         .limit(1)
         .then(([found]) => found)

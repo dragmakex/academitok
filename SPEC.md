@@ -379,7 +379,8 @@ teaser sweep of §7, is a boot step that runs after the migrations, not a migrat
 
 Retention: impressions 90 days, and with them a `read-through`, which carries time spent; every
 other reaction forever; papers forever. The pool does not expire: it only grows, one stream page
-at a time (§7).
+at a time (§7). What is past its keep is deleted by a sweep that a feed request triggers, at
+most once an hour in each server process.
 
 The state a page is ranked from is a slice of a reader's record: the newest 512 impressions,
 the newest 512 opens and reads at the source, and the newest state of every like, save, hide
@@ -808,7 +809,7 @@ onboarding picks, `WHY THIS` from real terms, feed-health metrics wired to PostH
 
 A feed page carries a session id that the server owns: `feed_sessions` stores the papers already
 emitted for that session plus the last cursor, so a stale client cursor cannot reintroduce a paper.
-Sessions idle for 24 hours are swept on the next feed request.
+A session idle for 24 hours is not read again, and goes with the next sweep (§6).
 
 The catalog pool lives in `papers` and is read per reader: a feed page asks it for papers that
 reader has not been shown, and the catalog reads a topic's stream one page deeper when fewer than

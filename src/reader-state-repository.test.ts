@@ -19,7 +19,7 @@ import { spawn } from "node:child_process"
 import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { basename, dirname, join } from "node:path"
-import { afterEach, describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 
 const directories: Array<string> = []
 
@@ -739,6 +739,57 @@ describe("ReaderStateRepository", () => {
     }
     expect(afterFirst).toEqual(kept)
     expect(afterSecond).toEqual(kept)
+  })
+
+  it("sweeps at most once an hour in one process, and reads no expired session meanwhile", async () => {
+    const dataDir = await mkdtemp(join(tmpdir(), "academitok-sweep-gate-"))
+    directories.push(dataDir)
+    const minute = 60 * 1000
+    const day = 24 * 60 * minute
+    const start = Date.UTC(2026, 0, 1)
+
+    vi.useFakeTimers({ toFake: ["Date"] })
+    try {
+      vi.setSystemTime(start)
+      const seen = await runWithDatabase(
+        dataDir,
+        Effect.gen(function*() {
+          const repository = yield* ReaderStateRepository
+          const shown = Effect.map(
+            repository.load,
+            (state) =>
+              state.reactions.some(({ paperId }) => paperId === "paper-1"),
+          )
+          yield* repository.track([event("paper-1", "view")])
+          vi.setSystemTime(start + 89 * day)
+          yield* repository.saveFeedSession("reading", ["paper-1"], null)
+
+          // Half an hour before the showing turns 90 days old, and the
+          // session a day: the process's first sweep keeps both.
+          vi.setSystemTime(start + 90 * day - 30 * minute)
+          const live = yield* repository.loadFeedSession("reading")
+          const early = yield* shown
+          // Forty minutes on both are past their keep and the hour is not up.
+          vi.setSystemTime(start + 90 * day + 10 * minute)
+          const expired = yield* repository.loadFeedSession("reading")
+          const waiting = yield* shown
+          // Once the hour is up, the next request sweeps.
+          vi.setSystemTime(start + 90 * day + 30 * minute)
+          yield* repository.loadFeedSession("reading")
+          return { live, early, expired, waiting, swept: yield* shown }
+        }),
+      )
+
+      expect(seen).toEqual({
+        live: ["paper-1"],
+        early: true,
+        expired: [],
+        waiting: true,
+        swept: false,
+      })
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it("keeps a local paper pool so saved papers resolve by id", async () => {
