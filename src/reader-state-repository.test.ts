@@ -580,7 +580,7 @@ describe("ReaderStateRepository", () => {
     )
   })
 
-  it("sweeps impressions older than 90 days and keeps reactions", async () => {
+  it("sweeps impressions and reads at the source older than 90 days and keeps other reactions", async () => {
     const dataDir = await mkdtemp(join(tmpdir(), "academitok-retention-"))
     directories.push(dataDir)
 
@@ -605,9 +605,14 @@ describe("ReaderStateRepository", () => {
         ('recent-impression', 'singleton', 'paper-recent',
           now() - interval '89 days', 5000, 1, false);
       INSERT INTO reactions
-        (id, reader_id, paper_id, kind, active, created_at)
-      VALUES ('old-reaction', 'singleton', 'paper-old', 'like', true,
-        now() - interval '400 days');
+        (id, reader_id, paper_id, kind, active, dwell_ms, created_at)
+      VALUES
+        ('old-reaction', 'singleton', 'paper-old', 'like', true, NULL,
+          now() - interval '400 days'),
+        ('old-read', 'singleton', 'paper-old', 'read-through', true, 240000,
+          now() - interval '91 days'),
+        ('recent-read', 'singleton', 'paper-recent', 'read-through', true,
+          240000, now() - interval '89 days');
     `)
     await seeding.close()
 
@@ -627,7 +632,7 @@ describe("ReaderStateRepository", () => {
 
     const kept = {
       impressions: ["recent-impression"],
-      reactions: ["old-reaction"],
+      reactions: ["old-reaction", "recent-read"],
     }
     expect(afterFirst).toEqual(kept)
     expect(afterSecond).toEqual(kept)

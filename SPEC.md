@@ -377,8 +377,9 @@ on it and then skips, or applies the migration itself if the first rolled back. 
 ignores ledger ids it does not know, so a rollback boots. Work that belongs to every start, the
 teaser sweep of §7, is a boot step that runs after the migrations, not a migration.
 
-Retention: impressions 90 days, reactions forever, papers forever. The pool does not expire: it
-only grows, one stream page at a time (§7).
+Retention: impressions 90 days, and with them a `read-through`, which carries time spent; every
+other reaction forever; papers forever. The pool does not expire: it only grows, one stream page
+at a time (§7).
 
 ## 7. Ingestion (`PaperCatalog` Effect service)
 
@@ -539,8 +540,9 @@ The ladder (`src/features/papers/engagement.ts`) is X's weights
 Time on a slide and time at the source are two events. A `dwell` is time the slide was visible and
 stops earning at 30s, so a slide left open is worth 3.7 however long it stays there. A
 `read-through` is sent only when the reader opened the source and came back after 60s or more; it
-is the away read above and is stored with the reader's reactions, which are kept, not with the
-impression, which is swept. A dismissal replaces everything else the reader did with that paper.
+is the away read above. It is stored as a reaction but carries time spent, so it is deleted with
+the impressions at 90 days (§6). A dismissal replaces everything else the reader did with that
+paper.
 
 **Departures from X, each deliberate.**
 

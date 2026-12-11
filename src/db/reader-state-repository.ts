@@ -35,6 +35,7 @@ import {
   lt,
   ne,
   type SQL,
+  sql,
 } from "drizzle-orm"
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core"
 import { drizzle as drizzlePglite } from "drizzle-orm/pglite"
@@ -195,7 +196,10 @@ const decodeReaderState = Schema.decodeUnknownSync(ReaderState)
 const defaultReaderId = "singleton"
 /** Sessions idle for longer than this are swept on the next feed request. */
 const feedSessionTtlMs = 24 * 60 * 60 * 1000
-/** Impressions are retained this long (SPEC §6); reactions are kept forever. */
+/**
+ * Impressions are retained this long (SPEC §6), and so is a read at the
+ * source, which carries time spent. Every other reaction is kept.
+ */
 const impressionTtlMs = 90 * 24 * 60 * 60 * 1000
 /**
  * Retention boundary for impressions.
@@ -531,8 +535,9 @@ function makeStorage<
   return {
     ...adapter,
     loadFeedSession: async (readerId, sessionId) => {
-      // Expired sessions and impressions go here, once per feed request;
-      // reactions are never swept.
+      // Expired sessions go here, once per feed request, and so does what the
+      // privacy notice says is deleted after 90 days: impressions, and reads
+      // at the source, which carry time spent. No other reaction is swept.
       const now = new Date()
       await db
         .delete(feedSessionsTable)
@@ -545,6 +550,14 @@ function makeStorage<
       await db
         .delete(impressionsTable)
         .where(lt(impressionsTable.shownAt, impressionCutoff(now)))
+      await db
+        .delete(reactionsTable)
+        .where(and(
+          // Spelled out, not bound, so the planner sees the predicate of the
+          // index that holds read-throughs by age.
+          sql`${reactionsTable.kind} = 'read-through'`,
+          lt(reactionsTable.createdAt, impressionCutoff(now)),
+        ))
       const row = await db
         .select()
         .from(feedSessionsTable)
@@ -715,8 +728,9 @@ function makeStorage<
       return active
     },
     track: async (readerId, input) => {
-      // A read at the source is the reader's own act, not a showing: it is
-      // kept with their reactions, which outlive the impression it followed.
+      // A read at the source is the reader's own act, not a showing, so it is
+      // stored with their reactions. It carries time spent, so the sweep
+      // deletes it with the impressions.
       if (input.kind === "read-through") {
         await db.insert(reactionsTable).values({
           id: randomUUID(),

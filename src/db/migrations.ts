@@ -248,6 +248,17 @@ export const migrations: ReadonlyArray<Migration> = [
   // be told from it. Stored impressions keep their dwell; from here on a
   // dwell is time on the slide and nothing else.
   { id: "0004", sql: "ALTER TABLE reactions ADD COLUMN dwell_ms integer" },
+  // A read at the source carries time spent, and the privacy notice says time
+  // spent is deleted after 90 days. It is swept with the impressions on each
+  // feed request, so the sweep must find the old ones without reading every
+  // reaction: this index holds read-throughs only, by age.
+  {
+    id: "0005",
+    sql: `
+      CREATE INDEX reactions_read_through_created_idx
+        ON reactions (created_at) WHERE kind = 'read-through'
+    `,
+  },
 ]
 
 const createLedgerSql = `
