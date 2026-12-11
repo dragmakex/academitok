@@ -11,7 +11,7 @@
  * the Grafana LAOS stack. Both can be active simultaneously.
  *
  * @see https://github.com/getsentry/sentry-javascript/tree/develop/packages/effect
- * @see docs/guides/observability-setup.md — LAOS stack integration
+ * @see docs/guides/observability-setup.md: LAOS stack integration
  */
 
 import * as Sentry from "@sentry/effect/server"
@@ -34,7 +34,7 @@ export interface SentryConfig {
  *
  * Composes: base SDK + tracer + logger + metrics
  *
- * Pattern: Layer.mergeAll — combines multiple layers into one.
+ * Pattern: Layer.mergeAll: combines multiple layers into one.
  *
  * @param config - Sentry configuration
  * @returns Layer that provides Sentry integration
@@ -62,7 +62,7 @@ export const makeSentryLive = (config: SentryConfig): Layer.Layer<never> =>
  * Reads SENTRY_DSN, NODE_ENV, and SENTRY_TRACES_SAMPLE_RATE from environment.
  * Returns Layer.empty if SENTRY_DSN is not configured (safe for local dev).
  *
- * Pattern: Layer.unwrap — unwrap Layer from Effect that reads config.
+ * Pattern: Layer.unwrap: unwrap Layer from Effect that reads config.
  */
 export const SentryLive: Layer.Layer<never, Config.ConfigError> = Effect
   .gen(
@@ -72,7 +72,7 @@ export const SentryLive: Layer.Layer<never, Config.ConfigError> = Effect
       )
 
       if (!dsn) {
-        // Return empty layer if no DSN configured — safe for local development
+        // Return empty layer if no DSN configured, safe for local development
         return Layer.empty
       }
 

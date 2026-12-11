@@ -242,18 +242,67 @@ export const migrations: ReadonlyArray<Migration> = [
          'Chemistry', 'Health', 'Computer Science');
     `,
   },
+  // AI and Robotics are now part of Computer Science. Re-label what is
+  // already stored, including a reader's interests and remembered filters,
+  // rather than leave names this schema no longer accepts. The temporary
+  // function folds both old names into Computer Science in place and removes
+  // a duplicate that merger can create, preserving topic order.
+  {
+    id: "0004",
+    sql: `
+      CREATE FUNCTION pg_temp.merge_computing_topics(labels jsonb)
+      RETURNS jsonb LANGUAGE sql AS $merge$
+        WITH normalized AS (
+          SELECT CASE WHEN value IN ('AI', 'Robotics')
+               THEN 'Computer Science' ELSE value END AS topic,
+                 ordinality::int AS position
+          FROM jsonb_array_elements_text(labels) WITH ORDINALITY
+        ), unique_topics AS (
+          SELECT topic, min(position) AS position
+          FROM normalized GROUP BY topic
+        )
+        SELECT jsonb_agg(topic ORDER BY position) FROM unique_topics
+      $merge$;
+
+      UPDATE papers
+         SET topics = pg_temp.merge_computing_topics(topics)
+       WHERE source = 'openalex'
+         AND (topics ? 'AI' OR topics ? 'Robotics');
+
+      UPDATE reader_profiles
+         SET beats = pg_temp.merge_computing_topics(beats)
+       WHERE beats ? 'AI' OR beats ? 'Robotics';
+
+      UPDATE accounts
+         SET deck_query = jsonb_set(
+           jsonb_set(deck_query, '{topics}',
+             pg_temp.merge_computing_topics(deck_query -> 'topics')),
+           '{excludedTopics}',
+           pg_temp.merge_computing_topics(deck_query -> 'excludedTopics'))
+       WHERE deck_query IS NOT NULL
+         AND (deck_query -> 'topics' ? 'AI'
+           OR deck_query -> 'topics' ? 'Robotics'
+           OR deck_query -> 'excludedTopics' ? 'AI'
+           OR deck_query -> 'excludedTopics' ? 'Robotics');
+
+      DELETE FROM catalog_streams
+       WHERE topic IN ('AI', 'Robotics', 'Computer Science');
+
+      DROP FUNCTION pg_temp.merge_computing_topics(jsonb);
+    `,
+  },
   // A read at the source is its own reaction, kept with the reader's other
   // deliberate acts, and carries how long it lasted. Until now it was stored
   // as an impression's dwell, where a slide left open for a minute could not
   // be told from it. Stored impressions keep their dwell; from here on a
   // dwell is time on the slide and nothing else.
-  { id: "0004", sql: "ALTER TABLE reactions ADD COLUMN dwell_ms integer" },
+  { id: "0005", sql: "ALTER TABLE reactions ADD COLUMN dwell_ms integer" },
   // A read at the source carries time spent, and the privacy notice says time
   // spent is deleted after 90 days. It is swept with the impressions on each
   // feed request, so the sweep must find the old ones without reading every
   // reaction: this index holds read-throughs only, by age.
   {
-    id: "0005",
+    id: "0006",
     sql: `
       CREATE INDEX reactions_read_through_created_idx
         ON reactions (created_at) WHERE kind = 'read-through'
@@ -264,7 +313,7 @@ export const migrations: ReadonlyArray<Migration> = [
   // and whether their newest mark on it stands. Both questions lead with the
   // reader and the paper, which no index did.
   {
-    id: "0006",
+    id: "0007",
     sql: `
       CREATE INDEX impressions_reader_paper_idx
         ON impressions (reader_id, paper_id);
@@ -273,7 +322,7 @@ export const migrations: ReadonlyArray<Migration> = [
     `,
   },
   {
-    id: "0007",
+    id: "0008",
     sql: `
       ALTER TABLE papers ADD COLUMN search_vector tsvector
         GENERATED ALWAYS AS (
@@ -284,7 +333,7 @@ export const migrations: ReadonlyArray<Migration> = [
     `,
   },
   {
-    id: "0008",
+    id: "0009",
     sql: `CREATE INDEX reactions_created_idx ON reactions (created_at);`,
   },
 ]

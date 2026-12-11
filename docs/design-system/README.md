@@ -16,15 +16,15 @@ Application code does not touch it.
 
 1. Read the design-system docs in this directory.
 2. Inspect the source of truth under `src/design-system/**`.
-3. Compose from primitives and components — do not create thin wrappers.
+3. Compose from primitives and components: do not create thin wrappers.
 4. Run `bun run lint:design-system` to verify the contract.
 
 ## Document map
 
-- `docs/design-system/rules.md` — hard DO / NEVER policy
-- `docs/design-system/tokens.md` — semantic visual language and token roles
-- `docs/design-system/patterns.md` — composition patterns (read this first for UI work)
-- `docs/design-system/enforcement.md` — local, staged, and CI enforcement contract
+- `docs/design-system/rules.md`: hard DO / NEVER policy
+- `docs/design-system/tokens.md`: semantic visual language and token roles
+- `docs/design-system/patterns.md`: composition patterns (read this first for UI work)
+- `docs/design-system/enforcement.md`: local, staged, and CI enforcement contract
 
 ## Inventory
 
@@ -82,16 +82,16 @@ See `docs/design-system/patterns.md` for examples.
 ### Component registry
 
 Every file under `src/design-system/` must be registered in `src/design-system/registry.ts`
-with a justification. The linter enforces this — unregistered files fail the build.
+with a justification. The linter enforces this: unregistered files fail the build.
 
 Before adding a new component, apply the decision framework in `docs/design-system/rules.md`.
 
 ## Source of truth
 
-- `src/design-system/foundation/**` — utility functions and token maps
-- `src/design-system/primitives/**` — layout primitives
-- `src/design-system/components/**` — semantic UI components
-- `src/styles.css` — Tailwind `@theme` tokens and base resets
+- `src/design-system/foundation/**`: utility functions and token maps
+- `src/design-system/primitives/**`: layout primitives
+- `src/design-system/components/**`: semantic UI components
+- `src/styles.css`: Tailwind `@theme` tokens and base resets
 
 ## Architecture
 

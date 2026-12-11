@@ -131,7 +131,7 @@ const rivalOf = (work: Work, home: Topic) => {
 }
 
 const percent = (part: number, whole: number) =>
-  whole === 0 ? "–" : `${Math.round((part / whole) * 100)}%`
+  whole === 0 ? "-" : `${Math.round((part / whole) * 100)}%`
 
 const median = (numbers: ReadonlyArray<number>) => {
   const sorted = [...numbers].sort((left, right) => left - right)
@@ -187,7 +187,7 @@ for (const topic of Topic.literals) {
     `| ${topic} | ${works.length} | ${top} | ${median(scores).toFixed(2)} | ${
       percent(scores.filter((score) => score < 0.9).length, scores.length)
     } | ${percent(contested, works.length)} | ${
-      mainRivals || "–"
+      mainRivals || "-"
     } | ${strays} |`,
   )
 }

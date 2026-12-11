@@ -3,7 +3,13 @@ import type { ReactNode } from "react"
 
 type CardProps = {
   readonly children: ReactNode
-  readonly tone?: "default" | "subtle" | "accent" | "danger" | undefined
+  readonly tone?:
+    | "default"
+    | "subtle"
+    | "accent"
+    | "danger"
+    | "bare"
+    | undefined
 }
 
 /**

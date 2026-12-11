@@ -24,7 +24,7 @@ export const mailBody = (url: string): string =>
     url,
     "",
     "The link works once and expires in 15 minutes.",
-    "If you did not ask for it, ignore this mail — nothing changes.",
+    "If you did not ask for it, ignore this mail. Nothing changes.",
   ]
     .join("\n")
 

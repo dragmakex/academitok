@@ -20,7 +20,7 @@ const fixture = (id: string, overrides: Partial<Paper> = {}): Paper => ({
   publishedOn: "2024-04-01",
   venue: "Research Journal",
   establishedJournal: false,
-  topics: ["AI"],
+  topics: ["Computer Science"],
   tags: ["Optics"],
   access: "open",
   citations: 0,
@@ -37,7 +37,7 @@ const request: PoolRelated = {
   taste: { terms: ["quantum", "lattice"], authors: ["Ada Researcher"] },
   filter: {
     ...everyPaper,
-    topics: ["AI"],
+    topics: ["Computer Science"],
     tags: ["oPtIcS"],
     fromYear: 2020,
     toYear: 2026,
@@ -90,7 +90,7 @@ afterAll(async () => {
 describe("personalised pool retrieval", () => {
   it("retrieves low-citation content and authors outside the normal window", async () => {
     const normal = await pool.candidates({
-      topics: ["AI"],
+      topics: ["Computer Science"],
       tags: [],
       perTopic: 1,
       ranking: "citations",

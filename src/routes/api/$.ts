@@ -175,7 +175,7 @@ export const ReadyRoute = HttpRouter.add(
 )
 
 /**
- * Development console logger — provides pretty console output alongside OTLP.
+ * Development console logger: provides pretty console output alongside OTLP.
  * In production, only OTLP logs are emitted (ObservabilityLive replaces the
  * default logger).
  */
@@ -186,15 +186,15 @@ const DevConsoleLive = process.env.NODE_ENV === "development"
 const ObservabilityRuntimeLive = Layer.orDie(ObservabilityLive)
 
 /**
- * Server runtime composition — Sentry + OTEL + Console.
+ * Server runtime composition: Sentry + OTEL + Console.
  *
  * **Sentry** (@sentry/effect): Errors and distributed traces to Sentry backend.
  * **OTEL** (ObservabilityLive): Traces to Tempo, Logs to Loki (Grafana stack).
  *
- * These are complementary — Sentry captures errors with rich context for
+ * These are complementary: Sentry captures errors with rich context for
  * debugging, while OTEL provides full observability in Grafana dashboards.
  *
- * Pattern: Layer.provideMerge — merges multiple service layers into runtime.
+ * Pattern: Layer.provideMerge: merges multiple service layers into runtime.
  */
 export const ServerRuntimeLive = Layer
   .mergeAll(PapersApplicationLive, AuthLive)

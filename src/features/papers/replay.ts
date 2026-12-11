@@ -107,7 +107,7 @@ const metricsOf = (
  *
  * @param papers - Known candidate content, with unique paper IDs.
  * @param events - One reader's timestamped events, in any order; at most one profile per timestamp.
- * @param maxEvaluations - Evaluate the first N eligible targets (0–1000), default 100.
+ * @param maxEvaluations - Evaluate the first N eligible targets (0 to 1000), default 100.
  * @returns Paired single-relevant-item metrics and auditable counts; empty metrics are zero.
  */
 export function evaluateReplay(

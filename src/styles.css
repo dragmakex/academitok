@@ -4,7 +4,7 @@
  * Broadsheet print tokens.
  *
  * The interface is an ink-on-white newspaper: no tints, no gradients, no
- * shadows. Depth comes from rule weight only — 1px hairline inside a module,
+ * shadows. Depth comes from rule weight only: 1px hairline inside a module,
  * 2px at module boundaries. Two spot inks mark what a reader gave a paper:
  * red for a like (and a skipped pick), blue for a save (and a kept pick).
  */

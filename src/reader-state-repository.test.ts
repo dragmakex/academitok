@@ -31,7 +31,7 @@ const fullAbstract = (id: string) =>
 // A dated pool paper; only what a window ranks and filters by varies.
 const pooledPaper = (
   id: string,
-  topics: ReadonlyArray<"AI" | "Health" | "Physics">,
+  topics: ReadonlyArray<"Computer Science" | "Health" | "Physics">,
   citations: number,
   publishedOn: string | undefined = "2025-06-01",
 ) => ({
@@ -184,7 +184,7 @@ describe("ReaderStateRepository", () => {
       profile: {
         name: "Ada",
         institution: "MIT",
-        interests: ["AI", "Robotics"],
+        interests: ["Computer Science", "Health"],
       },
       reactions: [
         {
@@ -252,7 +252,7 @@ describe("ReaderStateRepository", () => {
         return yield* repository.load
       }),
     )
-    expect(restarted.profile?.interests).toEqual(["AI", "Robotics"])
+    expect(restarted.profile?.interests).toEqual(["Computer Science", "Health"])
     expect(restarted.reactions).toEqual(expect.arrayContaining([
       expect.objectContaining({
         paperId: "paper-1",
@@ -805,7 +805,7 @@ describe("ReaderStateRepository", () => {
       year: 2025,
       venue: "Pool Journal",
       establishedJournal: true,
-      topics: ["AI"],
+      topics: ["Computer Science"],
       tags: ["pooling", "caches"],
       access: "institution",
       allowedInstitutions: ["MIT"],
@@ -845,7 +845,7 @@ describe("ReaderStateRepository", () => {
   it("reads a paper from memory until it is stored again", async () => {
     const dataDir = await mkdtemp(join(tmpdir(), "academitok-pool-memory-"))
     directories.push(dataDir)
-    const fetched = pooledPaper("refetched", ["AI"], 10)
+    const fetched = pooledPaper("refetched", ["Computer Science"], 10)
 
     const read = await runWithDatabase(
       dataDir,
@@ -857,7 +857,7 @@ describe("ReaderStateRepository", () => {
         yield* repository.savePapers([{ ...fetched, citations: 11 }])
         const [refetched] = yield* repository.papersByIds(["refetched"])
         const [offered] = yield* repository.candidatePapers({
-          topics: ["AI"],
+          topics: ["Computer Science"],
           tags: [],
           perTopic: 5,
           ranking: "citations",
@@ -889,22 +889,31 @@ describe("ReaderStateRepository", () => {
       Effect.gen(function*() {
         const repository = yield* ReaderStateRepository
         yield* repository.savePapers([
-          pooledPaper("ai-top", ["AI"], 900),
-          pooledPaper("ai-seen", ["AI"], 800, "2025-06-02"),
+          pooledPaper("ai-top", ["Computer Science"], 900),
+          pooledPaper("ai-seen", ["Computer Science"], 800, "2025-06-02"),
           {
-            ...pooledPaper("ai-mid", ["AI", "Health"], 700, "2025-06-03"),
+            ...pooledPaper(
+              "ai-mid",
+              ["Computer Science", "Health"],
+              700,
+              "2025-06-03",
+            ),
             tags: ["large language models", "attention"],
           },
-          pooledPaper("ai-low", ["AI"], 10, "2026-03-01"),
-          pooledPaper("ai-old", ["AI"], 5_000, "2019-01-01"),
-          pooledPaper("ai-future", ["AI"], 0, "2031-01-01"),
+          pooledPaper("ai-low", ["Computer Science"], 10, "2026-03-01"),
+          pooledPaper("ai-old", ["Computer Science"], 5_000, "2019-01-01"),
+          pooledPaper("ai-future", ["Computer Science"], 0, "2031-01-01"),
           {
-            ...pooledPaper("ai-undated", ["AI"], 9_999),
+            ...pooledPaper("ai-undated", ["Computer Science"], 9_999),
             publishedOn: undefined,
           },
           pooledPaper("health-top", ["Health"], 300),
           {
-            ...pooledPaper("health-second", ["Health", "AI"], 200),
+            ...pooledPaper(
+              "health-second",
+              ["Health", "Computer Science"],
+              200,
+            ),
             tags: ["Trials"],
           },
           pooledPaper("unfiled", [], 50),
@@ -922,20 +931,20 @@ describe("ReaderStateRepository", () => {
           byCitations: paperIds(
             yield* repository.candidatePapers({
               ...base,
-              topics: ["AI", "Health", "Physics", ""],
+              topics: ["Computer Science", "Health", "Physics", ""],
             }),
           ),
           latest: paperIds(
             yield* repository.candidatePapers({
               ...base,
-              topics: ["AI"],
+              topics: ["Computer Science"],
               ranking: "latest",
             }),
           ),
           allTime: paperIds(
             yield* repository.candidatePapers({
               ...base,
-              topics: ["AI"],
+              topics: ["Computer Science"],
               since: undefined,
               excluded: [],
               perTopic: 3,
@@ -945,7 +954,7 @@ describe("ReaderStateRepository", () => {
           tagged: paperIds(
             yield* repository.candidatePapers({
               ...base,
-              topics: ["AI", "Health"],
+              topics: ["Computer Science", "Health"],
               tags: ["Large Language Models", "trials"],
               excluded: [],
               perTopic: 1,
@@ -982,9 +991,15 @@ describe("ReaderStateRepository", () => {
       Effect.gen(function*() {
         const repository = yield* ReaderStateRepository
         yield* repository.savePapers([
-          { ...pooledPaper("teaser", ["AI"], 10), abstract: teaser },
-          { ...pooledPaper("filed-teaser", ["AI"], 10), abstract: teaser },
-          pooledPaper("full", ["AI"], 10),
+          {
+            ...pooledPaper("teaser", ["Computer Science"], 10),
+            abstract: teaser,
+          },
+          {
+            ...pooledPaper("filed-teaser", ["Computer Science"], 10),
+            abstract: teaser,
+          },
+          pooledPaper("full", ["Computer Science"], 10),
         ])
         yield* repository.react({ paperId: "filed-teaser", kind: "bookmark" })
       }),
@@ -1080,7 +1095,7 @@ describe("ReaderStateRepository", () => {
           '["Grace Hopper"]'::jsonb, '["Education"]'::jsonb, 0, 'OpenAlex',
           'openalex', 'https://doi.org/10.1000/unseen', true, now()),
         ('invented-seed', 'An Invented Clipping', 'An abstract.', 2025,
-          'Nature', '["Nobody"]'::jsonb, '["AI"]'::jsonb, 118, 'arXiv',
+          'Nature', '["Nobody"]'::jsonb, '["Computer Science"]'::jsonb, 118, 'arXiv',
           'curated', 'https://arxiv.org/', true, now());
       INSERT INTO reactions (id, reader_id, paper_id, kind, active, created_at)
       VALUES ('r1', 'reader-a', 'saved-work', 'bookmark', true, now());
@@ -1132,8 +1147,8 @@ describe("ReaderStateRepository", () => {
       Effect.gen(function*() {
         const repository = yield* ReaderStateRepository
         yield* repository.savePapers([
-          pooledPaper("paper-1", ["AI"], 0),
-          pooledPaper("paper-2", ["AI"], 0),
+          pooledPaper("paper-1", ["Computer Science"], 0),
+          pooledPaper("paper-2", ["Computer Science"], 0),
         ])
         const react = (
           readerId: string,
@@ -1194,23 +1209,26 @@ describe("ReaderStateRepository", () => {
         const repository = yield* ReaderStateRepository
         const papers = [
           ...EffectArray.makeBy(24, (index) => ({
-            ...pooledPaper(`ai-${index}`, ["AI"], index),
+            ...pooledPaper(`ai-${index}`, ["Computer Science"], index),
             tags: ["Signal"],
           })),
           {
             ...pooledPaper("wrong-topic", ["Physics"], 9_999),
             tags: ["Signal"],
           },
-          pooledPaper("wrong-tag", ["AI"], 9_999),
+          pooledPaper("wrong-tag", ["Computer Science"], 9_999),
           {
-            ...pooledPaper("future", ["AI"], 9_999, "2027-01-01"),
+            ...pooledPaper("future", ["Computer Science"], 9_999, "2027-01-01"),
             tags: ["Signal"],
           },
           {
-            ...pooledPaper("old", ["AI"], 9_999, "2024-01-01"),
+            ...pooledPaper("old", ["Computer Science"], 9_999, "2024-01-01"),
             tags: ["Signal"],
           },
-          { ...pooledPaper("guest-only", ["AI"], 9_999), tags: ["Signal"] },
+          {
+            ...pooledPaper("guest-only", ["Computer Science"], 9_999),
+            tags: ["Signal"],
+          },
         ]
         yield* repository.savePapers(papers)
         for (const paper of papers) {

@@ -18,8 +18,8 @@ import {
 /** What an animated component needs to know before it moves. */
 export type MotionState = {
   /**
-   * Whether the animation engine has arrived. Until it has — in the server
-   * HTML, during hydration, outside a provider — nothing may start hidden or
+   * Whether the animation engine has arrived. Until it has (in the server
+   * HTML, during hydration, outside a provider), nothing may start hidden or
    * offset, because nothing could bring it in.
    */
   readonly ready: boolean
@@ -84,8 +84,8 @@ type MotionProviderProps = {
  * The motion layer of one animated surface: `m` components inside it animate
  * (`LazyMotion`, strict), Reduce Motion is honoured, and `useMotion` tells
  * them when they may start hidden. Every design-system component that renders
- * `m` and can be composed by application code wraps itself in one — the deck,
- * a sheet, the desk, a notice, a list with `Presence` — so the layer travels
+ * `m` and can be composed by application code wraps itself in one (the deck,
+ * a sheet, the desk, a notice, a list with `Presence`) so the layer travels
  * with what animates and never with `Page`, which ships in the entry bundle.
  *
  * The engine is fetched once per page, after hydration (`motion-engine.ts`);

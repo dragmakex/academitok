@@ -446,13 +446,16 @@ const deck = (query: Partial<FeedQuery>): FeedQuery => ({
 const decks: ReadonlyArray<readonly [string, FeedQuery]> = [
   ["front page", deck({})],
   ["trending", deck({ sort: "trending" })],
-  ["latest in two topics", deck({ sort: "latest", topics: ["AI", "Physics"] })],
+  [
+    "latest in two topics",
+    deck({ sort: "latest", topics: ["Computer Science", "Physics"] }),
+  ],
   ["most cited", deck({ sort: "citations" })],
   ["one topic", deck({ topics: ["Neuroscience"] })],
   ["a tag", deck({ tags: ["rare finding"] })],
   ["trending tag", deck({ sort: "trending", tags: ["Rare Finding"] })],
   // Few enough papers that a reader runs it dry and is shown some again.
-  ["narrow", deck({ topics: ["AI"], tags: ["Tag 0-3"] })],
+  ["narrow", deck({ topics: ["Computer Science"], tags: ["Tag 0-3"] })],
 ]
 
 const percentile = (values: ReadonlyArray<number>, share: number) =>

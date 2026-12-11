@@ -125,7 +125,7 @@ test("the deck keeps its rail, its abstract and 44pt controls on every screen", 
             { label: "Trending", href: "/trending", current: false },
           ]}
           filters={[
-            { key: "topic:AI", label: "AI", onRemove: noop },
+            { key: "topic:AI", label: "Computer Science", onRemove: noop },
             { key: "tag:llm", label: "large language models", onRemove: noop },
           ]}
           onOpenFilters={noop}
@@ -260,7 +260,7 @@ for (const trending of [false, true]) {
         open
         query={{
           ...frontPageQuery,
-          topics: ["AI"],
+          topics: ["Computer Science"],
           tags,
           sort: trending ? "trending" : "recommended",
         }}

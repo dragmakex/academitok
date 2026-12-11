@@ -127,7 +127,7 @@ docker compose exec sentry-web sentry createuser \
 
 ```typescript
 /**
- * Unified server observability — traces, logs via OTLP.
+ * Unified server observability: traces, logs via OTLP.
  *
  * Traces → Tempo (via OTLP_ENDPOINT)
  * Logs   → Loki  (via LOKI_OTLP_ENDPOINT)
@@ -176,7 +176,7 @@ export const ObservabilityLive = NodeSdk.layer(
 
 **Why two endpoints:** Tempo (port 4318) handles traces only. Loki (port 3100) has its own OTLP receiver at `/otlp/v1/logs`. They are separate services.
 
-**Config convention:** All runtime config flows through `effect/Config`, not `process.env`. The sole exception is `process.env.npm_package_version` — a build-time constant injected by the package manager, not a runtime configuration value.
+**Config convention:** All runtime config flows through `effect/Config`, not `process.env`. The sole exception is `process.env.npm_package_version`: a build-time constant injected by the package manager, not a runtime configuration value.
 
 **Verify:** `bun run typecheck`
 
@@ -190,7 +190,7 @@ export const ObservabilityLive = NodeSdk.layer(
 
 ```typescript
 /**
- * Server-side initialization — call once at startup.
+ * Server-side initialization: call once at startup.
  * Sentry for error tracking (separate from OTLP observability).
  */
 import * as Sentry from "@sentry/node"
@@ -233,13 +233,13 @@ export const AllRoutes = Layer
   .pipe(Layer.provideMerge(ObservabilityLive))
 ```
 
-**Important:** Use `Layer.provideMerge`, not `Layer.provide`. The OTLP tracer and logger must be merged into the runtime output — `Layer.provide` only satisfies dependencies without activating the logger/tracer.
+**Important:** Use `Layer.provideMerge`, not `Layer.provide`. The OTLP tracer and logger must be merged into the runtime output: `Layer.provide` only satisfies dependencies without activating the logger/tracer.
 
 If you want console output during development alongside OTLP:
 
 ```typescript
 // NODE_ENV is read at module load time as a static build-time decision,
-// not as runtime config. This is acceptable — it determines layer
+// not as runtime config. This is acceptable: it determines layer
 // composition, not business logic.
 const DevConsoleLive = process.env.NODE_ENV === "development"
   ? Logger.layer([Logger.consolePretty()], { mergeWithExisting: true })
@@ -260,7 +260,7 @@ export const AllRoutes = Layer
 Without spans, traces are empty. Add `Effect.withSpan` to every public service method and repository operation:
 
 ```typescript
-// Service layer — wrap each method
+// Service layer: wrap each method
 return {
   list: repository.list.pipe(
     Effect.withSpan("PapersApp.list"),
@@ -276,7 +276,7 @@ return {
 ```
 
 ```typescript
-// Repository layer — wrap each CRUD operation
+// Repository layer: wrap each CRUD operation
 return {
   list: Effect
     .promise(() => queries.listRows().then((rows) => rows.map(toPaper)))
@@ -323,13 +323,13 @@ RPC papers_snapshot (50ms)
 
 ### 3.1 Create Client Init Module
 
-> **Config note:** Client-side code runs in the browser where `effect/Config` is not available at init time. `import.meta.env.VITE_*` values are build-time constants injected by Vite — they are not runtime `process.env` reads. This is standard for browser SDKs.
+> **Config note:** Client-side code runs in the browser where `effect/Config` is not available at init time. `import.meta.env.VITE_*` values are build-time constants injected by Vite; they are not runtime `process.env` reads. This is standard for browser SDKs.
 
 **Create:** `src/lib/client-init.ts`
 
 ```typescript
 /**
- * Client-side telemetry — Sentry + PostHog.
+ * Client-side telemetry: Sentry + PostHog.
  * Call once from root component. Guards against SSR and double init.
  */
 import * as Sentry from "@sentry/react"
@@ -773,7 +773,7 @@ curl http://localhost:4040/ready
 1. Check Loki OTLP endpoint: `curl -X POST http://localhost:3100/otlp/v1/logs` (should accept POST)
 2. Verify `LOKI_OTLP_ENDPOINT` in `.env` is set to `http://localhost:3100/otlp`
 3. Ensure `allow_structured_metadata: true` is in Loki config (LAOS default)
-4. Logs batch — wait ~5 seconds after generating traffic
+4. Logs batch: wait ~5 seconds after generating traffic
 
 ### No Profiles in Pyroscope
 
@@ -825,10 +825,10 @@ VITE_POSTHOG_KEY=
 VITE_POSTHOG_HOST=http://localhost:8001
 # POSTHOG_SECRET_KEY is managed by LAOS
 
-# Grafana Stack — Traces (Tempo)
+# Grafana Stack: Traces (Tempo)
 OTLP_ENDPOINT=http://localhost:4318
 
-# Grafana Stack — Logs (Loki OTLP receiver)
+# Grafana Stack: Logs (Loki OTLP receiver)
 LOKI_OTLP_ENDPOINT=http://localhost:3100/otlp
 
 # Pyroscope (Continuous Profiling)
@@ -845,9 +845,9 @@ DATABASE_URL=
 
 ```
 src/lib/
-├── observability.ts     # NodeSdk.layer() — traces (Tempo) + logs (Loki)
-├── server-init.ts       # Server startup — Sentry init
-├── client-init.ts       # Client startup — Sentry + PostHog
+├── observability.ts     # NodeSdk.layer(): traces (Tempo) + logs (Loki)
+├── server-init.ts       # Server startup: Sentry init
+├── client-init.ts       # Client startup: Sentry + PostHog
 └── pyroscope-server.ts  # Pyroscope continuous profiling (Effect-native)
 
 # Observability stack lives in:

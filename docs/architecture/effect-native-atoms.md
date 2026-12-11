@@ -111,10 +111,10 @@ revalidation while an earlier value remains available.
 
 ## Files to study
 
-- `src/routes/-index/atoms.tsx` — runtime, remote state, mutations, and batching
-- `src/routes/-index/app.tsx` — React bindings
-- `src/lib/atom-hydration.tsx` — SSR hydration
-- `src/api/api-client.ts` — RPC client layer
+- `src/routes/-index/atoms.tsx`: runtime, remote state, mutations, and batching
+- `src/routes/-index/app.tsx`: React bindings
+- `src/lib/atom-hydration.tsx`: SSR hydration
+- `src/api/api-client.ts`: RPC client layer
 
 ## Verification
 

@@ -102,9 +102,9 @@ describe("OpenAlex taxonomy", () => {
   })
 
   it("lets a subfield's topic outrank its field's", () => {
-    expect(topicsOf(classified(1702), [])).toEqual(["AI"])
+    expect(topicsOf(classified(1702), [])).toEqual(["Computer Science"])
     expect(topicsOf(classified(1705), [])).toEqual(["Computer Science"])
-    expect(topicsOf(classified(2207), [])).toEqual(["Robotics"])
+    expect(topicsOf(classified(2207), [])).toEqual(["Computer Science"])
     expect(topicsOf(classified(2210), [])).toEqual(["Engineering"])
   })
 

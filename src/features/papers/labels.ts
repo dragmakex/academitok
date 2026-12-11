@@ -1,7 +1,7 @@
 import { type Paper, unknownAuthors } from "@/api/paper-schema"
 
 /** Tags printed on one clipping; the slide gives them a single line. */
-const maxClippingTags = 6
+const maxClippingTags = 10
 
 /**
  * Sets the line under a headline: who wrote the paper and when. Two authors

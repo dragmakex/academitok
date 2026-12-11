@@ -7,7 +7,7 @@ import { Stack } from "@/design-system/primitives/Stack"
 /**
  * Footer component displaying Bulgarian rigorosity wisdom.
  *
- * Renders as `<footer>` — the browser's content information landmark.
+ * Renders as `<footer>`: the browser's content information landmark.
  *
  * @remarks
  * This component embodies the Bulgarian rigorosity philosophy of the codebase.

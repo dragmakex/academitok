@@ -20,8 +20,8 @@ const glyphSize = "1.25rem"
 
 /**
  * A 44pt toggle for what a reader gives a paper. Turned on, the glyph fills
- * with its ink and springs to size — the one place besides the double-tap
- * heart where a spring overshoots. It lives apart from `IconButton` so the
+ * with its ink and springs to size (the one place besides the double-tap
+ * heart where a spring overshoots). It lives apart from `IconButton` so the
  * nameplate's controls, which ship in the entry bundle, carry no motion.
  * @param props - Reaction props.
  * @param props.icon - Glyph.

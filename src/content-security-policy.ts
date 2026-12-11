@@ -96,7 +96,7 @@ const posthogSources = (apiHost: string): AnalyticsSources => {
  * Builds the `Content-Security-Policy` of one document.
  *
  * Scripts are the strict part: same-origin files, the inline scripts carrying
- * this document's nonce, and nothing else — no `'unsafe-inline'`, no
+ * this document's nonce, and nothing else: no `'unsafe-inline'`, no
  * `'unsafe-eval'`. Styles allow inline declarations because the interface
  * animations write them. Images, fonts and the manifest are same-origin files
  * and fall under `default-src`.

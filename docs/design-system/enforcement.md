@@ -4,9 +4,9 @@
 
 The design system is enforced at three levels:
 
-1. **Type system** — components don't expose `className`, so violations are compile errors.
-2. **Registry** — every file under `src/design-system/` must be registered with a justification.
-3. **Linter** — blocks `className`, `style`, and styled native controls in application code.
+1. **Type system**: components don't expose `className`, so violations are compile errors.
+2. **Registry**: every file under `src/design-system/` must be registered with a justification.
+3. **Linter**: blocks `className`, `style`, and styled native controls in application code.
 
 ## Commands
 
@@ -31,7 +31,7 @@ The registry entry includes a justification.
 This prevents quietly adding thin wrapper components.
 Before registering, apply the decision framework in `docs/design-system/rules.md`.
 
-The linter checks the registry automatically — unregistered files fail the build.
+The linter checks the registry automatically: unregistered files fail the build.
 
 ### Application code linter
 

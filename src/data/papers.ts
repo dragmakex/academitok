@@ -27,7 +27,7 @@ const clippings: ReadonlyArray<Omit<Paper, "readMinutes">> = [
     venue: "arXiv",
     establishedJournal: false,
     topics: [
-      "AI",
+      "Computer Science",
     ],
     tags: [
       "Llama 3",
@@ -198,7 +198,7 @@ const clippings: ReadonlyArray<Omit<Paper, "readMinutes">> = [
     venue: "Machine Learning and Knowledge Extraction",
     establishedJournal: true,
     topics: [
-      "Robotics",
+      "Computer Science",
     ],
     tags: [
       "YOLO",
@@ -298,7 +298,7 @@ const clippings: ReadonlyArray<Omit<Paper, "readMinutes">> = [
     establishedJournal: true,
     topics: [
       "Climate",
-      "Robotics",
+      "Computer Science",
     ],
     tags: [
       "planetary boundaries",
@@ -365,7 +365,7 @@ const clippings: ReadonlyArray<Omit<Paper, "readMinutes">> = [
     venue: "arXiv",
     establishedJournal: false,
     topics: [
-      "Robotics",
+      "Computer Science",
     ],
     tags: [
       "large language models",
@@ -502,7 +502,7 @@ const clippings: ReadonlyArray<Omit<Paper, "readMinutes">> = [
     venue: "arXiv",
     establishedJournal: false,
     topics: [
-      "AI",
+      "Computer Science",
     ],
     tags: [
       "Llama 2",

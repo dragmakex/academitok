@@ -1,15 +1,15 @@
 # AcademiTok
 
-AcademiTok is a full-screen, adaptive feed for academic papers. It pairs TikTok-style navigation—one paper per viewport, swipe or keyboard controls, and a reaction rail—with the typography of a print-era broadsheet.
+AcademiTok is a full-screen, adaptive feed for academic papers. It pairs TikTok-style navigation (one paper per viewport, swipe or keyboard controls, and a reaction rail) with the typography of a print-era broadsheet.
 
 The feed learns from impressions, dwell time, likes, saves, hides, and source opens. It ranks metadata from open sources, enforces diversity within each page, and links readers to the original source. AcademiTok never stores or serves PDFs.
 
 ## Product documents
 
-- [`PROMPT.md`](./PROMPT.md) — product brief and delivery constraints
-- [`SPEC.md`](./SPEC.md) — product, interaction, ranking, data, and testing requirements
-- [`AGENTS.md`](./AGENTS.md) — repository architecture and working rules
-- [`TASKS.md`](./TASKS.md) — task graph: what is open, what each task owns, what is done
+- [`PROMPT.md`](./PROMPT.md): product brief and delivery constraints
+- [`SPEC.md`](./SPEC.md): product, interaction, ranking, data, and testing requirements
+- [`AGENTS.md`](./AGENTS.md): repository architecture and working rules
+- [`TASKS.md`](./TASKS.md): task graph: what is open, what each task owns, what is done
 
 ## Stack
 
@@ -22,17 +22,17 @@ The feed learns from impressions, dwell time, likes, saves, hides, and source op
 ## Where the papers come from
 
 The catalog is **OpenAlex metadata**: title, abstract, authors, venue, publication date, citation
-count, open-access status and the publisher/DOI landing page. Each of the 24 topics is fetched from
+count, open-access status and the publisher/DOI landing page. Each of the 27 topics is fetched from
 its own place in OpenAlex's taxonomy and kept in a local pool that only grows: when a reader has
 nearly run through a topic, the catalog reads that topic one page deeper, so no topic's feed
 ends. A frozen seed edition keeps the deck readable when the source is unavailable. AcademiTok
-stores and serves metadata only — no PDFs and no full text.
+stores and serves metadata only: no PDFs and no full text.
 
 Only the **Read the paper** link or a left swipe opens the source. Readers land on the
 publisher or DOI page and use whatever access their institution, library or the publisher already
 gives them. There is no password: the desk lives in a first-party cookie per browser, and an
 optional email magic link (offered at the end of onboarding) carries that desk to every device.
-AcademiTok stores metadata only — no PDFs and no full text.
+AcademiTok stores metadata only: no PDFs and no full text.
 
 ## Local development
 

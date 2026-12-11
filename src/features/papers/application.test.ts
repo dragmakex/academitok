@@ -425,7 +425,7 @@ describe("papers application", () => {
     const now = new Date()
     const forYou = {
       ...frontPageQuery,
-      excludedTopics: ["AI"],
+      excludedTopics: ["Computer Science"],
       fromYear: 2020,
       sort: "latest",
     } as const

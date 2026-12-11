@@ -3,19 +3,19 @@
 - 2026-05-09: The paper feed now persists reader reactions in `./data/pglite-reader-state` by default, so browser/prod checks can inherit earlier likes, saves, views, and recommendation signals across server restarts unless that directory is cleared.
 - 2026-05-09: OpenAlex catalog requests are serialized and cached in-process for 24 hours per topic/order; set `OPENALEX_MAILTO` so requests enter the provider's identified polite pool.
 - 2026-05-10: `bun run test:coverage` selects by path argument, so a test under `src/routes/` (e.g. `src/routes/__root.test.tsx`) never runs in `validate`; only `src/lib`, `src/api`, `src/features`, `src/routes/api/**` and top-level `src/*.test.ts` are covered.
-- 2026-06-13: `TypeError: Response body object should not be disturbed or locked` (undici) crashes `vite dev` when the browser aborts a document request mid-stream — e.g. clicking a sign-out that calls `globalThis.location.assign` while RPC traffic is in flight. It is dev-only: the built Nitro server handles the same flow. Reproduce in `build` + `preview` before chasing it in source.
+- 2026-06-13: `TypeError: Response body object should not be disturbed or locked` (undici) crashes `vite dev` when the browser aborts a document request mid-stream, e.g. clicking a sign-out that calls `globalThis.location.assign` while RPC traffic is in flight. It is dev-only: the built Nitro server handles the same flow. Reproduce in `build` + `preview` before chasing it in source.
 - 2026-06-13: A TanStack Start file route can carry server-only logic as `server: { handlers: { GET: () => Response } }`; the module is then absent from the client graph and `beforeLoad`/`loader` stay client-safe. Use it for actions that set `Set-Cookie` on a document navigation.
 - 2026-06-13: `TanStackDevtools` in `src/routes/__root.tsx` was mounted behind `isClient` only, so the launcher badge shipped into the production bundle and sat on top of the deck's bottom action bar. Gate every dev-only surface on `import.meta.env.DEV && isClient`; otherwise it also poisons screenshots and every visual critique.
 - 2026-06-13: A Tailwind `line-clamp-*` utility loses to a later `block` on the same element (equal specificity, source order decides), so a clamped teaser silently grows to many lines and ragged list heights follow. Drop `block` and let the clamp own the display, or make the parent `flex flex-col`.
 
-## 2026-06-13 — a flex child centred with `justify-center` loses its head
+## 2026-06-13: a flex child centred with `justify-center` loses its head
 
 `justify-content: center` inside a scroll container pushes overflowing content
 past the _top_ edge, where it cannot be scrolled back into view. A long abstract
 in the deck silently lost its first lines. `margin: auto` on the child centres
 when it fits and keeps the whole block reachable when it does not.
 
-## 2026-06-13 — X's ranking weights are ratios on probabilities, not signal counts
+## 2026-06-13: X's ranking weights are ratios on probabilities, not signal counts
 
 `xai-org/x-algorithm` (`home-mixer/params/param.rs`) publishes like 0.708,
 open-link 0.2, dwell 0.05, continuous dwell 0.0075/s, click-dwell 0.385/s,
@@ -32,7 +32,7 @@ pair it with a slight `scale(105%)`; otherwise the viewport shows a pale frame o
 every side that reads as a bug.
 
 Blur radius is a budget, not a taste: features smaller than roughly twice the
-radius vanish. At 12px the drawn broadsheet became flat grey, at 4–5px the column
+radius vanish. At 12px the drawn broadsheet became flat grey, at 4-5px the column
 gutters, headline bars and halftone block survive as structure. Choose the radius
 from the smallest feature you need the reader to feel.
 
@@ -40,10 +40,10 @@ Text columns inside a link are legal and useful: `md:columns-2` on a paragraph
 inside `<a>` gives a real broadsheet measure without splitting the anchor.
 
 Onboarding opens on a "Welcome to AcademiTok" dialog that covers the picks, then one
-scrollable list of 15; "Print edition" unlocks at five keeps — browser automation must
+scrollable list of 15; "Print edition" unlocks at five keeps. Browser automation must
 press "Continue" (or Escape) first, or every Keep click lands on the dialog.
 
-- 2026-12-02: OpenAlex's dehydrated `primary_location.source` carries `type` (`journal`, `repository`, `conference`) and `is_core` (the CWTS core set) — the only venue-quality signal a work record gives without a second request. Core is broad (it lists MDPI titles such as `Smart Cities`), so the slide says "Established journal", never "top journal". Per-work tags are `keywords[].display_name`, and `doi` is the stable link when `best_oa_location.landing_page_url` is missing.
+- 2026-12-02: OpenAlex's dehydrated `primary_location.source` carries `type` (`journal`, `repository`, `conference`) and `is_core` (the CWTS core set), the only venue-quality signal a work record gives without a second request. Core is broad (it lists MDPI titles such as `Smart Cities`), so the slide says "Established journal", never "top journal". Per-work tags are `keywords[].display_name`, and `doi` is the stable link when `best_oa_location.landing_page_url` is missing.
 - 2026-12-05: OpenAlex has a real taxonomy on every work (`primary_topic` → subfield → field, 252 subfields in 26 fields, a subfield's first two digits being its field) and it filters on it: `primary_topic.field.id:17`, `primary_topic.subfield.id:3314|3316`, negation as a separate clause (`primary_topic.subfield.id:!1702`). It cannot OR across attributes. A text `search` for a topic word sorted by date returns mostly zero-citation works dated in the future; always add `to_publication_date:<today>`.
 - 2026-12-05: OpenAlex cursor paging (`cursor=*`) now answers 401 without an API key past the first page; numbered paging (`page=N`, up to result 10,000) needs none. Without a key all requests from one address share $0.10 a day at $0.0001 per list request (see the `x-ratelimit-*` response headers); a free key (`api_key=`) has its own $1. `select=` cuts a 100-work page from megabytes to a few hundred kilobytes.
 - 2026-12-05: Drizzle 0.45 does top-N-per-group in one typed query: `.from(sql\`jsonb_array_elements_text(...) AS wanted(topic)\`).crossJoinLateral(subquery.as("best"))`with`select({ best: best._.selectedFields })`. Pass a long id list as one JSON parameter (`id NOT IN (SELECT jsonb_array_elements_text(${json}::jsonb))`), not as an expanded`IN (...)`: a list repeated per branch runs into Postgres's 65,535-parameter limit.

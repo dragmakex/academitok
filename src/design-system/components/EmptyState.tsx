@@ -26,7 +26,7 @@ type EmptyStateProps = {
 export function EmptyState({ action, description, title }: EmptyStateProps) {
   return (
     <div role="status" className="mx-auto w-full max-w-[32rem] text-center">
-      <Card tone="subtle">
+      <Card tone="bare">
         <Stack gap="s" align="center">
           <Heading as="h2" tone="section">
             {title}

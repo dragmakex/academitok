@@ -1,19 +1,19 @@
-# TASKS — execution graph
+# TASKS: execution graph
 
 Tasks are nodes, not a line. An unchecked task may start as soon as every task on its `After`
 line is ticked (no `After` line: now), and any number may run at once: each task names the files
 it `Owns`, and no two open tasks own the same file. `SPEC.md` and `TASKS.md` belong to the
-integrator alone — a lane hands back the spec paragraph it needs instead of editing them.
+integrator alone; a lane hands back the spec paragraph it needs instead of editing them.
 
 - **Alone** (one agent, one loop): take the first unchecked task that is free to start,
   implement it, run `bun run validate`, commit, then tick the box. One box per run.
 - **A lane of a wave** (you were handed a task number and a worktree): work only in that
   worktree, touch only what the task owns, run `bun run typecheck`, `bun run lint` and the test
   files you touched, commit once on the lane's branch, and report the commit plus any spec
-  paragraph. Do not tick and do not push — the integrator picks each lane's commit onto the
+  paragraph. Do not tick and do not push; the integrator picks each lane's commit onto the
   wave branch, validates once and ticks.
 
-Never re-audit the whole repo and never report "already implemented" — if a task is already
+Never re-audit the whole repo and never report "already implemented"; if a task is already
 satisfied, tick it with the commit that satisfies it and take the next one, but never tick a box
 you did not verify against code. Gates are the integrator's and are not boxes: nothing is pushed,
 merged or deployed without the owner's word.
@@ -36,7 +36,7 @@ abreast, however many agents there are; tasks cut by ownership can all run at on
       download and install shortcut; no clipping or morgue vocabulary.
       Accept: real empty/populated/error saved-page tests and affected output/caller tests pass;
       browser verification confirms the minimal empty page and the saved navigation name.
-      - `3d5e08f` — saved empty/populated/error and caller tests; minimal empty page verified live.
+      - `3d5e08f`: saved empty/populated/error and caller tests; minimal empty page verified live.
 - [x] **75. Responsive components and complete sheets.** Audit complete compositions and shared
       controls, including the actual filter sheet with all topics, long tags and its footer. Fix the
       shared height/overflow constraint so the title and action row stay inside the available viewport
@@ -46,7 +46,7 @@ abreast, however many agents there are; tasks cut by ownership can all run at on
       upright and in landscape; every topic/tag is scroll-reachable; no horizontal overflow or
       clipped labels across the phone/tablet/desktop matrix. Verify Chromium and WebKit surfaces,
       keyboard-sized viewport changes, focus/dismissal, reduced motion and 44pt hit targets.
-      - `3d5e08f` — 219 component checks across Chromium, Firefox and WebKit; 58 affected unit/caller
+      - `3d5e08f`: 219 component checks across Chromium, Firefox and WebKit; 58 affected unit/caller
       tests; built-server smoke and bundle budgets pass. Chromium/WebKit live layout assertions
       passed at eight viewport sizes plus keyboard-sized height; settled WebKit SE screenshot
       confirms both footer actions fully visible. Separate runtime warnings are recorded below.
@@ -134,9 +134,9 @@ abreast, however many agents there are; tasks cut by ownership can all run at on
 
 ---
 
-## Wave 1 — implemented, awaiting review and merge
+## Wave 1: implemented, awaiting review and merge
 
-65–71 close the remaining repository gaps from the 2026-11-24 launch review; 72 and 73 are the
+65-71 close the remaining repository gaps from the 2026-11-24 launch review; 72 and 73 are the
 owner's interface requests of 2026-12-10. All are implemented below, with their commits.
 Task descriptions preserve their original requirements. 73 followed 72 because both own the
 same interface files; the independent hardening lanes ran concurrently.
@@ -178,19 +178,19 @@ flowchart LR
   T67 -.-> N3
 ```
 
-- **Gate A — done.** `feat/feed-polish-round` landed in [PR #15](https://github.com/dragmakex/academitok/pull/15),
+- **Gate A: done.** `feat/feed-polish-round` landed in [PR #15](https://github.com/dragmakex/academitok/pull/15),
   merged as `8d48c28` after CI passed. The teaser filter, account gate and deck gestures are on
   `origin/main`.
-- **Gate B — integrated and verified.** Tasks 65–73 are committed on `feat/launch-wave-1`;
+- **Gate B: integrated and verified.** Tasks 65-73 are committed on `feat/launch-wave-1`;
   `bun run validate` and the built-server staging smoke pass. Publish the wave as a pull
   request, await its CI, then merge after review.
-- **Gate C — operate.** Redeploy from `main` (`deploy/vps-deploy.sh`) and create the two alert
+- **Gate C: operate.** Redeploy from `main` (`deploy/vps-deploy.sh`) and create the two alert
   rules task 68 writes down. Needs the server and the telemetry accounts, so it is not a lane.
 
 - [x] **65. A ceiling on what one client may ask.** The only limit in the app is
       `maxLinksPerHour`, counted per e-mail address in `src/db/account-repository.ts`. Nothing
       bounds calls per client: one address can request links for any number of e-mail addresses
-      and can drive `feed.next` — a ranked database read each time — as fast as it can send, and
+      and can drive `feed.next` (a ranked database read each time) as fast as it can send, and
       `deploy/Caddyfile` caps the size of a body, not the rate of requests. Add one pure
       token-bucket module (`src/lib/rate-limit.ts`, time injected, idle buckets dropped) and
       apply it in `src/routes/api/` as an `RpcMiddleware` beside `RpcLogger` and in front of the
@@ -198,7 +198,7 @@ flowchart LR
       when there is none. A refused call fails with a typed error the client can tell from an
       outage, and a refused HTTP route answers `429` with `Retry-After`. The limits live in one
       exported table; proposed: 240 calls a minute per client overall, 10 sign-in requests an
-      hour per client. In memory, per process — the deployment is one instance. No dependency,
+      hour per client. In memory, per process; the deployment is one instance. No dependency,
       no schema, ranking or PostHog change.
       Owns: `src/lib/rate-limit.ts`, `src/lib/rate-limit.test.ts`, `src/routes/api/**`,
       `src/api/**`.
@@ -208,17 +208,17 @@ flowchart LR
       past its refill is forgotten; `/api/health` and `/api/ready` are never limited; the
       bucket is unit-tested with an injected clock and the refusal is asserted from the real
       route handler.
-      — `87e08a1`
+      - `87e08a1`
 
 - [x] **66. A privacy notice a reader can reach.** The app sets a year-long
       `academitok_reader_id` cookie on the first response, keys every impression, dwell and
       reaction on it, takes an e-mail address for the magic link, and reports to PostHog and
-      Sentry when they are configured — and no page says so: `src/routes/` holds no notice and
+      Sentry when they are configured, and no page says so: `src/routes/` holds no notice and
       nothing links to one. Add `/privacy`, written from what SPEC §6, §15 and §17 already
       settle: the cookie and its lifetime, impressions kept 90 days, reactions kept and counted
       anonymously, the address and the 15-minute single-use token stored as a digest, mail sent
       through Resend, analytics only when configured, metadata only and never a PDF, and how to
-      reach the owner — the contact address, for feedback, deletion and any other request,
+      reach the owner: the contact address, for feedback, deletion and any other request,
       held in one exported constant. Build it from the registered `Page`, `PageHeader`,
       `Heading` and `Text`, and give it a name and description like every other surface (task
       36). The links to it from the desk and the sign-in sheet belong to task 72. No new
@@ -229,7 +229,7 @@ flowchart LR
       it matches a number in the spec (one year, 90 days, 15 minutes); the contact address is a
       link read from the constant; it links back to the papers; it scrolls as a page,
       not a deck; the route carries no `className`.
-      — `37c39d9`
+      - `37c39d9`
 
 - [x] **67. Schema changes that run once and are recorded.** `createReaderStateTablesSql` in
       `src/db/reader-state-repository.ts` is one string of `CREATE … IF NOT EXISTS`,
@@ -241,8 +241,8 @@ flowchart LR
       `{ id, sql }`, a `schema_migrations` table (`id`, `applied_at`), a pure
       `pendingMigrations(applied, all)` helper and one runner over an injected executor so both
       storages share it, each migration and its record in one transaction. The present string
-      becomes migration `0001` unchanged — it is idempotent, so an existing database adopts it
-      by running it once more — and the teaser sweep, which SPEC §7 makes a boot step, leaves
+      becomes migration `0001` unchanged; it is idempotent, so an existing database adopts it
+      by running it once more, and the teaser sweep, which SPEC §7 makes a boot step, leaves
       the string and keeps running on every boot. No table, column, query, RPC contract or
       dependency change.
       Owns: `src/db/**`, `src/reader-state-repository.test.ts`,
@@ -252,12 +252,12 @@ flowchart LR
       holds the earlier ones; a failing migration leaves no record and fails the boot, so
       `/api/ready` does not answer `OK`; the teaser sweep still runs on every boot; the helper
       is unit-tested and the runner is asserted against a real PGlite directory opened twice.
-      — `fd28705`
+      - `fd28705`
 
 - [x] **68. A signal an alert can hang on.** SPEC §14 says "Alert on `catalog.refresh` failure
       streak and on `feed.next` p95 > 400ms". Both spans exist (`src/features/papers/catalog.ts`,
       `src/features/papers/application.ts`), but the breaker in `src/lib/source-guard.ts` opens
-      in silence — `openedAt = now`, no log, no event — so the streak the spec alerts on leaves
+      in silence: `openedAt = now`, no log, no event, so the streak the spec alerts on leaves
       no trace, and no guide states either rule. Report the opening once per opening through a
       reporter injected into `createSourceGuard` (the guard stays pure; `src/lib/openalex.ts`
       passes a structured warning naming the source and the streak), and write both rules into
@@ -270,16 +270,16 @@ flowchart LR
       cooldown reports nothing more; a success followed by three failures reports a second
       opening; two failures report nothing; the guide's two rules use the span names and the
       warning the code emits, with a threshold and a window each.
-      — `eeb6b97`
+      - `eeb6b97`
 
 - [x] **69. A content policy that names its scripts.** `deploy/Caddyfile` sends
-      `frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'` — no
+      `frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'`; no
       `default-src` and no `script-src`, so an injected script runs exactly as it would with no
       policy. Send a policy with `default-src 'self'`, a `script-src` that admits neither
       `'unsafe-inline'` nor `'unsafe-eval'` (a per-response nonce or hashes for the scripts
       TanStack Start inlines for hydration), `connect-src` naming only the analytics hosts that
       are configured, and the four directives already there. `style-src 'self' 'unsafe-inline'`
-      is allowed — the motion library of task 73 writes inline styles — scripts are the strict
+      is allowed (the motion library of task 73 writes inline styles); scripts are the strict
       part. Whichever layer can know the nonce owns the header; the other stops sending one. If
       Start cannot nonce or hash its inline scripts, write that at the bottom and stop rather
       than ship `'unsafe-inline'` for scripts.
@@ -290,11 +290,11 @@ flowchart LR
       the deck hydrates and pages under it with no violation reported; with PostHog and Sentry
       unset `connect-src` is `'self'` alone; `scripts/smoke-staging.ts` asserts the header and
       the hydrated deck.
-      — `2fc9f09`
+      - `2fc9f09`
 
 - [x] **70. Tooling without known-critical advisories.** `bun audit --prod` is clean over 257
-      packages and CI gates on it, but the full `bun audit` lists 24 advisories — 3 critical, 14
-      high, 5 moderate, 2 low — in `seroval`, `ws`, `protobufjs`, `minimatch`, `cross-spawn`,
+      packages and CI gates on it, but the full `bun audit` lists 24 advisories; 3 critical, 14
+      high, 5 moderate, 2 low, in `seroval`, `ws`, `protobufjs`, `minimatch`, `cross-spawn`,
       `@opentelemetry/core`, `@effect/platform` and `@ai-sdk/provider-utils`, reached through
       the test runner, the devtools and the workflow orchestrator. They never ship, and they
       run on every developer machine and CI runner with the repository's secrets beside them.
@@ -304,23 +304,23 @@ flowchart LR
       Accept: `bun audit` reports no critical and no high, or each survivor is written at the
       bottom with the package that pins it; `bun audit --prod` stays clean; `bun run validate`
       is green on the new lockfile before any other lane is joined.
-      — `7e98e9f`; one moderate survives, `@effect/platform` 0.94.5 under the workflow
+      - `7e98e9f`: one moderate survives, `@effect/platform` 0.94.5 under the workflow
       orchestrator's Effect 3 peers (see the bottom of this file)
 
 - [x] **71. Rule files that agree with the spec's inks.** SPEC §5.4 gives the page two spot inks
-      with one job each — red for a like, blue for a save — while `CLAUDE.md` and `PROMPT.md`
+      with one job each (red for a like, blue for a save), while `CLAUDE.md` and `PROMPT.md`
       still list "one accent ink" among the non-negotiables, so an agent obeying its rules
       would paint the spec's colours back out. Make both lines say what §5.4 says. The
-      integrator updates the spec's own status line ("P0 candidate", with P0–P3 shipped) at the
+      integrator updates the spec's own status line ("P0 candidate", with P0-P3 shipped) at the
       join. No other rule changes.
       Owns: `CLAUDE.md`, `PROMPT.md`.
       Accept: neither file says "one accent ink"; both name the two inks and their one job
       each; nothing else in either file differs.
-      — `1350b0f`
+      - `1350b0f`
 
 - [x] **72. A desk of two buttons and a quieter line under the nameplate.** The owner's
       requests. The sign-in sheet says "Sign in" and nothing more: the "Sign in to like papers."
-      and "Sign in to save papers." lines go, and with them the reason the prompt atom carried —
+      and "Sign in to save papers." lines go, and with them the reason the prompt atom carried:
       it becomes open or closed. Filters leave the desk; their one opener stays at the trailing
       edge of the line under the nameplate as a bare funnel glyph, no word and no box, filled
       while anything narrows the deck and still named "Filters, 2 on" for a screen reader.
@@ -337,10 +337,10 @@ flowchart LR
       trailing edge, keeps a 44pt target, and is filled exactly while the deck is narrowed; the
       nameplate's trailing control leads to `/saved`; the 320×568 and sideways layouts in
       `src/component/Responsive.test.tsx` still hold.
-      — `3624089`
+      - `3624089`
 
-- [x] **73. Motion on Apple's terms.** SPEC §5.5 allows three animations — the snap settle, a
-      100 ms press stamp and the desk sliding in — so a sheet appears and vanishes inside one
+- [x] **73. Motion on Apple's terms.** SPEC §5.5 allows three animations: the snap settle, a
+      100 ms press stamp and the desk sliding in, so a sheet appears and vanishes inside one
       frame, a like changes colour with nothing moving under the finger, pills and notices pop
       in and out, and the first paint lands all at once. The owner asked for every swipe, press
       and transition to move as Apple's Human Interface Guidelines describe, with Framer Motion
@@ -353,7 +353,7 @@ flowchart LR
       a like and a save that answer with a short spring on the glyph, a double tap that prints
       a heart where the finger landed, pills, notices and state slides that enter and leave
       instead of popping, a clipping whose text settles as it becomes the page, and a first
-      load that arrives in order — nameplate, line, clipping — without anything jumping. Every
+      load that arrives in order: nameplate, line, clipping, without anything jumping. Every
       animation is interruptible, moves only `transform` and `opacity`, and under Reduce
       Motion becomes a short cross-fade. The deck keeps native scroll-snap: one clipping per
       viewport is the browser's job and no script drags it. Server-rendered text is visible
@@ -369,7 +369,7 @@ flowchart LR
       holds the nameplate and the first clipping with no `opacity: 0`; no long task over 50 ms
       during a snap (SPEC §11); the bundle budgets of `bun run size` hold; the browser tests
       pass without waiting on animations by sleeping.
-      — `23027b8`; hydration JavaScript measures 224.3KiB gzip, plus a deferred 40.3KiB
+      - `23027b8`: hydration JavaScript measures 224.3KiB gzip, plus a deferred 40.3KiB
       engine. SPEC §11 now budgets 235KiB for hydration; the enforced bundle checks pass.
 
 ---
@@ -381,12 +381,12 @@ flowchart LR
       Move it to a `feed_sessions` row (id, reader_id, seen paper ids, cursor, updated_at) with
       a TTL sweep. Accept: two `feed.next` calls with the same session id never repeat a paper
       even if the client passes a stale cursor; a fresh session id starts clean.
-      — `41d1119`
+      - `41d1119`
 
 - [x] **20. Anonymous reader cookie.** SPEC §17.1 settles `reader_id` on "anonymous cookie +
       `reader_id` in state, no login", but `src/db/reader-state-repository.ts` writes and reads the
       `reader_id` column as one module constant (`singletonId = "singleton"`, 42 uses) while the
-      schema already carries `reader_id` on `impressions`, `reactions` and `feed_sessions` — so every
+      schema already carries `reader_id` on `impressions`, `reactions` and `feed_sessions`, so every
       visitor shares one reading history: one reader's saves, likes, hides, impressions, profile and
       feed-session seen-ids are handed to the next, the §16 session dedupe cannot tell two readers
       apart, and the desk and `/saved` show somebody else's clippings. Add one `ReaderId` Context
@@ -425,33 +425,33 @@ flowchart LR
       renders `Again`; a repeat whose score sits outside that top 3% never fills an exhausted slot;
       the page still holds no duplicate ids and no topic above 2 of 10; the helper is unit-tested
       with an injected clock and the filter is asserted from the real `getPaperFeedSnapshot`.
-      — `dbe2ecd`
+      - `dbe2ecd`
 
-## P2 — breadth
+## P2: breadth
 
 - [x] **2. `/saved` route.** SPEC §5: saved clippings as a static, filterable list, not a
       deck. Reuse the clipping component in a compact variant; no new design language. Accept:
       a saved paper appears there after a save and disappears after unsave; empty state reads
       as a broadsheet notice, not a spinner.
-      — `70caa4a`
+      - `70caa4a`
 - [x] **3. `/paper/$id` permalink.** SPEC §5: canonical page per paper with the clipping
       anatomy, full metadata and a copyable citation (authors, year, title, venue, DOI or URL).
       Accept: URL renders server-side for a known id, unknown id returns the not-found notice,
       citation copies to the clipboard, and the deck's permalink control reaches it.
-      — `e3d60a1`
+      - `e3d60a1`
 - [x] **4. Saved-collection export (BibTeX).** SPEC §14: generate `.bib` from the saved
       set in the repository layer, one `@article` per paper, DOIs as `doi`, stable keys.
       Accept: a 3-paper fixture yields 3 parseable entries with stable keys across runs; no
       network calls.
-      — `608bb76`
+      - `608bb76`
 - [x] **5. Archival-drift metric on `feed.next`.** SPEC §17.3 keeps citation count as a quality
-      signal on the condition that we measure whether the feed feels archival — there is no number
+      signal on the condition that we measure whether the feed feels archival; there is no number
       for that today. Report the median publication year of each returned page as a property of the
       existing `feed.next` feed-health event, computed by a pure helper so it can be tested without
       PostHog. Measurement only: ranking output must not change. Accept: years 2019/2022/2024 report
       2022, even-sized pages average the two middle years, and the ranked page for a fixed seed is
       identical before and after.
-      — `0cf58b2`
+      - `0cf58b2`
 - [x] **6. `?` shortcut sheet.** SPEC §5.2 lists `?` as the last unbuilt row of the keyboard
       table: a sheet that names every binding so the deck is learnable without reading the spec.
       Open it on `?`, close on `?`/`Esc`, list the bindings from one shared table the key handler
@@ -459,12 +459,12 @@ flowchart LR
       Accept: `?` opens and `Esc` closes the sheet; it lists every binding the handler implements
       and nothing it does not; each row's key text comes from the same source as the handler; the
       sheet is reachable and dismissable by keyboard alone with focus returning to where it left.
-      — `46418df`
+      - `46418df`
 - [x] **10. Source politeness guard ahead of the P2 sources.** SPEC §7 requires, for every source,
       exponential backoff (1s → 8s, 3 tries), a hard 10s timeout and a circuit break of 15 minutes
       after 3 consecutive errors. `src/lib/openalex.ts` has only the timeout and a serial request
       queue, so the first arXiv/Crossref client would be written against a client with no backoff
-      and no breaker — the reason §7 lists a second source before those entries unblock. Add one
+      and no breaker; the reason §7 lists a second source before those entries unblock. Add one
       small guard module beside the catalog client holding the attempt schedule and the breaker
       state machine, with time injected so it is testable, and use it to wrap the OpenAlex request
       instead of the bare `fetch`. No new source, no dependency, no ranking, RPC contract or
@@ -472,11 +472,11 @@ flowchart LR
       attempts; three consecutive failures open the breaker so a call inside 15 minutes fails
       without a fetch, and a single success resets the streak; an upstream failure still falls back
       to the frozen seed edition; the guard is unit-tested with injected clock and fake request.
-      — `aca77a9`
+      - `aca77a9`
 - [x] **12. Map source concepts onto the beats.** SPEC §17.2 keeps the fixed nine beats only on the
       condition that source concepts are mapped onto them, but `detectTopics` reads title and
       abstract keywords alone and files every miss under `Education`, while OpenAlex already ships
-      concept metadata the mapper throws away — so a quantum-mechanics paper with no beat keyword
+      concept metadata the mapper throws away; so a quantum-mechanics paper with no beat keyword
       spends an education slot, earns education affinity and counts as education in the §8.4 topic
       mix. Add a pure `conceptTopics` helper in `src/lib/topic-beats.ts` mapping OpenAlex concept
       names onto the nine beats, and let `detectTopics` fall back to it before the `Education`
@@ -485,10 +485,10 @@ flowchart LR
       concepts naming "Quantum mechanics" files under `Physics`; a keyword beat plus a conflicting
       concept keeps the keyword beat; text and concepts matching nothing still reports `Education`;
       the helper and the fallback order are unit-tested.
-      — `39596ac`
+      - `39596ac`
 
 - [x] **14. Impression retention sweep.** SPEC §6 sets retention at 90 days for impressions and
-      forever for reactions, but the only TTL in the repository is `sweepFeedSessions` — impressions
+      forever for reactions, but the only TTL in the repository is `sweepFeedSessions`; impressions
       are deleted only by the one-off `reader_state` migration, so a row per armed slide accumulates
       without bound and the 14-day seen-filter keeps walking rows nobody may read again. Add a pure
       `impressionCutoff` helper beside `feedSessionTtlMs` returning the 90-day boundary, and delete
@@ -497,12 +497,12 @@ flowchart LR
       days before the injected clock is gone after a sweep while one shown 89 days before survives;
       reactions of any age survive; two sweeps in a row delete nothing the second time; the cutoff
       helper is unit-tested.
-      — `f284725`
+      - `f284725`
 
 - [x] **18. Serve the feed from the stored catalog pool.** SPEC §16 names this as the remaining P1
       work: "persist the OpenAlex catalog in `papers` instead of refetching per page". `savePapers`
       already writes the pool, but `resolveCatalog` in `src/features/papers/application.ts` still
-      calls OpenAlex on every `feed.next` and never reads the rows back — so ten swipes are ten
+      calls OpenAlex on every `feed.next` and never reads the rows back; so ten swipes are ten
       upstream requests, against §7's cached-response rule, §15's politeness rule and §11's warm p95
       budget, and the 24-hour refresh in §6 has nothing to refresh. Add a repository read of `papers`
       rows fetched within the 24-hour TTL, export a pure `poolCutoff` boundary beside
@@ -514,31 +514,31 @@ flowchart LR
       before the injected clock makes a fresh one; a pool with fewer than 30 papers for the requested
       beat still refreshes; an empty pool plus a failing upstream still serves the offline edition;
       the TTL boundary helper is unit-tested.
-      — `cb77936`
+      - `cb77936`
 
 - [x] **23. Serve the saved-collection BibTeX.** SPEC §14 and the P2 line "saved-collection
       export (BibTeX)" are only half-built: `formatBibtex` and `getSavedBibtex` sit in
-      `src/features/papers/application.ts`, but nothing calls `getSavedBibtex` — no route, no
-      control — so a reader cannot obtain the `.bib` for the clippings they saved and the P2
+      `src/features/papers/application.ts`, but nothing calls `getSavedBibtex`: no route, no
+      control; so a reader cannot obtain the `.bib` for the clippings they saved and the P2
       feature is unreachable from the app. Add one `GET /api/saved.bib` HTTP route beside
       `HealthRoute` in `src/routes/api/$.ts` that resolves the request's `ReaderId` from the cookie
       with the same `readerIdFromCookieHeader` the RPC middleware uses, runs `getSavedBibtex`, and
       answers as an attachment named `academitok-saved.bib`; add a `LinkButton`
       export control in the `/saved` header beside "Back to the edition", rendered only when the
       morgue file holds clippings. No new dependency, no route file, no RPC contract, ranking or
-      PostHog change — `formatBibtex` stays as it is.
+      PostHog change; `formatBibtex` stays as it is.
       Accept: `GET /api/saved.bib` answers with exactly the `getSavedBibtex` body and an attachment
       filename; a three-paper saved set parses as three `@article` entries with stable keys; the
       route is exported and merged into `AllRoutes`, and a request without the cookie resolves to
       the singleton reader; an empty saved set answers an empty body, never a 500; `/saved` shows
       the export control when clippings exist and hides it when the morgue file is empty; a test
       asserts the route registration, the attachment headers and the body from the real handler.
-      — `1ea7eaf`
+      - `1ea7eaf`
 
 - [x] **27. Near-duplicate title collapse in the catalog.** SPEC §7's ingestion flow requires papers to
       be upserted "by DOI, dedupe by normalised title (Jaccard > 0.9)" and §13 lists "title
       near-duplicate collapse" as an ingestion test, but `dedupeByTitle` in `src/lib/openalex.ts` keys on
-      `paper.title.toLowerCase()` — exact identity only — so a DOI-less preprint and its published
+      `paper.title.toLowerCase()` (exact identity only), so a DOI-less preprint and its published
       version, or the same work re-served with a changed subtitle, capitalisation or punctuation, both
       land in the pool, take two of the ten page slots and pay twice into the ≤2-per-topic cap that §8.1
       sets as a zero duplicate rate. Replace the exact-key filter with one pure exported
@@ -551,11 +551,11 @@ flowchart LR
       more than nine tenths of their tokens collapse; unrelated titles in the same beat all survive in
       input order; titles at or below the 0.9 boundary are both kept, so one-token titles never collapse
       accidentally; the helper is unit-tested on those cases.
-      — `d480596`
+      - `d480596`
 
 ---
 
-## P3 — optional
+## P3: optional
 
 - [x] **7. Reading-time completion in the dwell event.** SPEC §16 P3 lists reading-time analytics;
       dwell is measured and `readMinutes` is shown, but the analytics event carries no estimate, so
@@ -565,10 +565,10 @@ flowchart LR
       persistence or contract change beyond threading `readMinutes` to the analytics call. Accept: a
       2-minute clipping dwelled 60 s reports 0.5, an over-read reports 1, a missing or zero estimate
       reports null, and PostHog staying unconfigured changes nothing.
-      — `6f3beaf`
+      - `6f3beaf`
 
 - [x] **8. Archival-drift readout on the desk.** SPEC §4 lists `stats` on `/desk` and SPEC §17.3
-      keeps citation count as a quality signal only "if we measure whether the feed feels archival" —
+      keeps citation count as a quality signal only "if we measure whether the feed feels archival":
       `medianYear` is computed for PostHog (task 5) but no reader can see it, so the decision has no
       visible input. Show the loaded edition's archival drift in the desk drawer: median publication
       year plus how many papers predate the newest paper on the page by more than ten years. Compute
@@ -577,7 +577,7 @@ flowchart LR
       Accept: years 2010/2016/2024 report median 2016 and 1 of 3 older than a decade (threshold taken
       from 2024, the newest on the page); a page with no years renders an em dash, never `NaN`; the
       helper is unit-tested; the ranked page for a fixed seed is unchanged.
-      — `cf473fa`
+      - `cf473fa`
 
 - [x] **9. Shareable edition as plain text.** SPEC §16 P3 lists shareable "editions", but a deck
       page only exists inside the app, so a reader cannot hand one to a colleague. Add a pure
@@ -589,13 +589,13 @@ flowchart LR
       header line and three clipping lines in page order, each carrying its source URL; an empty
       page yields an empty string and the control stays disabled; a failed clipboard write is
       reported, never silent; the helper is unit-tested.
-      — `ad6ca64`
+      - `ad6ca64`
 
 - [x] **11. Beat-mapping coverage on `feed.next`.** SPEC §17.2 keeps the fixed nine beats on the
       condition that source papers are mapped onto them, but `detectTopics` in
       `src/lib/openalex.ts` files every paper whose title and abstract carry no beat keyword under
       `Education`, so an unmapped paper spends an education slot in the ≤2-per-topic cap, earns
-      education affinity and counts as an education paper in the §8.4 topic mix — nobody can tell a
+      education affinity and counts as an education paper in the §8.4 topic mix; nobody can tell a
       real education paper from a fallback, and the open decision has no number to revisit it with.
       Move the beat keyword table and the keyword match into one pure exported `matchedTopics`
       helper that returns the beats that actually matched, keep `detectTopics` as that helper plus
@@ -605,12 +605,12 @@ flowchart LR
       every paper matches a beat reports 0; an empty page reports 0, never `NaN`; `detectTopics`
       still returns `["Education"]` for unmatched text; the helper is unit-tested; the ranked page
       for a fixed seed is identical before and after.
-      — `d7e214f`
+      - `d7e214f`
 
 - [x] **13. Citation-age skew on `feed.next`.** SPEC §17.3 keeps citation count as a quality
       signal on the condition that we measure the archival bias it introduces; `feed.next` reports
       `median_year` (how old the page feels) but nothing reports the half of the decision the
-      damping is meant to offset — whether the page's citations sit on its old clippings. Add a pure
+      damping is meant to offset: whether the page's citations sit on its old clippings. Add a pure
       `citationAgeSkew` helper beside `medianYear` in `src/lib/feed-analytics.ts` that splits a page
       on its median year and returns the median citation count either side, and report both on the
       existing `feed.next` feed-health event. Measurement only: no ranking, RPC contract or
@@ -620,23 +620,23 @@ flowchart LR
       no years reports null for both, never `NaN`; a one-paper page reports null older and its own
       citations as newer; the helper is unit-tested; the ranked page for a fixed seed
       is identical before and after.
-      — `ed2ea39`
+      - `ed2ea39`
 
 - [x] **15. Citation-age skew on the desk.** SPEC §17.3 keeps citation count as a quality signal only
       on the condition that we measure the archival bias it introduces, and the desk is where that
       decision is meant to be revisited. `archivalDrift` (task 8) is rendered there, but
       `citationAgeSkew` (task 13) stays in PostHog, so a reader sees how old the page feels and never
-      which side of the page its citations sit on — the half `log10`/3 damping exists to offset. Render
+      which side of the page its citations sit on; the half `log10`/3 damping exists to offset. Render
       the older and newer median citation counts from the same loaded snapshot in the desk's Archival
       drift block, using the existing `StatCard`/`Grid` primitives. Display only: no helper, ranking,
       RPC contract or PostHog payload change.
       Accept: years 2010/2016/2024 with citations 400/50/10 render 400 and 30; an empty side or an
       unloaded snapshot renders an em dash, never `NaN`; no ranking output changes.
-      — `667e0a0`
+      - `667e0a0`
 
 - [x] **16. Topic entropy on `feed.next`.** SPEC §8.4 lists Shannon topic entropy at ≥ 1.6 nats per
       50 impressions and open decision 2 keeps the fixed nine beats only until someone can tell
-      whether those beats are too coarse — `feed.next` reports `median_year`,
+      whether those beats are too coarse; `feed.next` reports `median_year`,
       `unmatched_beat_count` and both citation medians, but nothing reports how evenly a page spreads
       across beats, so a page of ten near-identical topics looks the same as a well-mixed one. Add a
       pure `topicEntropy` helper beside `medianYear` in `src/lib/feed-analytics.ts` returning the
@@ -647,7 +647,7 @@ flowchart LR
       Accept: three clippings on three distinct beats report ln 3 ≈ 1.099; ten clippings all on one
       beat report 0; an empty page reports 0, never `NaN`; the helper is unit-tested; the ranked page
       for a fixed seed is identical before and after.
-      — `06d08de`
+      - `06d08de`
 
 - [x] **17. Topic mix on the desk.** SPEC §8.4 asks for Shannon topic entropy at ≥ 1.6 nats per 50
       impressions and open decision 2 keeps the fixed nine beats only until someone can tell whether
@@ -660,12 +660,12 @@ flowchart LR
       Accept: a page with three clippings on three beats renders 1.10 nats and 3 beats; ten clippings
       all on one beat renders 0 and 1 beat; an unloaded snapshot renders an em dash, never `NaN`; the
       ranked page for a fixed seed is unchanged.
-      — `4a5f8d9`
+      - `4a5f8d9`
 
 - [x] **19. Gazette shell metadata.** SPEC §16 P3 lists a native shell; the smallest honest slice
       is what the shell claims about the app, and `public/manifest.json` still carries the TanStack
       sample identity (`"name": "Create TanStack App Sample"`, black `theme_color`, sample-logo
-      icons) that no head ever links — a reader adding the deck to a home screen gets somebody
+      icons) that no head ever links; a reader adding the deck to a home screen gets somebody
       else's name and a gutter that fights the paper ground. Replace the manifest with the gazette
       identity (`short_name`/`name` naming AcademiTok, `start_url: "/"`, `display: "standalone"`,
       `background_color` = `--color-paper-deep`, `theme_color` = `--color-ink`), link it from the
@@ -677,12 +677,12 @@ flowchart LR
       with a `theme-color` equal to the manifest's; `logo192.png`/`logo512.png` are gone and nothing
       references them; a test asserts name, start URL, display, the two colours and the head link
       from the real files.
-      — `6460591`
+      - `6460591`
 
 - [x] **21. Installed-shell safe areas.** SPEC §16 P3 lists a native shell and task 19 gave the
       manifest the gazette identity with `display: "standalone"`, but the root viewport meta is
       `width=device-width, initial-scale=1` with no `viewport-fit=cover`, and no component reads
-      `env(safe-area-inset-*)` — so in the installed window the masthead strip slides under the
+      `env(safe-area-inset-*)`; so in the installed window the masthead strip slides under the
       status bar and the rail and folio under the home indicator, while the same page in a browser
       tab looks correct. The deck is deliberately edge-to-edge (§5.1), so the insets belong in the
       design-system components (`FeedDeck` and `PaperSlide`'s masthead/footer strip and rail), not
@@ -693,14 +693,14 @@ flowchart LR
       strip read `env(safe-area-inset-top|right|bottom|left)`; with zero insets (a browser tab) the
       deck still shows exactly one clipping with the masthead strip fully inside the viewport; a
       test asserts the meta from `rootHead()` and the inset usage from the real component files.
-      — `a27f7ab`
+      - `a27f7ab`
 
 - [x] **22. Gazette mark as the tab and install icon.** SPEC §16 P3 lists a native shell; tasks 19
       and 21 gave it the AcademiTok manifest and the safe-area insets, and task 19 left the icons
       out with the note "add icons when the mark is drawn". Nothing has been drawn, so the shell is
       nameless in the places a reader actually sees it: `rootHead()` links no icon, so the tab falls
-      back to `/favicon.ico` — the TanStack sample mark still sitting in `public/` beside the two
-      unreferenced sample logos (`tanstack-circle-logo.png`, `tanstack-word-logo-white.svg`) — and
+      back to `/favicon.ico`; the TanStack sample mark still sitting in `public/` beside the two
+      unreferenced sample logos (`tanstack-circle-logo.png`, `tanstack-word-logo-white.svg`), and
       the manifest has no `icons`, so an installed deck shows a generic glyph. Draw the mark once
       as a hand-written SVG on the paper tokens (ink ground, paper serif `A`, one vermilion
       hairline), serve it from `/mark.svg` as the favicon and the single manifest icon
@@ -714,7 +714,7 @@ flowchart LR
       the manifest icon and the head link from the real files, that `public/mark.svg` exists, and
       that the three sample assets do not; the shell-metadata test stops asserting `icons` is
       undefined.
-      — `240bc03`
+      - `240bc03`
 
 - [x] **24. Name the offline edition.** SPEC §7 promises the frozen seed file is served "with a
       visible 'offline edition' notice. Never an empty screen", and §16 P3's native shell makes
@@ -724,7 +724,7 @@ flowchart LR
       returns the same shape either way, and neither `FeedSnapshot` nor `PaperSlide` has anywhere
       to say where a page came from. Have `resolveCatalog` report its own origin (`"pool"` for the
       stored-page branch, `"live"` for a fresh fetch, `"seed"` for the frozen fallback), add one
-      `origin` field to `FeedSnapshot` — leave `FeedPage` alone so `saved.list` keeps its shape —
+      `origin` field to `FeedSnapshot` (leave `FeedPage` alone so `saved.list` keeps its shape),
       carry it through `getPaperFeedSnapshot` and the next-page append in
       `src/routes/-index/atoms.tsx`, and let `PaperSlide` print `Offline Edition · No. 042` in the
       masthead strip that already prints `Evening Edition · No. 042` when the origin is `seed`. No
@@ -735,7 +735,7 @@ flowchart LR
       strip still reading `Evening Edition`; a page appended by `loadNextPaperPage` keeps the first
       page's origin; the origin and strip assertions run from the real `getPaperFeedSnapshot`
       (stubbed fetch, temp PGlite dir) and from `renderToStaticMarkup` of the component.
-      — `6bbdb0d`
+      - `6bbdb0d`
 
 - [x] **25. Median dwell readout on the desk.** SPEC §8.4 sets median dwell at ≥ 8s and §16 P3
       lists reading-time analytics, but the number is unread: `dwell` carries a per-clip `dwell_ms`
@@ -753,7 +753,7 @@ flowchart LR
       em dash, never `NaN` or `0`; the helper is unit-tested and reaches `getPaperFeedSnapshot` from
       the real `ReaderState.impressions`; the ranked page for a fixed seed is identical before and
       after.
-      — `0cde77a`
+      - `0cde77a`
 
 - [x] **26. Median reading completion on the desk.** SPEC §16 P3 lists reading-time analytics and
       task 7 already computes a per-clip `completion` ratio (measured dwell over estimated read
@@ -775,7 +775,7 @@ flowchart LR
       and the desk renders an em dash, never `NaN` or `0%`; the helper is unit-tested and reaches
       `getPaperFeedSnapshot` from real `ReaderState` dwell reactions; the ranked page for a fixed
       seed is identical before and after.
-      — `37c6cf5`
+      - `37c6cf5`
 
 - [x] **28. Hide rate and open-source rate on the desk.** SPEC §8.4 sets hide rate at ≤ 3% and
       open-source rate at ≥ 12%, and the rail records both as `hide` and `open-site` reactions the
@@ -795,12 +795,12 @@ flowchart LR
       and the desk renders an em dash, never `NaN` or `0%`; the helper is unit-tested and its
       counts reach `getPaperFeedSnapshot` from the real `ReaderState` view/hide/open-site
       reactions; the ranked page for a fixed seed is identical before and after.
-      — `3c48da4`
+      - `3c48da4`
 
 - [x] **29. Saves per 100 impressions on the desk.** SPEC §8.4 sets saves at ≥ 1.0 per 100
       impressions and the rail records a save as a `bookmark` reaction, but the desk's Reading pace
       block shows median dwell (task 25), median completion (task 26), hide rate and open-source
-      rate (task 28) and never the number the feed is judged on for keeping value — so a window of
+      rate (task 28) and never the number the feed is judged on for keeping value; so a window of
       clippings read and kept looks the same as a window of clippings read and discarded. Add one
       pure `savesPerHundred` helper beside `reactionRates` in `src/lib/feed-analytics.ts` over the
       same §8.4 window of the reader's last 50 `view` reactions, counting the `bookmark` reactions
@@ -814,11 +814,11 @@ flowchart LR
       no view reactions reports null and the desk renders an em dash, never `NaN`; the helper is
       unit-tested and its counts reach `getPaperFeedSnapshot` from the real `ReaderState`
       view/bookmark reactions; the ranked page for a fixed seed is identical before and after.
-      — `75ee75a`
+      - `75ee75a`
 
 - [x] **30. Undo a hide from the notice line.** SPEC §5.2 promises `h` hides with "undo via
       toast (5s)" and §10 promises a failed reaction is "never a silent divergence", but no notice
-      surface exists anywhere in `src/` — `reactToPaperAtom` filters a hidden paper straight out of
+      surface exists anywhere in `src/`; `reactToPaperAtom` filters a hidden paper straight out of
       the deck and `app.tsx` jumps to the next clipping, so a mistyped `h` permanently drops the
       paper from the feed and writes a −5 topic-affinity signal with no way back, and `s` files a
       clipping with no confirmation at all. Add one `Notice` component to the design-system
@@ -837,11 +837,11 @@ flowchart LR
       focus; `removeItemAt`/`restoreItem` round-trip a three-item page and are unit-tested, and a
       test renders the notice from the real component for the label, the status role and the
       optional action.
-      — `c77c005`
+      - `c77c005`
 
 - [x] **31. Topic entropy over the §8.4 impression window on the desk.** SPEC §8.4 sets Shannon
       topic entropy at ≥ 1.6 nats per 50 impressions and open decision 2 keeps the fixed nine beats
-      only until someone can tell whether those beats are too coarse — but the desk's Topic mix
+      only until someone can tell whether those beats are too coarse; but the desk's Topic mix
       block (task 17) renders `topicEntropy` over the loaded page's ten clippings, the wrong window
       for a floor defined per 50 impressions, so a well-mixed page is judged against a target it
       was never measured on. Add `windowTopicEntropy` to `FeedStats` as the entropy of the reader's
@@ -858,13 +858,13 @@ flowchart LR
       from the loaded catalog, reports null and the desk renders an em dash, never `NaN` or `0`; the
       figure reaches `getPaperFeedSnapshot` from real `ReaderState.impressions`; the ranked page for
       a fixed seed is identical before and after.
-      — `beeb177`
+      - `beeb177`
 
 - [x] **32. Archival drift over the §8.4 impression window on the desk.** SPEC §17.3 keeps citation
       count as a quality signal on the condition that we "measure whether the feed feels archival",
       and task 31 has just shown the desk reading a window-scoped metric off the wrong window: the
       Archival drift block renders `archivalDrift` over the loaded page's ten clippings, so the
-      question §17.3 actually asks — does the feed this reader receives feel archival — is answered
+      question §17.3 actually asks (does the feed this reader receives feel archival) is answered
       one page at a time and never over what the reader has read. `getPaperFeedSnapshot` already
       builds `windowPapers` (the last 50 `view` reactions joined to the loaded catalog) for
       `windowTopicEntropy`. Reuse it to report `windowMedianYear` on `FeedStats` through the existing
@@ -879,7 +879,7 @@ flowchart LR
       impressions, or whose impression papers are absent from the loaded catalog, reports null and
       the desk renders an em dash, never `NaN`; the figure reaches `getPaperFeedSnapshot` from real
       `ReaderState` view reactions; the ranked page for a fixed seed is identical before and after.
-      — `80327d9`
+      - `80327d9`
 
 - [x] **33. Duplicate rate over the §8.4 impression window on the desk.** SPEC §8.4 sets duplicate
       rate per page at exactly 0 and AGENTS.md calls rotation a bug, but nothing measures it: the
@@ -891,8 +891,8 @@ flowchart LR
       `view` reactions, the §8.4 window, returning the share of views whose paper already appeared
       earlier in that window and `null` when the window holds no view. Report it as
       `windowDuplicateRate` on `FeedStats` from the view reactions' `paperId`s in
-      `getPaperFeedSnapshot` — collected from the reactions themselves, not from `windowPapers`, so a
-      repeat of a paper missing from the loaded catalog still counts — and render it in the desk's
+      `getPaperFeedSnapshot` (collected from the reactions themselves, not from `windowPapers`, so a
+      repeat of a paper missing from the loaded catalog still counts) and render it in the desk's
       Topic mix block with the existing `StatCard`/`Grid` primitives as a percentage beside its 0%
       target. Display only: no ranking, RPC procedure, persistence or PostHog payload change, and the
       one-clipping-per-viewport snap is untouched.
@@ -902,13 +902,13 @@ flowchart LR
       reactions reports null and the desk renders an em dash, never `NaN`; the helper is unit-tested
       and its count reaches `getPaperFeedSnapshot` from real `ReaderState` view reactions; the ranked
       page for a fixed seed is identical before and after.
-      — `ab9e1f9`
+      - `ab9e1f9`
 
 - [x] **34. Cold-feed failure rate on `feed.next`.** SPEC §8.4 sets cold-feed failure at < 0.5% and
       it is the last row of the metric table nothing reports: `trackFeedPageEvent` in
       `src/lib/feed-analytics.ts` sends `item_count`, `duplicate_count`, `median_year`,
       `unmatched_beat_count`, `topic_entropy` and both citation medians, but not where the page came
-      from — task 24 added `origin` to `FeedSnapshot` and `PaperSlide` prints it, while the analytics
+      from; task 24 added `origin` to `FeedSnapshot` and `PaperSlide` prints it, while the analytics
       event still cannot tell a served pool page from the frozen seed edition, so the share of pages
       the reader never really received has no numerator. Add `origin` to the existing `feed.next`
       payload from `snapshot.origin` (`"pool"`, `"live"` or `"seed"`), so the per-page share of
@@ -919,19 +919,19 @@ flowchart LR
       for a fixed seed is identical before and after; the payload is asserted from a real
       `trackFeedPageEvent` call with the PostHog client mocked, and PostHog staying unconfigured
       changes nothing.
-      — `606cdc9`
+      - `606cdc9`
 
 - [x] **35. An edition link the reader can hand to somebody.** SPEC §16 P3 lists shareable
       "editions" and the desk's `CopyBlock` ("Share this edition", `app.tsx`) already copies
       `formatEdition`'s plain text, but text is not a link: whoever receives it cannot open the same
-      ten clippings, and `feed.next` has no way to serve a named page — `getPaperFeedSnapshot`
+      ten clippings, and `feed.next` has no way to serve a named page; `getPaperFeedSnapshot`
       always ranks, so a shared list would come back as a different order on a different reader.
       Make the notice copyable _and_ openable: add a pure `formatEditionLink(papers, baseUrl)` in
       `src/features/papers/citation.ts` returning `<baseUrl>/?edition=<ids>`, ids in page order,
       empty string for an empty page; add `edition: Schema.optional(Schema.Array(Schema.String))`
       to `FeedRequest` (≤ 10 ids, `paper-schema.ts`); in `getPaperFeedSnapshot` serve a pinned page
-      when the field is present — the catalog items named by the ids, in the given order, missing
-      ids dropped, `nextCursor: null`, no ranking, diversity, seen-filter or session write — and
+      when the field is present: the catalog items named by the ids, in the given order, missing
+      ids dropped, `nextCursor: null`, no ranking, diversity, seen-filter or session write, and
       leave every other request path untouched; read the param through `validateSearch` on `/`
       so the loader passes it into the request; and append the link to the copied text in the desk
       `CopyBlock` so the plain notice and the link travel together. No new route, no persistence
@@ -944,18 +944,18 @@ flowchart LR
       rejected by the schema; opening `/?edition=…` for a fixed set renders the same first clipping
       as the page it was copied from; a request without `edition` ranks exactly as before, so the
       fixed-seed page is identical; the helper is unit-tested and `bun run validate` is green.
-      — `4bf1b6a`
+      - `4bf1b6a`
 
 - [x] **36. A name and a description for every surface.** SPEC §16 P3's native shell and the P2
       permalink exist so a clipping can leave the deck, but no surface answers "what is this link":
       `rootHead()` in `src/routes/__root.tsx` carries one static `AcademiTok Gazette` title and no
       `description`, `src/routes/index.tsx` and `src/routes/saved.tsx` set no `head` at all, and
-      `src/routes/paper/$id.tsx` sets a title only — so the deck, the morgue and a shared clipping
+      `src/routes/paper/$id.tsx` sets a title only; so the deck, the morgue and a shared clipping
       all present as the same untitled gazette in the tab, in the installed window's title bar, and
       in the preview a colleague sees when the permalink is pasted into a chat. Add one pure
       `pageHead({ title, description })` helper beside `rootHead` returning the title plus
       `description`/`og:title`/`og:description` entries clamped to 160 characters on a word boundary,
-      and hang it on the three surfaces: the deck (`AcademiTok — the reading deck`), the morgue
+      and hang it on the three surfaces: the deck (`AcademiTok: the reading deck`), the morgue
       (`Clippings · AcademiTok`) and the permalink (the paper's title and its abstract excerpt).
       Leave the root's manifest, icon, theme-colour and viewport entries untouched; no image, route,
       component, ranking, RPC contract or PostHog change.
@@ -968,16 +968,16 @@ flowchart LR
       `AcademiTok Gazette` title; the helper is unit-tested and the three route heads are asserted
       from the route modules with router and server modules mocked the way `__root.test.tsx` already
       mocks them.
-      — `aa4516e`
+      - `aa4516e`
 
 - [x] **37. A filing count on the permalink.** SPEC §16 P3 lists "multi-reader with collaborative
       signals": task 20 gave every visitor their own `reader_id`, but nothing ever reads the
-      `reactions` rows across readers — the `/paper/$id` permalink prints one clipping's metadata
+      `reactions` rows across readers; the `/paper/$id` permalink prints one clipping's metadata
       and citations as if the reader were alone in the morgue, so the one collaborative fact the
       split rows can already answer (how many readers filed this clipping) is thrown away and
       multi-reader buys nothing a reader can see. Add a `savedByReaders(paperId)` read to
       `ReaderStateRepository` counting distinct `reader_id` rows in `reactions` where `paper_id`
-      matches, `kind = 'bookmark'` and `active = true` — deliberately not reader-scoped — implement
+      matches, `kind = 'bookmark'` and `active = true` (deliberately not reader-scoped), implement
       it for both the PGlite and Postgres storages, wrap it in an exported `getPaperAudience(id)` in
       `src/features/papers/application.ts`, resolve it beside the paper through a second
       `createServerFn` in the permalink route's existing `loader`, and render it as one more fact in
@@ -991,19 +991,19 @@ flowchart LR
       permalink id still returns the not-found notice; the count is asserted from a real repository
       written under two `ReaderId` values, and the omitted/rendered fact from
       `renderToStaticMarkup` of the real `PaperPage`.
-      — `7ff938c`
+      - `7ff938c`
 
 - [x] **38. A way out of a shared edition.** SPEC §16 P3 lists shareable "editions" and task 35 made
       `/?edition=<ids>` reopen a pinned page, but that page is a dead end: the pinned branch of
       `getPaperFeedSnapshot` in `src/features/papers/application.ts` serves `nextCursor: null`, the
       deck's `navigate` clamps to the last item and `onVisible` only prefetches when a cursor exists,
       so a reader who follows a colleague's link reads ten clippings and then cannot page, cannot
-      re-rank and cannot get back to the edition their own reading earned — the only exit is editing
+      re-rank and cannot get back to the edition their own reading earned; the only exit is editing
       the URL by hand, which no control offers. Have the pinned branch report `pinned: true` on
       `FeedSnapshot` (`false` on every ranked path), carry it through `getPaperFeedSnapshot`, the
       next-page append in `src/routes/-index/atoms.tsx` and `loadNextPaperPage`, and let `PaperSlide`
       print a `Your edition` link to `/` in the masthead strip that already prints
-      `Evening Edition · No. 042` when the page is pinned — the plain link drops the search param, so
+      `Evening Edition · No. 042` when the page is pinned; the plain link drops the search param, so
       the loader ranks as usual. No new route, no new component, no ranking, RPC procedure,
       persistence, PostHog payload or `FeedPage`/`saved.list` change, no dependency, and the
       one-clipping-per-viewport snap is untouched.
@@ -1013,11 +1013,11 @@ flowchart LR
       `loadNextPaperPage` keeps the first page's `pinned` flag; the flag and the strip assertion run
       from the real `getPaperFeedSnapshot` (stubbed catalog, temp PGlite dir) and from
       `renderToStaticMarkup` of the real `PaperSlide`.
-      — `120c862`
+      - `120c862`
 
 - [x] **39. Which path filed the beat, counted three ways.** SPEC §17.2 keeps the fixed nine beats
       only until someone can tell whether they cover what the sources actually serve, and
-      `unmatched_beat_count` (task 11) was meant to answer that — but it filters on
+      `unmatched_beat_count` (task 11) was meant to answer that; but it filters on
       `matchedTopics(paper.title, paper.abstract)` alone, so since task 12 taught `detectTopics` to
       fall back to OpenAlex concepts before `Education`, a clipping filed under a real beat by its
       concepts is counted as a fallback: the number now reads "keyword table missed it", its
@@ -1031,21 +1031,21 @@ flowchart LR
       `concept + education`, now stated in the docstring) and report `concept_beat_count` and
       `education_beat_count` on the existing `feed.next` feed-health event beside it. Measurement
       only: no ranking, RPC contract, schema, ingestion, desk or dependency change.
-      Accept: a page of three clippings — one whose text names Physics, one with no keyword match
+      Accept: a page of three clippings: one whose text names Physics, one with no keyword match
       whose stored primary beat is Physics, one with no keyword match whose stored primary beat is
-      `Education` — reports keyword 1, concept 1 and education 1, and the three counts sum to the
+      `Education`; reports keyword 1, concept 1 and education 1, and the three counts sum to the
       page size; a page whose clippings all name their beat in text reports concept 0 and
       education 0; an empty page reports 0 for both, never `NaN`; a clipping with no keyword match
       and no stored topic at all counts as education, never keyword, so the three counts still sum
       to the page size; the helper is unit-tested, the payload is asserted from a real
       `trackFeedPageEvent` call with the PostHog client mocked, and the ranked page for a fixed seed
       is identical before and after.
-      — `a28507d`
+      - `a28507d`
 
 - [x] **40. Who else keeps your clippings, counted on the morgue.** SPEC §16 P3 lists
       "multi-reader with collaborative signals" and task 37 gave the permalink the one such fact it
-      has ("Filed by N readers"), but `/saved` — the only page that shows a reader their whole
-      morgue file — still reads as if they were alone: `getSavedPapers` hands back the reader's own
+      has ("Filed by N readers"), but `/saved` (the only page that shows a reader their whole
+      morgue file) still reads as if they were alone: `getSavedPapers` hands back the reader's own
       saved set and `PaperSlide`'s compact variant prints site, citations, read time and access and
       nothing collaborative, while the split `reader_id` rows can already answer how many _other_
       readers filed each of those clippings. Add a batched `filedByOthers(paperIds, readerId)` read
@@ -1067,12 +1067,12 @@ flowchart LR
       every row omits the clause; the counts are asserted from a real repository written under
       three `ReaderId` values, and the rendered and omitted clause from `renderToStaticMarkup` of
       the real compact `PaperSlide`.
-      — `a912220`
+      - `a912220`
 
 - [x] **41. Which path filed the beats, on the desk.** SPEC §17.2 keeps the fixed nine beats only
       until someone can tell whether they cover what the sources serve, and task 39 now classifies
       every page clipping as `keyword`, `concept` or `education` in `beatSourceCounts` and sends the
-      split to PostHog — but the desk's Topic mix block (tasks 17, 31) renders entropy, beats on the
+      split to PostHog; but the desk's Topic mix block (tasks 17, 31) renders entropy, beats on the
       page, the 50-impression window and the duplicate rate and never the split, so a reader can see
       how evenly a page spreads across beats and not how much of it the keyword table actually
       caught versus the concept map or the `Education` fallback: open decision 2's question stays
@@ -1081,20 +1081,20 @@ flowchart LR
       over the same `pagePapers` the block already reads. Display only: no new helper, ranking, RPC
       procedure, persistence or PostHog payload change, and the one-clipping-per-viewport snap is
       untouched.
-      Accept: a loaded page of three clippings — one whose text names Physics, one with no keyword
-      match whose stored beat is Physics, one whose stored beat is `Education` — renders 1, 1 and 1;
+      Accept: a loaded page of three clippings: one whose text names Physics, one with no keyword
+      match whose stored beat is Physics, one whose stored beat is `Education`; renders 1, 1 and 1;
       a page whose clippings all name their beat in text renders keyword 10 with the concept and
       education cards reading `0`, never an em dash; an unloaded snapshot renders an em dash on all
       three, never `NaN` or `0`; the three counts sum to the block's `drift.total` on every page;
       the counts are asserted through `beatSourceCounts` over the papers of a real
       `getPaperFeedSnapshot` (stubbed catalog, temp PGlite dir); the ranked page for a fixed seed is
       identical before and after.
-      — `7a5f960`
+      - `7a5f960`
 
 - [x] **42. Citation-age skew over the §8.4 impression window on the desk.** SPEC §17.3 keeps
       citation count as a quality signal only on the condition that we "measure whether the feed
-      feels archival", and tasks 31–32 moved the desk's archival numbers onto the §8.4 window after
-      showing the page-scoped ones answer the wrong question — but the two `Citations, older half`
+      feels archival", and tasks 31-32 moved the desk's archival numbers onto the §8.4 window after
+      showing the page-scoped ones answer the wrong question; but the two `Citations, older half`
       and `Citations, newer half` cards still come from `citationAgeSkew(pagePapers)` in
       `src/routes/-index/app.tsx`, so whether the clippings this reader has been served sit on
       their old papers is answered one page at a time, and the half of decision 3 that the
@@ -1116,14 +1116,14 @@ flowchart LR
       both and the desk renders an em dash, never `NaN`; the figures reach `getPaperFeedSnapshot`
       from real `ReaderState` view reactions; the ranked page for a fixed seed is identical before
       and after.
-      — `e3d2f75`
+      - `e3d2f75`
 
 - [x] **43. Page reading load on `feed.next`.** SPEC §16 P3 lists reading-time analytics: the
       per-clip ratio lands on the `dwell` event (task 7) and the desk aggregates dwell and
       completion into medians (tasks 25, 26), but `trackFeedPageEvent` in
       `src/lib/feed-analytics.ts` sends `item_count`, `duplicate_count`, `median_year`,
       `unmatched_beat_count`, `topic_entropy`, both citation medians, `origin` and the three
-      beat-source counts, and never how much reading the page asks for — a page of ten forty-minute
+      beat-source counts, and never how much reading the page asks for; a page of ten forty-minute
       survey reviews and a page of ten three-minute letters both read `item_count: 10`, so the
       §8.4 `Median dwell ≥ 8s` floor is compared across pages of incomparable length and the
       reading-time half of the decision has no denominator. Add one pure exported
@@ -1137,13 +1137,13 @@ flowchart LR
       an empty one; the helper is unit-tested, the payload is asserted from a real
       `trackFeedPageEvent` call with the PostHog client mocked, and PostHog staying unconfigured
       changes nothing; the ranked page for a fixed seed is identical before and after.
-      — `a4ed11e`
+      - `a4ed11e`
 
 - [x] **44. Reading load the dwell is measured against, on the desk.** SPEC §16 P3 lists
       reading-time analytics and SPEC §8.4 sets median dwell at ≥ 8s; task 43 added
       `page_read_minutes` to PostHog precisely because "the §8.4 `Median dwell ≥ 8s` floor is
       compared across pages of incomparable length and the reading-time half of the decision has
-      no denominator" — but that denominator now lives only in PostHog, while the desk's Reading
+      no denominator"; but that denominator now lives only in PostHog, while the desk's Reading
       pace block renders median dwell (task 25), median completion (task 26), hide rate and
       open-source rate (task 28) and saves per 100 impressions (task 29) and never how long the
       clippings behind those dwells ask to be read, so 8 s still reads as a floor on a page of
@@ -1165,12 +1165,12 @@ flowchart LR
       helper is unit-tested and the figure reaches `getPaperFeedSnapshot` from real
       `ReaderState` view reactions; the ranked page for a fixed seed is identical before and
       after.
-      — `3b2e8c7`
+      - `3b2e8c7`
 
 - [x] **45. A home-screen deck iOS will actually install as one.** SPEC §16 P3 lists a native
       shell; tasks 19, 21 and 22 gave it the gazette manifest, the safe-area insets and the mark,
       but every one of those rides on the web manifest, and Safari does not read
-      `display: "standalone"` from it — a reader who adds the deck to an iPhone home screen gets
+      `display: "standalone"` from it; a reader who adds the deck to an iPhone home screen gets
       the page inside Safari's chrome with a screenshot for an icon and a Safari-generated name,
       and the `viewport-fit=cover` viewport meta plus the `env(safe-area-inset-*)` padding task 21
       added never come into play, because the page is never painted under the status bar they
@@ -1190,12 +1190,12 @@ flowchart LR
       against the manifest file; no `apple-touch-icon` is invented, since the mark is SVG and iOS
       cannot use it (shortcut: iOS falls back to a screenshot for the home-screen icon, add a PNG
       when the mark is redrawn).
-      — `236e986`
+      - `236e986`
 
 - [x] **46. Who else keeps the clipping, on the clipping.** SPEC §16 P3 lists "multi-reader with
       collaborative signals": task 37 gave the permalink `Filed by N readers` and task 40 gave the
-      morgue's rows `Also kept by N readers`, but the deck — the surface every reader actually
-      reads — still sets one clipping as if they were the only person in the morgue, and
+      morgue's rows `Also kept by N readers`, but the deck (the surface every reader actually
+      reads) still sets one clipping as if they were the only person in the morgue, and
       `PaperSlide`'s deck variant prints site, citations, read time and access and never the one
       collaborative fact the split `reader_id` rows already answer, so multi-reader buys the reader
       nothing where they spend their time. Reuse the batched `filedByOthers(paperIds, readerId)`
@@ -1218,24 +1218,24 @@ flowchart LR
       PGlite dir, stubbed catalog) and the rendered and omitted clause from
       `renderToStaticMarkup` of the real deck-variant `PaperSlide`; the ranked page for a fixed
       seed is identical before and after.
-      — `2b99a5f`
+      - `2b99a5f`
 
 - [x] **47. Reading time per beat on the desk.** SPEC §17.2 keeps the fixed nine beats only until
       someone can tell whether they cover what the sources serve, and open decision 2 says to
-      revisit the taxonomy on evidence — but every behavioural figure the desk shows is averaged
+      revisit the taxonomy on evidence; but every behavioural figure the desk shows is averaged
       across all beats at once: `windowTopicEntropy` (task 31) counts clippings per beat, the beat
       source split (task 41) counts the ingestion path per clipping, and median dwell (task 25),
       reading load (task 44) and completion (task 26) are all read over the window as one corpus,
       so a window evenly mixed by count but where one beat is read to the end and another is
       abandoned in three seconds scores exactly like a window of equal attention, and the beats
       have no evidence for or against their grain. Add one pure exported `dwellEntropy` helper
-      beside `topicEntropy` in `src/lib/feed-analytics.ts` over `{ topics, dwellMs }` pairs — the
+      beside `topicEntropy` in `src/lib/feed-analytics.ts` over `{ topics, dwellMs }` pairs; the
       Shannon entropy in nats of each primary beat's share of the recorded dwell, weighting beats
       by reading time instead of clipping count, dropping pairs whose dwell is missing or not
       positive and returning 0 for an empty set or a single beat, never `NaN`. Report it as
       `windowDwellEntropy` on `FeedStats` from the `dwell` reactions in the §8.4 window joined to
-      the loaded catalog the way `medianCompletion` joins them — a dwell reaction whose paper is
-      not loaded is dropped rather than counted as a beat — and render it in the desk's Topic mix
+      the loaded catalog the way `medianCompletion` joins them; a dwell reaction whose paper is
+      not loaded is dropped rather than counted as a beat, and render it in the desk's Topic mix
       block with the existing `StatCard`/`Grid` primitives beside the count-weighted window
       figure, its helper naming the 50-impression window. Display only: no ranking, RPC
       procedure, persistence or PostHog payload change, and the one-clipping-per-viewport snap is
@@ -1248,12 +1248,12 @@ flowchart LR
       null and the desk renders an em dash, never `NaN`; the helper is unit-tested and the figure
       reaches `getPaperFeedSnapshot` from real `ReaderState` dwell reactions; the ranked page for a
       fixed seed is identical before and after.
-      — `1ae6b04`
+      - `1ae6b04`
 
 - [x] **48. A way from the morgue row to its clipping.** SPEC §4 and §16 P2 pair `/saved` with
       `/paper/$id` ("permalink + cite"), and tasks 36, 37 and 40 have since made the permalink the
-      only surface that prints the whole abstract, the copyable citation and `Filed by N readers`
-      — but the morgue row cannot reach it: `PaperSlide`'s compact variant prints the headline as
+      only surface that prints the whole abstract, the copyable citation and `Filed by N readers`,
+      but the morgue row cannot reach it: `PaperSlide`'s compact variant prints the headline as
       a bare `<h2>`, its facts line offers only `Source` (external) and `Remove`, and the deck
       variant's rail `Link` button is the only route to `/paper/$id` anywhere in `src/`. A saved
       clipping truncated to two lines of abstract is therefore a dead end unless the reader
@@ -1269,16 +1269,16 @@ flowchart LR
       renders `Source` and `Remove` beside it; the deck variant's rail `Link` is unchanged; the
       href and its text are asserted from `renderToStaticMarkup` of the real compact `PaperSlide`,
       and the row from the real `SavedPage`.
-      — `06a2561`
+      - `06a2561`
 
 - [x] **49. A home-screen icon iOS will actually draw.** SPEC §16 P3 lists a native shell and
       tasks 19, 21, 22 and 45 gave it the gazette manifest, the safe-area insets, `/mark.svg` as
       the favicon and manifest icon, and the three `apple-mobile-web-app-*` metas that opt an
-      iPhone home-screen app into standalone mode — so iOS now installs the deck as an app, and
+      iPhone home-screen app into standalone mode; so iOS now installs the deck as an app, and
       `rootHead()` says in a committed `shortcut:` comment what it then does for the icon: "the
       mark is SVG and iOS cannot use it, so iOS falls back to a screenshot for the home-screen
       icon". A reader who adds the deck to their home screen therefore gets a squircle of whatever
-      clipping happened to be on screen — headline, stamp and rail — while the manifest, the
+      clipping happened to be on screen (headline, stamp and rail), while the manifest, the
       favicon and the tab all carry the drawn mark, and the one thing this section of the spec
       asks for is the one asset missing. Rasterise the existing mark once into
       `public/apple-touch-icon.png` at 180×180 with its own geometry and colours (ink ground
@@ -1301,18 +1301,18 @@ flowchart LR
       to a screenshot; the link is asserted from the real `rootHead()` and the signature, dimensions
       and opaque ground from `readFileSync` of the real file, beside the shell-metadata assertions
       `__root.test.tsx` already makes; `bun run validate` is green.
-      — `df14bd3`
+      - `df14bd3`
 
 - [x] **50. The beat the grain is actually too coarse for.** SPEC §17.2 keeps the fixed nine
       beats only until someone can tell whether they cover what the sources serve, and task 47
-      gave the Topic mix block `windowDwellEntropy` — one number that says _whether_ the reader's
+      gave the Topic mix block `windowDwellEntropy`, one number that says _whether_ the reader's
       attention is spread across beats and never _which_ beat takes it, so a window where one beat
       absorbs most of the reading and a window read evenly across nine produce the same figure for
       a reader deciding whether to split a beat: open decision 2's actual candidate stays invisible.
       Add one pure exported `topDwellBeat` helper beside `dwellEntropy` in
       `src/lib/feed-analytics.ts` over the same `{ topics, dwellMs }` pairs, returning the primary
       beat holding the largest share of the recorded dwell as `{ topic, share }` with `share` in
-      0–1, dropping pairs whose dwell is missing or not positive exactly as `dwellEntropy` does,
+      0-1, dropping pairs whose dwell is missing or not positive exactly as `dwellEntropy` does,
       breaking ties by first appearance in the window so a fixed window cannot flip, and returning
       `null` when no pair records a positive dwell. Report it as `windowTopDwellBeat` on
       `FeedStats` (`Schema.NullOr(Schema.Struct({ topic: Topic, share: Schema.Number }))`) from the
@@ -1329,15 +1329,15 @@ flowchart LR
       reader with no dwell reactions reports null and the desk renders an em dash, never `NaN` or
       `0%`; the helper is unit-tested and the figure reaches `getPaperFeedSnapshot` from real
       `ReaderState` dwell reactions; the ranked page for a fixed seed is identical before and after.
-      — `81e5ab6`
+      - `81e5ab6`
 
 - [x] **51. The term decision 3 worries about, named in `Why this`.** SPEC §17.3 keeps citation
       count as a quality signal only on the condition that we "measure whether the feed feels
       archival", and §8.3 requires every item's `rationale` to be "derived from the actual scoring
-      terms that fired" — but `rankPapers` in `src/features/papers/recommendation.ts` adds
+      terms that fired"; but `rankPapers` in `src/features/papers/recommendation.ts` adds
       `citationBoost(paper.citations)` to the score and leaves it out of the `rationaleForPaper`
-      term list, so the archival signal worth up to 7.2 — the largest single non-personalised term,
-      several times any affinity term — can decide a clipping's place in the deck and never appear
+      term list, so the archival signal worth up to 7.2 (the largest single non-personalised term,
+      several times any affinity term) can decide a clipping's place in the deck and never appear
       under `Why this`: `recommendation.test.ts` even asserts that a fresh reader sees a
       500-citation paper explained as `"Climate"` alone, and the desk's Archival drift block
       (tasks 32, 42) can report the years and the citations of what was served but never that
@@ -1358,16 +1358,16 @@ flowchart LR
       served page for a fixed seed are identical before and after, asserted from a real
       `buildFeedItems` call over the same fixtures; the label carries the same count the facts
       line prints; `bun run validate` is green.
-      — `869bc83`
+      - `869bc83`
 
 - [x] **52. The beat the keyword table cannot name, on the desk.** SPEC §17.2 keeps the fixed nine
       beats only until someone can tell whether they cover what the sources serve, and open
-      decision 2 says to revisit the taxonomy on evidence — task 41 put the page's keyword /
+      decision 2 says to revisit the taxonomy on evidence; task 41 put the page's keyword /
       concept / education split on the desk, but that split is a page total: it says how many
       clippings the keyword table missed and never which beat those clippings are filed under, so a
       page where one beat is reached only through the concept map and a page where one clipping in
       every beat fell back to `Education` render the same three numbers, and the beat a split would
-      actually help — the one whose keyword table is too thin to name anything — stays invisible.
+      actually help (the one whose keyword table is too thin to name anything) stays invisible.
       Add one pure exported `conceptOnlyBeats` helper beside `beatSourceCounts` in
       `src/lib/feed-analytics.ts` over the same `Pick<Paper, "title" | "abstract" | "topics">`
       shape, returning the primary beats whose clippings on the page all arrived without a keyword
@@ -1377,8 +1377,8 @@ flowchart LR
       `Education fallback` cards, joining the beats with `,` and reading an em dash when the list
       is empty. Display only: no new `FeedStats` field, ranking, RPC procedure, persistence or
       PostHog payload change, and the one-clipping-per-viewport snap is untouched.
-      Accept: a loaded page of three clippings — one whose text names Physics, one stored under
-      Physics with no keyword match, one stored under `Education` with no keyword match — reports
+      Accept: a loaded page of three clippings: one whose text names Physics, one stored under
+      Physics with no keyword match, one stored under `Education` with no keyword match; reports
       `["Education"]` and the desk renders `Education`, never `Physics`; a page whose clippings all
       name their beat in text reports `[]` and the desk renders an em dash, never a blank or `NaN`;
       two concept-filed Biology clippings report `Biology` once, not twice, and a page filing
@@ -1386,11 +1386,11 @@ flowchart LR
       snapshot renders an em dash; the beats are asserted through `conceptOnlyBeats` over the
       papers of a real `getPaperFeedSnapshot` (stubbed catalog, temp PGlite dir); the ranked page
       for a fixed seed is identical before and after.
-      — `5c63c2a`
+      - `5c63c2a`
 
 - [x] **53. The beat the reader gives up on.** SPEC §16 P3 lists reading-time analytics and §8.4
       sets median dwell at ≥ 8 s, and tasks 44, 47 and 50 gave the desk's Reading pace block the
-      window's reading load, its dwell entropy and the beat that takes the dwell — but every one
+      window's reading load, its dwell entropy and the beat that takes the dwell; but every one
       of those measures _time spent_, never _whether the clipping was finished_: `medianCompletion`
       (task 26) is the one completion figure on the desk and it averages the whole 50-impression
       window as a single corpus, so a window where one beat is read to the end and another is
@@ -1402,12 +1402,12 @@ flowchart LR
       median through the existing `medianCompletion`, dropping reactions whose dwell is missing or
       not positive exactly as `dwellEntropy` drops them and those whose `readMinutes` is missing or
       not positive exactly as `readingCompletion` declines them, and returning the beat with the
-      lowest median as `{ topic, completion }` with `completion` in 0–1, ties broken by first
+      lowest median as `{ topic, completion }` with `completion` in 0-1, ties broken by first
       appearance in the window so a fixed window cannot flip, and `null` when no beat has a
       completion. Report it as `windowLowestCompletionBeat` on `FeedStats`
       (`Schema.NullOr(Schema.Struct({ topic: Topic, completion: Schema.Number }))`) from a
-      `windowCompletions` set `getPaperFeedSnapshot` builds beside `windowDwells` — the same
-      window joined to the loaded catalog, carrying each paper's `readMinutes` — and render it in
+      `windowCompletions` set `getPaperFeedSnapshot` builds beside `windowDwells` (the same
+      window joined to the loaded catalog, carrying each paper's `readMinutes`) and render it in
       the desk's Reading pace block beside the `Median completion` card with the existing
       `StatCard`/`Grid` primitives, the beat as the value and its completion as the helper. An
       impression whose paper is not in the loaded catalog is dropped rather than counted as an
@@ -1423,11 +1423,11 @@ flowchart LR
       reactions reports null and the desk renders an em dash, never `NaN` or `0%`; the helper is
       unit-tested and the figure reaches `getPaperFeedSnapshot` from real `ReaderState` dwell
       reactions; the ranked page for a fixed seed is identical before and after.
-      — `bdfec8b`
+      - `bdfec8b`
 
 - [x] **54. A BibTeX entry for the clipping in front of you.** SPEC §16 P2 pairs the permalink with a
       "copyable citation" and §14 keeps BibTeX generation in the server layer, and task 23 gave
-      `/saved` a `GET /api/saved.bib` attachment — but the reader who wants to cite the one clipping
+      `/saved` a `GET /api/saved.bib` attachment; but the reader who wants to cite the one clipping
       they are reading has no such export: `/paper/$id` copies `formatCitation`'s plain text and
       nothing else, so citing a single paper means saving it first and taking the whole morgue file,
       and the generator that already renders one `@article` per paper is never asked for one paper.
@@ -1454,19 +1454,19 @@ flowchart LR
       a real handler call over a temp PGlite dir with the catalog stubbed the way `$.test.ts`
       already does it, and the href from `renderToStaticMarkup` of the real `PaperPage`; the ranked
       page for a fixed seed is identical before and after; `bun run validate` is green.
-      — `01cfeec`
+      - `01cfeec`
 
 - [x] **55. Who else opened the source, on the permalink.** SPEC §16 P3 lists "multi-reader with
       collaborative signals" and §8.4 judges the deck on an open-source rate of ≥ 12%, but the rail
       records an `open-site` reaction that no surface counts: task 37 gave the permalink the one
       cross-reader fact the split rows could answer (`Filed by`, from `savedByReaders`) and tasks 40
       and 46 spread it to the morgue and the deck rail, while every `open-site` row a reader's click
-      writes sits in `reactions` unread across readers — so a permalink shows a clipping that a dozen
+      writes sits in `reactions` unread across readers; so a permalink shows a clipping that a dozen
       colleagues opened the source of exactly like one nobody ever left the deck for, and the
       signal the feed is judged on is invisible on the one page built to be handed around. Add an
       `openedByReaders(paperId)` read to `ReaderStateRepository` counting distinct `reader_id` rows
-      in `reactions` where `paper_id` matches, `kind = 'open-site'` and `active = true` —
-      deliberately not reader-scoped — implement it for both the PGlite and Postgres storages by
+      in `reactions` where `paper_id` matches, `kind = 'open-site'` and `active = true`,
+      deliberately not reader-scoped; implement it for both the PGlite and Postgres storages by
       reading the same `{ readerId, active }` rows through the existing `activeFilers` count that
       `savedByReaders` already uses, so a reader who opens the source twice counts once, wrap it in
       an exported `getPaperOpenedBy(id)` in `src/features/papers/application.ts`, resolve it beside
@@ -1483,17 +1483,17 @@ flowchart LR
       an unknown permalink id still returns the not-found notice; the count is asserted from a real
       repository written under two `ReaderId` values, and the rendered and omitted fact from
       `renderToStaticMarkup` of the real `PaperPage`; `bun run validate` is green.
-      — `1483754`
+      - `1483754`
 
 - [x] **56. The share of the page nobody asked for, on the desk.** SPEC §8.1.3 reserves 15% of every
-      page (1–2 slots) for exploration and says those impressions are logged "so the metric can be
+      page (1-2 slots) for exploration and says those impressions are logged "so the metric can be
       read separately", §8.2 makes a skipped onboarding "everything is exploration for the first 20
-      impressions", and `AGENTS.md` states the ~15% reserve as a non-negotiable — but nothing reads
+      impressions", and `AGENTS.md` states the ~15% reserve as a non-negotiable; but nothing reads
       it: `getPaperFeedSnapshot` reports the loaded page's count as `exploration` (`page.items
       .filter((item) => item.exploration).length`), `trackFeedPageEvent` forwards it to PostHog as
       `exploration_count`, and the desk's Topic mix block renders entropy, beats on the page, the
       50-impression window, dwell entropy, the top dwell beat, the duplicate rate and the beat-source
-      split and never the one figure that says whether the reserve is actually being kept — so a
+      split and never the one figure that says whether the reserve is actually being kept; so a
       page that is 0% unasked clippings and a page that is half unasked clippings are the same
       drawer, and the cold-start promise is asserted only in `recommendation.test.ts`. Add one pure
       exported `explorationShare(explored, total)` beside `duplicateRate` in
@@ -1513,19 +1513,19 @@ flowchart LR
       cold-start page for a skipped reader reports an `exploration` count equal to its item count;
       the helper is unit-tested and the ranked page for a fixed seed is identical before and after.
 
-      — `4937126`
+      - `4937126`
 
 - [x] **57. Who else liked the clipping, on the permalink.** SPEC §16 P3 lists "multi-reader with
       collaborative signals", and tasks 37 and 55 gave the permalink the two cross-reader facts the
-      split `reader_id` rows can answer — `Filed by` from `savedByReaders` (`kind = 'bookmark'`) and
-      `Opened by` from `openedByReaders` (`kind = 'open-site'`) — but the rail's heart, the one
+      split `reader_id` rows can answer: `Filed by` from `savedByReaders` (`kind = 'bookmark'`) and
+      `Opened by` from `openedByReaders` (`kind = 'open-site'`); but the rail's heart, the one
       reaction a reader is most likely to press, is never counted across readers: the three reads in
       `ReaderStateRepository` cover bookmark and open-site only, so a permalink shows a clipping a
       dozen colleagues liked exactly like one nobody ever did, and the only collaborative signal the
       deck's own rail produces stays invisible on the page built to be handed around. Add a
       `likedByReaders(paperId)` read to `ReaderStateRepository` counting distinct `reader_id` rows
-      in `reactions` where `paper_id` matches, `kind = 'like'` and `active = true` — deliberately
-      not reader-scoped — implement it for both the PGlite and Postgres storages by reading the
+      in `reactions` where `paper_id` matches, `kind = 'like'` and `active = true`, deliberately
+      not reader-scoped; implement it for both the PGlite and Postgres storages by reading the
       same `{ readerId, active }` rows through the existing `activeFilers` count that
       `savedByReaders` already uses, so a reader who likes twice counts once and an undone like
       drops out, wrap it in an exported `getPaperLikedBy(id)` in
@@ -1544,16 +1544,16 @@ flowchart LR
       asserted from a real repository written under two `ReaderId` values, and the rendered and
       omitted fact from `renderToStaticMarkup` of the real `PaperPage`; the ranked page for a fixed
       seed is identical before and after; `bun run validate` is green.
-      — `ad5007b`
+      - `ad5007b`
 
 - [x] **58. How many beats one clipping needs, on `feed.next` and the desk.** SPEC §17.2 keeps
       the fixed nine beats only until someone can tell whether they cover what the sources serve,
-      and open decision 2 says to revisit the taxonomy on evidence — tasks 39, 41 and 52 counted
+      and open decision 2 says to revisit the taxonomy on evidence; tasks 39, 41 and 52 counted
       the path each clipping took (`keyword`, `concept`, `education`) and `topicEntropy` measures
       how evenly a page spreads across beats, but nothing says whether a single clipping can be
       named by one beat at all: `detectTopics` returns up to three beats and `Paper.topics` stores
       them, so all fifteen seed clippings carry two or three beats and the figure a split of the
-      taxonomy would need — how much of the page the grain cannot name as one thing — is invisible
+      taxonomy would need (how much of the page the grain cannot name as one thing) is invisible
       on the one surface built to revisit it. Add one pure exported `multiBeatCount` helper beside
       `conceptOnlyBeats` in `src/lib/feed-analytics.ts` over the same `Pick<Paper, "topics">`
       shape, returning how many page clippings name more than one beat, with an empty topic list
@@ -1564,8 +1564,8 @@ flowchart LR
       snapshot is unloaded. Measurement and display only: no `FeedStats` field, no ranking, RPC
       procedure, schema, ingestion, persistence or dependency change beyond that one event field,
       and the one-clipping-per-viewport snap is untouched.
-      Accept: a loaded page of three clippings — one filed under `Physics` alone, one under
-      `Health` and `Psychology`, one under `Education` alone — reports 1 and the desk renders `1`;
+      Accept: a loaded page of three clippings: one filed under `Physics` alone, one under
+      `Health` and `Psychology`, one under `Education` alone; reports 1 and the desk renders `1`;
       a page whose clippings all name a single beat reports 0 and the desk renders `0`, never an
       em dash; a clipping naming three beats counts once, so the figure is per clipping and not
       per beat; a clipping with an empty `topics` list counts as not split, so it never inflates
@@ -1574,11 +1574,11 @@ flowchart LR
       `trackFeedPageEvent` call with the PostHog client mocked, and the count is asserted through
       the helper over the papers of a real `getPaperFeedSnapshot` (stubbed catalog, temp PGlite
       dir); the ranked page for a fixed seed is identical before and after.
-      — `21d85dc`
+      - `21d85dc`
 
 - [x] **60. The share of editions the reader never really received, on the desk.** SPEC §8.4's
       table ends with `Cold-feed failure rate` at `< 0.5%`, and task 34 added `origin` to the
-      `feed.next` payload so the per-page share of `seed` is that rate — but the desk shows the
+      `feed.next` payload so the per-page share of `seed` is that rate; but the desk shows the
       other six rows (tasks 25, 28, 29, 31, 33) and never how much of what this reader opened was
       the frozen seed edition, so the last row of the table is the only one with no visible input,
       and the §16 P3 native shell makes it load-bearing: an installed deck with no network is
@@ -1602,11 +1602,11 @@ flowchart LR
       or `0%`; an origin older than the last 200 loaded pages does not move the figure; both
       helpers are unit-tested, and the recording sites are asserted from the real atom module;
       the ranked page for a fixed seed is identical before and after.
-      — `924742f`
+      - `924742f`
 
 - [x] **61. Who else gave up on the clipping, on the permalink.** SPEC §16 P3 lists "multi-reader
-      with collaborative signals" and §15 says opaque judgement is not acceptable — opaque feeds
-      least of all — but tasks 37, 55 and 57 gave the permalink the three cross-reader facts the
+      with collaborative signals" and §15 says opaque judgement is not acceptable (opaque feeds
+      least of all), but tasks 37, 55 and 57 gave the permalink the three cross-reader facts the
       split `reader_id` rows can answer (`Filed by` from `savedByReaders` on `bookmark`, `Opened by`
       from `openedByReaders` on `open-site`, `Liked by` from `likedByReaders` on `like`) and left
       the one reaction that records a judgement _against_ the clipping uncounted: `hide` rows are
@@ -1615,7 +1615,7 @@ flowchart LR
       and the reader deciding whether to spend ten minutes on it is shown the praise and not the
       abstentions. Add a `hiddenByReaders(paperId)` read to `ReaderStateRepository` counting
       distinct `reader_id` rows in `reactions` where `paper_id` matches, `kind = 'hide'` and
-      `active = true` — deliberately not reader-scoped — implement it for both the PGlite and
+      `active = true` (deliberately not reader-scoped); implement it for both the PGlite and
       Postgres storages by reading the same `{ readerId, active }` rows through the existing
       `activeFilers` count that `savedByReaders` already uses, so an undone hide drops out, wrap it
       in an exported `getPaperHiddenBy(id)` in `src/features/papers/application.ts`, resolve it
@@ -1635,15 +1635,15 @@ flowchart LR
       under two `ReaderId` values, and the rendered and omitted fact from
       `renderToStaticMarkup` of the real `PaperPage`; the ranked page for a fixed seed is identical
       before and after; `bun run validate` is green.
-      — `1b32c1d`
+      - `1b32c1d`
 
 - [x] **62. A word when a reaction never reaches the desk.** SPEC §10 promises reactions are
       reported "never a silent divergence", and task 30 gave the deck a `Notice` for the successful
-      path — but every reaction write is fired and forgotten: `reactToPaperAtom`,
+      path; but every reaction write is fired and forgotten: `reactToPaperAtom`,
       `removeSavedPaperAtom` and `restoreHiddenPaperAtom` in `src/routes/-index/atoms.tsx` `yield*`
       the RPC and leave the failure in the atom result, while `app.tsx` calls them through
       `useAtomSet` and never reads the outcome, so a like, save, hide or undo the server refuses
-      leaves the deck unchanged with no stamp, no notice and no reason — and a refused hide is the
+      leaves the deck unchanged with no stamp, no notice and no reason; and a refused hide is the
       worst of them, because `hideClipping` has already shown `Clipped out` with an `Undo` that will
       also fail. Add one pure exported `reactionFailureNotice(kind)` beside
       `trackPaperReactionEvent` in `src/lib/feed-analytics.ts` returning a label per reaction kind
@@ -1663,12 +1663,12 @@ flowchart LR
       the notice renders `role="status"` with the label from the real `Notice` component; the three
       write atoms are asserted to set the failure atom from the real atom module; `bun run validate`
       is green.
-      — `36d52cf`
+      - `36d52cf`
 
 - [x] **63. Who else liked the clipping, on the clipping.** SPEC §16 P3 lists "multi-reader with
       collaborative signals", and tasks 57 and 61 gave the permalink `Liked by N readers` and
       `Hidden by N readers` from the single-paper `likedByReaders`/`hiddenByReaders` reads while
-      task 46 put the batched `Also kept by N readers` on the deck itself — but the deck counts
+      task 46 put the batched `Also kept by N readers` on the deck itself; but the deck counts
       only the bookmark: `filedByOthers` is the one batched, reader-scoped read
       `getPaperFeedSnapshot` calls, so a clipping a dozen colleagues pressed the rail's heart on is
       set exactly like one nobody ever liked, and the reaction the deck's rail is built around
@@ -1695,23 +1695,23 @@ flowchart LR
       repository written under two `ReaderId` values (temp PGlite dir, stubbed catalog) and the
       rendered and omitted clause from `renderToStaticMarkup` of the real deck-variant `PaperSlide`;
       the ranked page for a fixed seed is identical before and after.
-      — `8174b57`
+      - `8174b57`
 
 - [x] **64. A reading time measured against the clipping, not a clamp.** SPEC §16 P3 lists
       reading-time analytics, and tasks 7, 26, 43, 44, 47 and 53 built completion, median reading
       load, page reading load, reading time per beat and the lowest-completion beat on top of one
       private estimator in `src/lib/openalex.ts`: `Math.max(4, Math.min(18, Math.round(words / 180)
-      || 6))`. That formula cannot report a measured value. A real OpenAlex abstract runs 150–250
+      || 6))`. That formula cannot report a measured value. A real OpenAlex abstract runs 150-250
       words, so the round is 1 and the floor hands back `4`; anything under ninety words rounds to 0,
       hits the `|| 6` fallback and hands back `6`; only text past 720 words leaves either value. Every
       live clipping therefore prints the same `4 min`, `readingCompletion` demands 240 s of dwell on
       a five-line dek to register 100%, and the desk's reading-time numbers all divide by a constant
-      the clipping never earned — while the frozen seed edition carries hand-written `6`–`12` minute
-      values for 33–54 word abstracts, so pool and seed print two scales that came from neither
+      the clipping never earned, while the frozen seed edition carries hand-written `6`-`12` minute
+      values for 33-54 word abstracts, so pool and seed print two scales that came from neither
       measurement. Measure the served text instead: export one pure `estimateReadMinutes` reading at
       200 words per minute, rounded up, floor 1, ceiling 10, with no `|| 6` fallback; recompute the
       fifteen seed clippings' `readMinutes` from their own abstracts with that helper so the whole
-      feed speaks one scale; and let the three surfaces that print the number name what it measures —
+      feed speaks one scale; and let the three surfaces that print the number name what it measures:
       `min abstract` on the deck rail fact line and the morgue row, `Abstract read time` on the
       permalink fact. `readingCompletion` and its clamp stay, and the field keeps its name and type.
       No ranking weight, RPC contract, schema, persistence, PostHog payload, dependency, route or new
@@ -1723,11 +1723,11 @@ flowchart LR
       no hand-written value survives; the deck, morgue row and permalink render `min abstract` and
       `Abstract read time` with the clipping's own number; the ranked page for a fixed seed is
       identical before and after; `bun run validate` is green.
-      — `2babb9f`
+      - `2babb9f`
 
 ---
 
-## Blocked — needs a product decision
+## Blocked: needs a product decision
 
 - **Additional sources (arXiv, bioRxiv, Crossref).** Each adds a fetch client, a schema
   drift surface and rate-limit etiquette. Pick which one lands first, or none.
@@ -1753,7 +1753,7 @@ CI, Postgres, VPS kit, environment preflight, `/api/ready`, staging smoke) · ve
 labels · the trending edition · the 24-topic OpenAlex taxonomy, endless topic streams and the
 X-staged ranker · one control system on every screen. Gate A also landed: teaser abstracts
 turned away, decks filtered by topics and tags, likes and saves behind an account, the deck
-gestures. Task text above is a record of what was asked at the time — where it says nine beats,
+gestures. Task text above is a record of what was asked at the time; where it says nine beats,
 SPEC §17.2 now says 24 topics.
 
 ## Found during wave 1 (not yet tasks)

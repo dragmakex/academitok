@@ -5,7 +5,7 @@ import type { Transition } from "motion/react"
  * animated component uses is read from here, so the interface moves as one
  * thing. Apple's rules decide the values: motion is brief, never waits on the
  * reader, and a surface arrives without overshoot. Only what a reader gave a
- * paper — a like, a save, the double-tap heart — is allowed to bounce.
+ * paper (a like, a save, the double-tap heart) is allowed to bounce.
  *
  * When to use which is written down in `docs/design-system/patterns.md`.
  */

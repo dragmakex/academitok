@@ -32,7 +32,7 @@ test("compact clipping renders a list row with an unsave action", async () => {
       siteLabel="OpenAlex"
       citations={9}
       readMinutes={3}
-      topics={["AI"]}
+      topics={["Computer Science"]}
       tags={[]}
       externalUrl="https://example.com/saved"
       onUnsave={onUnsave}
@@ -66,7 +66,7 @@ test("a compact clipping's headline is the one link, and it goes to the source",
       siteLabel="OpenAlex"
       citations={9}
       readMinutes={3}
-      topics={["AI"]}
+      topics={["Computer Science"]}
       tags={[]}
       externalUrl="https://example.com/saved"
       onUnsave={() => {}}
@@ -97,7 +97,7 @@ test("a saved row prints its venue by name and its tags", () => {
       siteLabel="OpenAlex"
       citations={900}
       readMinutes={3}
-      topics={["AI"]}
+      topics={["Computer Science"]}
       tags={["reasoning", "verification"]}
       externalUrl="https://doi.org/10.1000/trending"
       onUnsave={() => {}}
@@ -122,7 +122,7 @@ test("the deck slide is one paper, one screen, one way out", async () => {
       abstract="A real abstract supplied by the metadata source."
       citations={42}
       readMinutes={6}
-      topics={["AI"]}
+      topics={["Computer Science"]}
       tags={[]}
       liked={false}
       bookmarked={true}
@@ -136,7 +136,7 @@ test("the deck slide is one paper, one screen, one way out", async () => {
 
   // Essentials only: topic, citation count, reading estimate, headline,
   // byline, abstract.
-  expect(html).toContain("AI")
+  expect(html).toContain("Computer Science")
   expect(html).toContain("42 citations")
   expect(html).toContain("6 min read")
   expect(html).toContain("Transparent Scientific Discovery")
@@ -182,7 +182,7 @@ test("the deck slide names its journal plainly and prints its tags as pills", ()
       abstract="A real abstract supplied by the metadata source."
       citations={42}
       readMinutes={6}
-      topics={["AI"]}
+      topics={["Computer Science"]}
       tags={["Health", "clinical triage"]}
       liked={false}
       bookmarked={false}
@@ -213,7 +213,7 @@ test("a clipping without a source link offers no way out", () => {
       abstract="A real abstract supplied by the metadata source."
       citations={42}
       readMinutes={6}
-      topics={["AI"]}
+      topics={["Computer Science"]}
       tags={[]}
       liked={false}
       bookmarked={false}
@@ -239,7 +239,7 @@ test("the deck slide toggles like and save without leaving the page", async () =
       abstract="A real abstract supplied by the metadata source."
       citations={42}
       readMinutes={6}
-      topics={["AI"]}
+      topics={["Computer Science"]}
       tags={[]}
       liked={false}
       bookmarked={true}
@@ -277,7 +277,7 @@ test("the slide keeps sharing and navigation inside the reading column", async (
       abstract="A real abstract supplied by the metadata source."
       citations={42}
       readMinutes={6}
-      topics={["AI"]}
+      topics={["Computer Science"]}
       tags={[]}
       liked={false}
       bookmarked={false}
@@ -318,7 +318,7 @@ const renderDeckSlide = async () => {
       abstract="A real abstract supplied by the metadata source."
       citations={42}
       readMinutes={6}
-      topics={["AI"]}
+      topics={["Computer Science"]}
       tags={["clinical triage"]}
       liked={false}
       bookmarked={false}

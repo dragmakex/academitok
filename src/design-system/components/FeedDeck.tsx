@@ -18,8 +18,8 @@ type FeedDeckProps = Omit<HTMLAttributes<HTMLElement>, "className"> & {
   readonly announcement?: string | undefined
   readonly children: ReactNode
   /**
-   * Names what the deck holds. When it changes — another filter, a state
-   * slide giving way to papers — the old sheet fades out as the new one fades
+   * Names what the deck holds. When it changes (another filter, a state
+   * slide giving way to papers), the old sheet fades out as the new one fades
    * in, and the new one opens on its first clipping.
    */
   readonly deckKey?: string | undefined
@@ -62,7 +62,7 @@ function DeckSheet(
   return (
     <m.div
       ref={scrollRef}
-      className={`col-start-1 row-start-1 min-h-0 overflow-y-auto overscroll-y-contain bg-paper pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] ${
+      className={`col-start-1 row-start-1 min-h-0 overflow-y-auto overscroll-y-contain overflow-x-hidden bg-paper pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] ${
         snap ? "snap-y snap-mandatory motion-safe:scroll-smooth" : ""
       }`}
       initial={enterFrom(motion, { opacity: 0 })}
@@ -84,7 +84,7 @@ function DeckSheet(
  *
  * Native scroll-snap is the only thing that moves a clipping; no script drags
  * the deck. What moves around it: the page arrives in order (nameplate, line,
- * sheet — CSS, so it never waits on a script), the sheet slides under the
+ * sheet: CSS, so it never waits on a script), the sheet slides under the
  * line when the line gains or loses its row of filters, and a deck with a new
  * `deckKey` cross-fades in.
  * @param props - Slides, live announcement, section attributes, snap toggle.

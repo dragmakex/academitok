@@ -36,7 +36,7 @@ type MastheadProps = {
 
 /**
  * Renders the nameplate every printed screen shares: a centred blackletter
- * wordmark, with navigation where Apple puts it —
+ * wordmark, with navigation where Apple puts it:
  * leading edge to go back or open the desk, trailing edge for the screen's
  * one extra action.
  *

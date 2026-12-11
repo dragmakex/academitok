@@ -67,7 +67,11 @@ describe("held-out replay", () => {
       {
         type: "profile",
         timestamp: now,
-        profile: { name: "Later", institution: "Guest", interests: ["AI"] },
+        profile: {
+          name: "Later",
+          institution: "Guest",
+          interests: ["Computer Science"],
+        },
       },
       reaction("alpha", "hide"),
       ...heldOut,
@@ -99,12 +103,16 @@ describe("held-out replay", () => {
   it("applies earlier profiles but not a final profile to a cold-start target", () => {
     const corpus = [
       paper("alpha", 100, { topics: ["Biology"] }),
-      paper("beta", 90, { topics: ["AI"] }),
+      paper("beta", 90, { topics: ["Computer Science"] }),
     ]
     const profile: ReplayEvent = {
       type: "profile",
       timestamp: now - 1,
-      profile: { name: "Reader", institution: "Guest", interests: ["AI"] },
+      profile: {
+        name: "Reader",
+        institution: "Guest",
+        interests: ["Computer Science"],
+      },
     }
     const target = reaction("beta", "like")
     expect(evaluateReplay(corpus, [target]).samples[0]?.rank).toBe(2)
