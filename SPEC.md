@@ -116,7 +116,7 @@ none. `deploy/Caddyfile` keeps HSTS, `nosniff`, `X-Frame-Options`, `Referrer-Pol
 - Deck is `100dvh`, `overflow-y: auto`, `scroll-snap-type: y mandatory`, one child per paper with
   `scroll-snap-align: start`.
 - Exactly one paper at rest. Nothing else on screen except the rail, folio and masthead strip.
-- The nameplate never scrolls away. Under it, one line holds the edition tabs (Front page ·
+- The nameplate never scrolls away. Under it, one line holds the edition tabs (For you ·
   Trending) and the Filter opener; while the deck is narrowed a second line prints every condition
   as a removable pill (§5.7). No page title, folio line or count repeats them.
 - Only the visible slide ±1 is mounted with full content; neighbours render a skeleton (windowing).
@@ -167,7 +167,7 @@ shown nothing.
 ┌─────────────────────────────────────────────────┐ full-bleed nameplate band
 │ [≡]               AcademiTok               [▥]  │ desk opener · wordmark · saved papers
 ├─────────────────────────────────────────────────┤ heavy ink rule
-│  FRONT PAGE   TRENDING                [FILTER·2] │ edition tabs · filter opener
+│  FOR YOU   TRENDING                   [FILTER·2] │ edition tabs · filter opener
 │  (AI ×) (LARGE LANGUAGE MODELS ×) CLEAR          │ only while narrowed (§5.7)
 ├─────────────────────────────────────────────────┤
 │  ┌───────────────────────────────────────────┐  │
@@ -290,7 +290,7 @@ The newspaper is the look; Apple's Human Interface Guidelines are the floor unde
   state from `aria-pressed`. One `primary` per screen.
 - **Navigation where Apple puts it.** The deck: desk opener leading, saved papers trailing.
   Every printed page (`/saved`, `/paper/$id`, `/privacy`, sign-in, not found, error): a back
-  control at the leading edge named for its destination ("Front page"), the page's one extra
+  control at the leading edge named for its destination ("For you"), the page's one extra
   action trailing.
 - **The desk is two buttons and a link.** Sign in (or Sign out, the address under it), Share
   AcademiTok, which opens the share sheet or copies the link, and Privacy and contact. Close is
@@ -321,8 +321,10 @@ name as a topic (and no longer hidden), anything else as a keyword. The opener i
 the trailing edge of the line under the nameplate: no word, no box, filled while anything narrows
 the deck. While it does, that line prints what narrows it as pills (order, topics, "No <topic>",
 tags, years as "2015–2020", "Since 2015", "Until 2015" or "2015"), each removing itself, plus
-Clear. A narrowed deck that holds nothing says so and offers Clear filters. Filters are not
-remembered across page loads: the front page and trending always open whole.
+Clear. A narrowed deck that holds nothing says so and offers Clear filters. A signed-in reader's
+filters are kept with their account (`accounts.deck_query`): the first page of every deck they ask
+for replaces them, and both editions open on them, For you with its kept order and Trending with
+its own. Without an account nothing is kept: For you and Trending always open whole.
 
 ### 5.8 Likes and saves need an account
 
@@ -813,9 +815,10 @@ Retire the todo template in a single cleanup commit after P0 ships.
 4. `Space` for next conflicts with page scroll expectations in embedded contexts. P0: deck owns the
    viewport, no conflict.
 5. Sign-in — settled: **email magic link only**, no passwords, no third-party redirect on first
-   load. Login exists for exactly two jobs: the algorithm follows one taste profile across devices,
-   and the saved-paper library behaves like a Zotero shelf the reader can move between machines.
-   Shape: `accounts` (email unique, `reader_id` canonical), `account_readers` (aliases a device
+   load. Login exists for exactly three jobs: the algorithm follows one taste profile across devices,
+   the saved-paper library behaves like a Zotero shelf the reader can move between machines, and
+   the reader's filters stay as they left them (§5.7).
+   Shape: `accounts` (email unique, `reader_id` canonical, `deck_query` kept filters), `account_readers` (aliases a device
    claimed), `login_tokens` (SHA-256 digest only, 15-minute expiry, single use, 3 per address per
    hour). A token is spent at `/auth/verify?token=…`; spending it attaches the _current_ anonymous
    reader to the account, so nothing the reader did before signing in is lost. A second device
