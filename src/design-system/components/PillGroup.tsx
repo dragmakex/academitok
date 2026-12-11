@@ -11,6 +11,8 @@ type PillGroupProps<T extends string> = {
   readonly items: ReadonlyArray<PillItem<T>>
   /** Chosen keys; none chosen is a valid answer. */
   readonly value: ReadonlyArray<T>
+  /** Spot ink for the set: blue for positive filters, red for exclusions. */
+  readonly ink?: "ink" | "blue" | "red" | undefined
   /** Called with the chosen keys, in item order. */
   readonly onChange: (keys: ReadonlyArray<T>) => void
 }
@@ -21,6 +23,7 @@ type PillGroupProps<T extends string> = {
  * order the items are printed, so the caller never sorts.
  *
  * @param props - Pill props.
+ * @param props.ink - Spot ink for the pills (defaults to neutral ink).
  * @param props.items - Choices in print order.
  * @param props.label - Accessible name of the set.
  * @param props.onChange - Called with the chosen keys after a press.
@@ -28,9 +31,10 @@ type PillGroupProps<T extends string> = {
  * @returns Group of toggle pills.
  */
 export function PillGroup<T extends string>(
-  { items, label, onChange, value }: PillGroupProps<T>,
+  { ink = "ink", items, label, onChange, value }: PillGroupProps<T>,
 ) {
   const chosen = new Set(value)
+  const variant = ink === "ink" ? "soft" : ink
   return (
     <div
       role="group"
@@ -42,7 +46,7 @@ export function PillGroup<T extends string>(
           key={item.key}
           type="button"
           aria-pressed={chosen.has(item.key)}
-          className={controlClass({ shape: "pill", variant: "soft" })}
+          className={controlClass({ shape: "pill", variant })}
           onClick={() =>
             onChange(
               items

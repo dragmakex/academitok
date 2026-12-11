@@ -236,26 +236,27 @@ reader's own font size is untouched.
 
 Extend `src/styles.css` `@theme`; never hardcode colour in components.
 
-| Token                | Value       | Use                                             |
-| -------------------- | ----------- | ----------------------------------------------- |
-| `--color-ink`        | `#0b0b0b`   | headline, body, stamps                          |
-| `--color-ink-muted`  | `#4f4f4f`   | kicker tail, secondary lines                    |
-| `--color-paper`      | `#ffffff`   | sheet ground, nameplate, pager                  |
-| `--color-paper-deep` | `#c8c3ba`   | the darker newspaper outside the reading column |
-| `--color-rule`       | `#0b0b0b`   | heavy rules                                     |
-| `--color-rule-soft`  | `#6b6b6b`   | hairlines inside a sheet                        |
-| `--color-stamp`      | `#0b0b0b`   | alias of ink                                    |
-| `--color-ink-red`    | `#c8102e`   | a like; a skipped onboarding pick               |
-| `--color-ink-blue`   | `#1d4ed8`   | a save; a kept onboarding pick                  |
-| `--radius-*`         | `0rem`      | squares, except pills (`rounded-full`)          |
-| `--shadow-*`         | `none`      | depth comes from rule weight                    |
-| `--text-meta`        | `0.6875rem` | kickers, folio, tags, stamps: the 11px floor    |
-| `--text-control`     | `0.75rem`   | every control label                             |
-| `--spacing-touch`    | `2.75rem`   | 44pt: the smallest control edge                 |
+| Token                | Value       | Use                                                   |
+| -------------------- | ----------- | ----------------------------------------------------- |
+| `--color-ink`        | `#0b0b0b`   | headline, body, stamps                                |
+| `--color-ink-muted`  | `#4f4f4f`   | kicker tail, secondary lines                          |
+| `--color-paper`      | `#ffffff`   | sheet ground, nameplate, pager                        |
+| `--color-paper-deep` | `#c8c3ba`   | the darker newspaper outside the reading column       |
+| `--color-rule`       | `#0b0b0b`   | heavy rules                                           |
+| `--color-rule-soft`  | `#6b6b6b`   | hairlines inside a sheet                              |
+| `--color-stamp`      | `#0b0b0b`   | alias of ink                                          |
+| `--color-ink-red`    | `#c8102e`   | a like; a skipped onboarding pick; a hidden topic     |
+| `--color-ink-blue`   | `#1d4ed8`   | a save; a kept onboarding pick; a topic or tag filter |
+| `--radius-*`         | `0rem`      | squares, except pills (`rounded-full`)                |
+| `--shadow-*`         | `none`      | depth comes from rule weight                          |
+| `--text-meta`        | `0.6875rem` | kickers, folio, tags, stamps: the 11px floor          |
+| `--text-control`     | `0.75rem`   | every control label                                   |
+| `--spacing-touch`    | `2.75rem`   | 44pt: the smallest control edge                       |
 
-Ink on paper, plus two spot inks with one job each: red marks a like (and a skipped pick), blue a
-save (and a kept pick), including the saved-page and shelf bookmarks. The like and bookmark glyphs
-use their inks before selection too; a pressed control inverts to a paper-colored glyph on its ink.
+Ink on paper, plus two spot inks: red marks a like, a skipped pick and a hidden topic; blue marks a
+save, a kept pick and a topic or tag filter, including the saved-page and shelf bookmarks. These
+controls use their inks before selection too; a pressed control or active filter pill inverts to
+paper on its ink.
 A pressed like or save is answered by its colour alone, never by a notice. No unrelated furniture
 takes an accent. No scrollbar is drawn anywhere
 (`scrollbar-width: none`, `::-webkit-scrollbar`): the deck pages by swipe, wheel and keys.
@@ -323,9 +324,10 @@ selected at once), and reprints the deck once, on "Show papers". Topics and tags
 `FeedTag` rejects every broad topic name, and a tag pressed on a slide only ever adds itself to
 `tags`, never changing `topics` or `excludedTopics`. The opener is a bare funnel at
 the trailing edge of the line under the nameplate: no word, no box, filled while anything narrows
-the deck. While it does, that line prints what narrows it as pills (order, topics, "No <topic>",
-tags, years as "2015-2020", "Since 2015", "Until 2015" or "2015"), each removing itself, plus
-Clear. A narrowed deck that holds nothing says so and offers Clear filters. A signed-in reader's
+the deck. While it does, that line prints what narrows it as pills (order, topics and tags in blue, "No
+<topic>" in red, years as "2015-2020", "Since 2015", "Until 2015" or "2015"), each removing itself,
+plus Clear. In the filter sheet Topics and Tags print in blue and Hide topics in red, inverting to
+solid blue or solid red when chosen; slide tag pills print in blue. A narrowed deck that holds nothing says so and offers Clear filters. A signed-in reader's
 filters are kept with their account (`accounts.deck_query`): the first page of every deck they ask
 for replaces them, and both editions open on them, For you with its kept order and Trending with
 its own. Without an account nothing is kept: For you and Trending always open whole.

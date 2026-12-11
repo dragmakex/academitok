@@ -16,6 +16,8 @@ export type DeckSection = {
 export type DeckFilter = {
   readonly key: string
   readonly label: string
+  /** Spot ink: blue for included topics and tags, red for hidden topics. */
+  readonly ink?: "ink" | "blue" | "red" | undefined
   readonly onRemove: () => void
 }
 
@@ -114,7 +116,11 @@ export function DeckNav(
                   aria-label={`Remove filter ${filter.label}`}
                   className={controlClass({
                     shape: "pill",
-                    variant: "secondary",
+                    variant: filter.ink === "blue"
+                      ? "blueSolid"
+                      : filter.ink === "red"
+                      ? "redSolid"
+                      : "secondary",
                   })}
                   onClick={filter.onRemove}
                   layout="position"

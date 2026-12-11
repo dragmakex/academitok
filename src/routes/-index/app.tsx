@@ -815,6 +815,7 @@ export function App() {
     ...query.topics.map((topic) => ({
       key: `topic:${topic}`,
       label: topic,
+      ink: "blue" as const,
       onRemove: () =>
         changeQuery({
           ...query,
@@ -824,6 +825,7 @@ export function App() {
     ...query.excludedTopics.map((topic) => ({
       key: `excluded:${topic}`,
       label: `No ${topic}`,
+      ink: "red" as const,
       onRemove: () =>
         changeQuery({
           ...query,
@@ -835,6 +837,7 @@ export function App() {
     ...query.tags.map((tag) => ({
       key: `tag:${tag}`,
       label: tag,
+      ink: "blue" as const,
       onRemove: () =>
         changeQuery({
           ...query,

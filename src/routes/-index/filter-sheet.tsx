@@ -173,6 +173,7 @@ export function FilterSheet({
           </Text>
           <PillGroup
             label="Topics"
+            ink="blue"
             items={topicChoices}
             value={draft.topics}
             onChange={(topics) =>
@@ -191,6 +192,7 @@ export function FilterSheet({
           </Text>
           <PillGroup
             label="Hide topics"
+            ink="red"
             items={topicChoices}
             value={draft.excludedTopics}
             onChange={(excludedTopics) =>
@@ -244,6 +246,7 @@ export function FilterSheet({
             : (
               <PillGroup
                 label="Tags"
+                ink="blue"
                 items={tagChoices.map((tag) => ({ key: tag, label: tag }))}
                 value={draft.tags}
                 onChange={(tags) => {

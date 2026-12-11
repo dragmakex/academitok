@@ -163,7 +163,7 @@ function TagLine(
               <button
                 type="button"
                 aria-label={`Show papers tagged ${tag}`}
-                className={controlClass({ shape: "pill", variant: "soft" })}
+                className={controlClass({ shape: "pill", variant: "blue" })}
                 onClick={() => onTag(tag)}
               >
                 <span className="truncate">

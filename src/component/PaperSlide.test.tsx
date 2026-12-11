@@ -370,12 +370,14 @@ test("a double click on the sheet likes, a double click on a control does not", 
   expect(handlers.onDoubleTap).toHaveBeenCalledOnce()
 })
 
-test("a tag pressed on the sheet narrows the deck to it", async () => {
+test("a tag pressed on the sheet prints in blue and narrows the deck to it", async () => {
   const handlers = await renderDeckSlide()
+  const pill = page.getByRole("button", {
+    name: "Show papers tagged clinical triage",
+  })
 
-  await page
-    .getByRole("button", { name: "Show papers tagged clinical triage" })
-    .click()
+  expect(getComputedStyle(pill.element()).color).toBe("rgb(29, 78, 216)")
+  await pill.click()
   expect(handlers.onTag).toHaveBeenCalledExactlyOnceWith("clinical triage")
 })
 
