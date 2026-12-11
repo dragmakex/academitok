@@ -334,8 +334,9 @@ const readDeeper = (fetch: Fetch, now: number) => {
  * The pool is asked for tagged papers of those years only, so a window is
  * that many of them.
  * @param request.followed - Topics the reader follows.
- * @param request.served - Papers this session has already served. What the
- * reader has seen or marked the pool leaves out by itself.
+ * @param request.excluded - Papers left out by id: what this session has
+ * already served and what the reader has marked. What the reader was shown
+ * the pool leaves out by itself.
  * @param request.landing - Whether this is the first page of an edition.
  * @param request.now - Current time.
  * @returns The candidates, which of them are rising, whether the source was
@@ -344,7 +345,7 @@ const readDeeper = (fetch: Fetch, now: number) => {
 export const sourceCandidates = (request: {
   readonly query: FeedQuery
   readonly followed: ReadonlyArray<Topic>
-  readonly served: ReadonlyArray<string>
+  readonly excluded: ReadonlyArray<string>
   readonly landing: boolean
   readonly now: number
 }) =>
@@ -356,8 +357,8 @@ export const sourceCandidates = (request: {
       const reads = readsFor(query, request.followed, request.now)
       /**
        * Reads the request's windows from the pool.
-       * @param reader - The reader whose seen, marked and served papers are
-       * left out, or undefined to read the pool as it stands.
+       * @param reader - The reader whose shown papers are left out, with the
+       * papers the request excludes, or undefined to read the pool as it stands.
        * @param perTopic - Papers per topic, or each read's own when absent.
        * @returns One window per read.
        */
@@ -370,7 +371,7 @@ export const sourceCandidates = (request: {
               tags: query.tags,
               perTopic: perTopic ?? read.perTopic,
               ranking: read.order === "newest" ? "latest" : "citations",
-              excluded: reader === undefined ? [] : request.served,
+              excluded: reader === undefined ? [] : request.excluded,
               reader,
               ...daysFor(read.order, query, request.now),
             }),

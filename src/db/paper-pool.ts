@@ -29,12 +29,14 @@ export type PoolWindow = {
   /** Papers taken from each topic. */
   readonly perTopic: number
   readonly ranking: PoolRanking
-  /** Paper ids left out by name: what this session has already served. */
+  /**
+   * Paper ids left out by name: what this session has already served and what
+   * the reader has marked.
+   */
   readonly excluded: ReadonlyArray<string>
   /**
-   * The reader the window is for. Papers they were shown, for as long as that
-   * showing is on record, and papers they hold a like, a save or a dismissal
-   * on are left out. Absent, the pool is read as it stands.
+   * The reader the window is for. Papers they were shown are left out, for as
+   * long as that showing is on record. Absent, the pool is read as it stands.
    */
   readonly reader?: string | undefined
   /** Earliest publication day, for windows that only want recent work. */
@@ -83,10 +85,12 @@ const among = (ids: ReadonlyArray<string>) =>
   )`
 
 /**
- * Leaves out what one reader has already met: a paper with an impression of
- * theirs on record, and a paper on which their newest like, save, hide or
- * onboarding rejection still stands. Each is an index probe per paper read,
- * so nothing the reader has seen travels to the application and back.
+ * Leaves out the papers one reader has been shown: those with an impression
+ * of theirs on record. It is one index probe per paper read, so a showing
+ * never travels to the application and back. What the reader has marked is
+ * not looked up here: the caller holds that list and names it in `excluded`.
+ * A second probe, through the reader's reactions, cost more to plan on every
+ * read than the read itself cost to run.
  * @param readerId - The reader.
  * @returns A condition on `papers.id`.
  */
@@ -94,19 +98,6 @@ const unseenBy = (readerId: string) =>
   sql`NOT EXISTS (
     SELECT 1 FROM impressions shown
     WHERE shown.reader_id = ${readerId} AND shown.paper_id = ${papersTable.id}
-  ) AND NOT EXISTS (
-    SELECT 1 FROM reactions held
-    WHERE held.reader_id = ${readerId}
-      AND held.paper_id = ${papersTable.id}
-      AND held.kind IN ('like', 'bookmark', 'hide', 'onboard-reject')
-      AND held.active
-      AND NOT EXISTS (
-        SELECT 1 FROM reactions later
-        WHERE later.reader_id = held.reader_id
-          AND later.paper_id = held.paper_id
-          AND later.kind = held.kind
-          AND later.created_at > held.created_at
-      )
   )`
 
 /**

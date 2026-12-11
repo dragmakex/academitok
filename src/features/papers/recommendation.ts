@@ -451,6 +451,17 @@ export function hiddenPaperIds(state: ReaderState): ReadonlySet<string> {
 }
 
 /**
+ * Lists the papers a reader has marked, which are not offered again: liked,
+ * saved, hidden, or left unkept at onboarding.
+ * @param state - Reader state.
+ * @returns Paper IDs whose latest such reaction stands.
+ */
+export function markedPaperIds(state: ReaderState): ReadonlySet<string> {
+  const { bookmarked, hidden, liked } = activeState(state)
+  return new Set([...liked, ...bookmarked, ...hidden])
+}
+
+/**
  * Lists saved papers, most recently saved first.
  * @param state - Reader state.
  * @returns Paper IDs with an active bookmark reaction.

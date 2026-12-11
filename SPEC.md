@@ -381,9 +381,11 @@ Retention: impressions 90 days, and with them a `read-through`, which carries ti
 other reaction forever; papers forever. The pool does not expire: it only grows, one stream page
 at a time (§7).
 
-A page reads a bounded slice of a reader's record, so its cost does not grow with their history:
-the newest 512 impressions, the newest 512 opens and reads at the source, and the newest state of
-every like, save, hide and onboarding pick.
+The state a page is ranked from is a slice of a reader's record: the newest 512 impressions,
+the newest 512 opens and reads at the source, and the newest state of every like, save, hide
+and onboarding pick. Of these only the marks grow with the reader's history. The pool read
+grows with it too, differently: a reader shown much of a topic's best is read further down the
+topic to find what they have not seen.
 
 ## 7. Ingestion (`PaperCatalog` Effect service)
 
@@ -483,7 +485,7 @@ flowchart LR
 | Query hydration     | The reader's action sequence, as two bounded sequences: the newest 256 papers they acted on and the newest 256 they were merely shown, so scrolling cannot push a like out of the model. 256 views is X's figure; the engaged length is chosen here (`sequencePaperIds`, `actionSequence`) |
 | In-network source   | The topics a reader follows (chosen at onboarding, then learned from engagement; three at most), read 60 deep each (`followedTopics`, `catalog.ts`)                                                                                                                                        |
 | Out-of-network      | Every other topic, read for its best 12, so no field is left out and none can crowd the rest out of the candidates                                                                                                                                                                         |
-| Pre-scoring filters | Dismissed, liked and saved papers never return, and a paper the reader was shown stays out while its impression is kept (90 days, §6); the pool query leaves both out by itself, with the papers this session already served; outside the deck asked for (§5.7) when filtered              |
+| Pre-scoring filters | Dismissed, liked and saved papers never return, and a paper the reader was shown stays out while its impression is kept (90 days, §6); the pool query leaves them out with what this session served (showings by lookup, marks by list); outside the deck asked for (§5.7) when filtered   |
 | Weighted scorer     | `Σ weight × predicted action`, the value model below                                                                                                                                                                                                                                       |
 | Author diversity    | The k-th paper by an author already ranked above keeps `0.75·0.5^k + 0.25` of its score                                                                                                                                                                                                    |
 | OON scorer          | A paper outside the topics the reader follows (the in-network topics above: chosen, or learned from engagement) keeps 0.75 of its score; a reader who follows nothing yet is discounted nowhere                                                                                            |

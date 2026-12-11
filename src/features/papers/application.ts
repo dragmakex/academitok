@@ -22,6 +22,7 @@ import {
   followedTopics,
   hiddenPaperIds,
   holdsReaction,
+  markedPaperIds,
   savedPaperIds,
   sequencePaperIds,
   spreadAcrossTopics,
@@ -139,9 +140,10 @@ export const getPaperFeedSnapshot = (request: FeedRequest) =>
           : yield* repository.loadFeedSession(request.sessionId)),
         ...decodeFeedCursor(request.cursor),
       ])
-      // The pool leaves out what the reader has seen or marked. This is the
-      // same knowledge for the paths that do not read the pool: the seed
-      // edition, a paper fetched by id, a repeat.
+      // What the reader has marked and what this session served are named to
+      // the pool; what they were shown it looks up itself. The paths that do
+      // not read the pool (the seed edition, a paper fetched by id, a repeat)
+      // keep out what they always have: the hidden, the shown and the served.
       const viewed = viewedPaperIds(state)
       const keptOut = new Set([
         ...hiddenPaperIds(state),
@@ -152,7 +154,7 @@ export const getPaperFeedSnapshot = (request: FeedRequest) =>
       const sourced = yield* sourceCandidates({
         query: request.query,
         followed: followedTopics(state, history, now),
-        served: [...served],
+        excluded: [...markedPaperIds(state), ...served],
         landing: request.cursor === null,
         now,
       })

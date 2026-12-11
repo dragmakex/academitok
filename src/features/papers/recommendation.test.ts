@@ -14,6 +14,7 @@ import {
   everyPaper,
   followedTopics,
   hiddenPaperIds,
+  markedPaperIds,
   savedPaperIds,
   sequencePaperIds,
   spreadAcrossTopics,
@@ -436,6 +437,31 @@ describe("feed filters and orders", () => {
         .toContain(target.id)
     }
     expect([...hiddenPaperIds(state)]).toEqual([target.id])
+  })
+
+  it("counts a paper as marked while a like, a save, a hide or a rejection stands", () => {
+    const state = {
+      ...baseState,
+      reactions: [
+        did("liked", "like"),
+        did("saved", "bookmark"),
+        did("hidden", "hide"),
+        did("unkept", "onboard-reject"),
+        // Newest first: a like since taken back.
+        did("regretted", "like", { active: false }),
+        did("regretted", "like", { timestamp: now - 1 }),
+        // Neither a kept pick nor an open keeps a paper from being offered.
+        did("kept", "onboard-keep"),
+        did("opened", "open-site"),
+      ],
+    }
+
+    expect([...markedPaperIds(state)].sort()).toEqual([
+      "hidden",
+      "liked",
+      "saved",
+      "unkept",
+    ])
   })
 
   it("uses the newest toggle event as the current state", () => {
