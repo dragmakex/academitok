@@ -1,9 +1,13 @@
 import {
   FeedPage,
+  FeedQuery,
   FeedRequest,
+  FeedTag,
   frontPageQuery,
+  isTopicName,
   OnboardProfileInput,
   Paper,
+  Topic,
   TrackPaperViewInput,
   TrackPaperViewsInput,
 } from "@/api/paper-schema"
@@ -13,6 +17,8 @@ import { describe, expect, it } from "vitest"
 
 const decodePaper = Schema.decodeUnknownSync(Paper)
 const decodeFeedPage = Schema.decodeUnknownSync(FeedPage)
+const decodeFeedQuery = Schema.decodeUnknownSync(FeedQuery)
+const decodeFeedTag = Schema.decodeUnknownSync(FeedTag)
 const decodeImpression = Schema.decodeUnknownSync(TrackPaperViewInput)
 const decodeImpressions = Schema.decodeUnknownSync(TrackPaperViewsInput)
 const decodeOnboarding = Schema.decodeUnknownSync(OnboardProfileInput)
@@ -112,5 +118,39 @@ describe("paper feed contracts", () => {
       })
     )
       .toThrow()
+  })
+
+  it("keeps broad topic names out of FeedTag and accepts specific tags", () => {
+    for (const topic of Topic.literals) {
+      expect(isTopicName(topic)).toBe(true)
+      expect(isTopicName(topic.toLowerCase())).toBe(true)
+      expect(isTopicName(`  ${topic.toUpperCase()}  `)).toBe(true)
+      expect(() => decodeFeedTag(topic)).toThrow()
+      expect(() =>
+        decodeFeedQuery({ ...frontPageQuery, tags: [topic.toLowerCase()] })
+      )
+        .toThrow()
+    }
+    expect(isTopicName("Archeology")).toBe(true)
+    expect(() => decodeFeedTag("Archeology")).toThrow()
+    expect(() => decodeFeedTag("   ")).toThrow()
+
+    expect(decodeFeedTag("Generative AI")).toBe("Generative AI")
+    expect(decodeFeedTag("cancer incidence")).toBe("cancer incidence")
+    expect(
+      decodeFeedQuery({
+        ...frontPageQuery,
+        topics: ["Computer Science"],
+        tags: ["Large Language Models", "Artificial Intelligence"],
+      })
+        .tags,
+    )
+      .toEqual(["Large Language Models", "Artificial Intelligence"])
+
+    for (const paper of curatedPapers) {
+      for (const tag of paper.tags) {
+        expect(decodeFeedTag(tag), `${paper.id} tag ${tag}`).toBe(tag)
+      }
+    }
   })
 })

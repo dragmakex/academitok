@@ -1,5 +1,6 @@
-import { Topic } from "@/api/paper-schema"
+import { isTopicName, Topic } from "@/api/paper-schema"
 import {
+  subfieldTag,
   topicFilter,
   topicsOf,
   topicSources,
@@ -124,5 +125,32 @@ describe("OpenAlex taxonomy", () => {
     expect(topicsOf(classified(1210), [classified(1202)])).toEqual([])
     expect(topicsOf(null, [classified(1202)])).toEqual([])
     expect(topicsOf({ subfield: { id: "not an id" } }, [])).toEqual([])
+  })
+
+  it("derives specific subfield tags that never overlap any broad topic", () => {
+    expect(subfieldTag(classified(1702))).toBe("Artificial Intelligence")
+    expect(subfieldTag(classified(2207))).toBe(
+      "Control and Systems Engineering",
+    )
+    expect(subfieldTag(classified(2730))).toBe("Oncology")
+    expect(subfieldTag(classified(2003))).toBe("Finance")
+    expect(subfieldTag(classified(1402))).toBe("Accounting")
+
+    // Exact topic names, generic catch-alls and compound topic restatements stay out.
+    expect(subfieldTag(classified(3304))).toBeUndefined()
+    expect(subfieldTag(classified(3306))).toBeUndefined()
+    expect(subfieldTag(classified(3308))).toBeUndefined()
+    expect(subfieldTag(classified(3302))).toBeUndefined()
+    expect(subfieldTag(classified(2200))).toBeUndefined()
+    expect(subfieldTag(classified(3312))).toBeUndefined()
+    expect(subfieldTag(classified(2002))).toBeUndefined()
+    expect(subfieldTag(null)).toBeUndefined()
+
+    for (const { id, name } of subfields) {
+      const derived = subfieldTag(classified(id))
+      if (derived !== undefined) {
+        expect(isTopicName(derived), `${id} ${name}`).toBe(false)
+      }
+    }
   })
 })

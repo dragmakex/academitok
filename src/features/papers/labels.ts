@@ -1,6 +1,6 @@
-import { type Paper, unknownAuthors } from "@/api/paper-schema"
+import { isTopicName, type Paper, unknownAuthors } from "@/api/paper-schema"
 
-/** Tags printed on one clipping; the slide gives them a single line. */
+/** Tags printed on one paper; the slide gives them a single line. */
 const maxClippingTags = 10
 
 /**
@@ -25,25 +25,57 @@ export function formatByline(paper: Pick<Paper, "authors" | "year">): string {
 }
 
 /**
- * Lists the tags of a clipping: the topics it is filed under beyond the one
- * its kicker already prints, then the source's own keywords.
- * @param paper - Topics and source keywords.
- * @returns Distinct tags in print order, compared without regard to case.
+ * Normalizes a list of paper tags: trims whitespace, drops blanks and broad
+ * navigation topic names, removes case-variant duplicates while preserving
+ * first-seen casing, and optionally bounds the result.
+ * @param tags - Candidate tag strings.
+ * @param limit - Maximum number of tags to return, when bounded.
+ * @returns Clean, specific tags in input order.
+ */
+export function sanitizeTags(
+  tags: ReadonlyArray<string>,
+  limit?: number,
+): ReadonlyArray<string> {
+  const seen = new Set<string>()
+  const clean: Array<string> = []
+  for (const raw of tags) {
+    const tag = raw.trim()
+    if (tag.length === 0 || isTopicName(tag)) {
+      continue
+    }
+    const key = tag.toLowerCase()
+    if (seen.has(key)) {
+      continue
+    }
+    seen.add(key)
+    clean.push(tag)
+    if (limit !== undefined && clean.length >= limit) {
+      break
+    }
+  }
+  return clean
+}
+
+/**
+ * Combines several tag lists into one deduplicated sequence, keeping earlier
+ * lists first and excluding every broad topic name.
+ * @param groups - Ordered tag groups (for example active tags then suggestions).
+ * @returns Distinct specific tags in print order.
+ */
+export function mergeTagChoices(
+  groups: ReadonlyArray<ReadonlyArray<string>>,
+): ReadonlyArray<string> {
+  return sanitizeTags(groups.flat())
+}
+
+/**
+ * Lists the specific tags printed on one paper. Topics stay on the topic
+ * dimension (kicker and Topics filter) and never appear as tag pills.
+ * @param paper - Paper tags.
+ * @returns Distinct specific tags in print order, compared without case.
  */
 export function clippingTags(
-  paper: Pick<Paper, "topics" | "tags">,
+  paper: Pick<Paper, "tags">,
 ): ReadonlyArray<string> {
-  const [kicker, ...filedUnder] = paper.topics
-  const printed = new Set(kicker === undefined ? [] : [kicker.toLowerCase()])
-
-  return [...filedUnder, ...paper.tags]
-    .filter((tag) => {
-      const key = tag.toLowerCase()
-      if (printed.has(key)) {
-        return false
-      }
-      printed.add(key)
-      return true
-    })
-    .slice(0, maxClippingTags)
+  return sanitizeTags(paper.tags, maxClippingTags)
 }

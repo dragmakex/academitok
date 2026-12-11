@@ -377,6 +377,63 @@ describe("OpenAlex abstract reconstruction", () => {
       "a tenth keyword",
     ])
   })
+
+  it("strips broad topic names from keywords and appends a specific primary subfield tag", async () => {
+    vi.stubGlobal("fetch", () =>
+      Promise.resolve(
+        new Response(JSON.stringify({
+          results: [
+            upstreamWork("W60", {
+              primary_topic: classified(1702),
+              topics: [classified(1702), classified(2003)],
+              keywords: [
+                { display_name: "Computer Science" },
+                { display_name: "Economics" },
+                { display_name: "Large Language Models" },
+                { display_name: "large language models" },
+                { display_name: "Reasoning" },
+              ],
+            }),
+            // A subfield that duplicates its broad topic is not added as a tag.
+            upstreamWork("W61", {
+              primary_topic: classified(3308),
+              keywords: [{ display_name: "Law" }, {
+                display_name: "Antitrust",
+              }],
+            }),
+            // Full keyword list still keeps room for the specific primary subfield.
+            upstreamWork("W62", {
+              primary_topic: classified(2730),
+              keywords: [
+                { display_name: "k1" },
+                { display_name: "k2" },
+                { display_name: "k3" },
+                { display_name: "k4" },
+                { display_name: "k5" },
+                { display_name: "k6" },
+                { display_name: "k7" },
+                { display_name: "k8" },
+                { display_name: "k9" },
+                { display_name: "k10" },
+              ],
+            }),
+          ],
+        })),
+      ))
+
+    const { papers } = await fetchCatalogPage(
+      "Computer Science",
+      "newest",
+      1,
+      0,
+    )
+
+    expect(papers.map((paper) => paper.tags)).toEqual([
+      ["Large Language Models", "Reasoning", "Artificial Intelligence"],
+      ["Antitrust"],
+      ["k1", "k2", "k3", "k4", "k5", "k6", "k7", "k8", "k9", "Oncology"],
+    ])
+  })
 })
 
 const words = (count: number) => "word ".repeat(count).trim()

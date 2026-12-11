@@ -35,6 +35,27 @@ export const TopicFilter = Schema.Union([Topic, Schema.Literal("All")])
 export type TopicFilter = typeof TopicFilter.Type
 
 /**
+ * Lowercased names of the broad navigation topics (plus OpenAlex's spelling
+ * variant of Archaeology). Tags are strictly specific filters and may never
+ * overlap any name in this list.
+ */
+export const topicNameKeys: ReadonlyArray<string> = [
+  ...Topic.literals.map((topic) => topic.toLowerCase()),
+  "archeology",
+]
+
+const topicNameSet: ReadonlySet<string> = new Set(topicNameKeys)
+
+/**
+ * Whether a label names one of the broad navigation topics.
+ * @param label - Candidate tag label.
+ * @returns True when the trimmed label matches a broad topic without case.
+ */
+export function isTopicName(label: string): boolean {
+  return topicNameSet.has(label.trim().toLowerCase())
+}
+
+/**
  * `trending` is the reader's recommended feed led by the papers being picked
  * up fastest; the other orders rank the same pool by one key.
  */
@@ -171,8 +192,17 @@ export type FeedPage = typeof FeedPage.Type
 export const FeedOrigin = Schema.Literals(["pool", "live", "seed"])
 export type FeedOrigin = typeof FeedOrigin.Type
 
-/** A source keyword a reader narrows the deck to, compared without case. */
-export const FeedTag = Schema.NonEmptyString.check(Schema.isMaxLength(120))
+/** Most tags one deck query can carry at once. */
+export const maxFeedTags = 10
+
+/** A specific tag a reader narrows the deck to, compared without case. */
+export const FeedTag = Schema.NonEmptyString.check(
+  Schema.isMaxLength(120),
+  Schema.makeFilter<string>(
+    (tag) => tag.trim().length > 0 && !isTopicName(tag),
+    { expected: "a specific tag that does not name a broad topic" },
+  ),
+)
 export type FeedTag = typeof FeedTag.Type
 
 /** A publication year a deck can start or end at. */
@@ -182,10 +212,11 @@ export const FeedYear = Schema.Number.check(
 )
 export type FeedYear = typeof FeedYear.Type
 
-const FeedTopics = Schema.Array(Topic).check(
+export const FeedTopics = Schema.Array(Topic).check(
   Schema.isMaxLength(Topic.literals.length),
   Schema.isUnique(),
 )
+export type FeedTopics = typeof FeedTopics.Type
 
 /**
  * One deck: which papers it holds and in what order. A paper is in the deck
@@ -198,7 +229,7 @@ export const FeedQuery = Schema
     topics: FeedTopics,
     excludedTopics: FeedTopics,
     tags: Schema.Array(FeedTag).check(
-      Schema.isMaxLength(10),
+      Schema.isMaxLength(maxFeedTags),
       Schema.isUnique(),
     ),
     fromYear: Schema.NullOr(FeedYear),

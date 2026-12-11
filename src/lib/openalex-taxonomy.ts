@@ -1,4 +1,4 @@
-import { Topic } from "@/api/paper-schema"
+import { isTopicName, Topic, topicNameKeys } from "@/api/paper-schema"
 import snapshot from "./openalex-subfields.json"
 
 type TopicSource = {
@@ -13,8 +13,8 @@ type TopicSource = {
  * subfields). One table serves both directions: it says which works to ask for
  * when a reader opens a topic, and which topic a work belongs to when it
  * arrives through any other stream. A subfield entry outranks its field's, so
- * "Artificial Intelligence" (1702) is AI although its field (17) is Computer
- * Science. Subfields with no home here, listed in `unfiledSubfields`, carry
+ * "Control and Systems Engineering" (2207) is Computer Science although its
+ * field (22) is Engineering. Subfields with no home here, listed in `unfiledSubfields`, carry
  * no topic and appear only in the unfiltered feed. `openalex-subfields.json`
  * is a snapshot of all 252 subfields (`GET /subfields`, 2026-12-11); its test
  * holds every one of them to a topic or to that list, and each topic's stream
@@ -88,7 +88,9 @@ for (const topic of Topic.literals) {
 // under it, wherever its field is. A subfield OpenAlex adds after the
 // snapshot is filed by its field when it arrives, but not asked for.
 const subfieldsByTopic = new Map<Topic, Array<number>>()
-for (const { id } of snapshot) {
+const subfieldNameById = new Map<number, string>()
+for (const { id, name } of snapshot) {
+  subfieldNameById.set(id, name)
   const topic = topicBySubfield.get(id)
     ?? topicByField.get(Math.floor(id / 100))
   const listed = topic === undefined ? undefined : subfieldsByTopic.get(topic)
@@ -97,6 +99,51 @@ for (const { id } of snapshot) {
   } else if (topic !== undefined) {
     subfieldsByTopic.set(topic, [id])
   }
+}
+
+/**
+ * Broad or administrative OpenAlex subfield names that restate a topic or carry
+ * no specific sub-area of their own, so they are never promoted to paper tags.
+ */
+const genericSubfieldNames: ReadonlySet<string> = new Set([
+  "computer science applications",
+  "leadership and management",
+  "religious studies",
+  "research and theory",
+])
+
+/**
+ * Checks whether an OpenAlex subfield display name is a clean, specific tag
+ * distinct from every broad navigation topic.
+ * @param name - Raw subfield display name.
+ * @returns Trimmed tag label, or undefined when the name is broad or generic.
+ */
+function specificSubfieldLabel(
+  name: string | null | undefined,
+): string | undefined {
+  const trimmed = name?.trim() ?? ""
+  if (trimmed.length === 0) {
+    return undefined
+  }
+  const lower = trimmed.toLowerCase()
+  if (
+    isTopicName(trimmed)
+    || lower.startsWith("general ")
+    || genericSubfieldNames.has(lower)
+    || trimmed.includes("(")
+    || trimmed.includes(",")
+  ) {
+    return undefined
+  }
+  for (const topicKey of topicNameKeys) {
+    if (
+      lower.startsWith(`${topicKey} and `)
+      || lower.endsWith(` and ${topicKey}`)
+    ) {
+      return undefined
+    }
+  }
+  return trimmed
 }
 
 /**
@@ -126,8 +173,30 @@ function taxonomyId(id: string | null | undefined): number | undefined {
 }
 
 type Classification = {
-  readonly subfield?: { readonly id?: string | null } | null
+  readonly subfield?: {
+    readonly id?: string | null
+    readonly display_name?: string | null
+  } | null
   readonly field?: { readonly id?: string | null } | null
+}
+
+/**
+ * Returns the specific tag derived from an OpenAlex classification's subfield,
+ * when that subfield divides its broad topic further without overlapping any
+ * topic name or generic catch-all.
+ * @param classification - Work classification holding subfield id or name.
+ * @returns Specific subfield tag, or undefined when none applies.
+ */
+export function subfieldTag(
+  classification: Classification | null | undefined,
+): string | undefined {
+  if (classification === null || classification === undefined) {
+    return undefined
+  }
+  const id = taxonomyId(classification.subfield?.id)
+  const name = classification.subfield?.display_name
+    ?? (id === undefined ? undefined : subfieldNameById.get(id))
+  return specificSubfieldLabel(name)
 }
 
 /**

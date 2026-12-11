@@ -5,7 +5,8 @@ import {
   unknownAuthors,
   unknownVenue,
 } from "@/api/paper-schema"
-import { topicFilter, topicsOf } from "@/lib/openalex-taxonomy"
+import { sanitizeTags } from "@/features/papers/labels"
+import { subfieldTag, topicFilter, topicsOf } from "@/lib/openalex-taxonomy"
 import { createSourceGuard } from "@/lib/source-guard"
 import * as Context from "effect/Context"
 import * as Effect from "effect/Effect"
@@ -153,7 +154,10 @@ type OpenAlexLocation = {
 
 /** One node of the work's place in the taxonomy: its subfield and field. */
 type OpenAlexClassification = {
-  readonly subfield?: { readonly id?: string | null } | null
+  readonly subfield?: {
+    readonly id?: string | null
+    readonly display_name?: string | null
+  } | null
   readonly field?: { readonly id?: string | null } | null
 }
 
@@ -325,6 +329,13 @@ function mapWorkToPaper(work: OpenAlexWork): Paper | null {
   const venue = work.primary_location?.source
   const externalUrl = resolveSourceUrl(work)
   const publishedOn = work.publication_date ?? ""
+  const keywords = sanitizeTags(displayNames(work.keywords))
+  const subfield = subfieldTag(work.primary_topic)
+  const hasSubfield = subfield !== undefined
+    && keywords.some((tag) => tag.toLowerCase() === subfield.toLowerCase())
+  const tags = subfield === undefined || hasSubfield
+    ? keywords.slice(0, maxSourceTags)
+    : [...keywords.slice(0, maxSourceTags - 1), subfield]
 
   return {
     id: work.id
@@ -340,7 +351,7 @@ function mapWorkToPaper(work: OpenAlexWork): Paper | null {
     venue: venue?.display_name?.trim() || unknownVenue,
     establishedJournal: venue?.type === "journal" && venue.is_core === true,
     topics: [...topicsOf(work.primary_topic, work.topics ?? [])],
-    tags: [...new Set(displayNames(work.keywords))].slice(0, maxSourceTags),
+    tags,
     access: work.open_access?.is_oa === true ? "open" : "institution",
     citations: work.cited_by_count ?? 0,
     readMinutes: estimateReadMinutes(abstract),

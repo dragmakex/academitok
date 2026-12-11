@@ -1,5 +1,10 @@
 import { unknownAuthors } from "@/api/paper-schema"
-import { clippingTags, formatByline } from "@/features/papers/labels"
+import {
+  clippingTags,
+  formatByline,
+  mergeTagChoices,
+  sanitizeTags,
+} from "@/features/papers/labels"
 import { describe, expect, it } from "vitest"
 
 describe("formatByline", () => {
@@ -40,37 +45,57 @@ describe("formatByline", () => {
 })
 
 describe("clippingTags", () => {
-  it("prints the secondary topics before the source keywords", () => {
-    expect(
-      clippingTags({
-        topics: ["Computer Science", "Health"],
-        tags: ["clinical triage", "calibration drift"],
-      }),
-    )
-      .toEqual(["Health", "clinical triage", "calibration drift"])
+  it("prints only specific tags and never mixes broad topics in", () => {
+    const paper = {
+      topics: ["Health", "Economics"] as const,
+      tags: ["cancer incidence", "oncology"],
+    }
+    expect(clippingTags(paper)).toEqual(["cancer incidence", "oncology"])
   })
 
-  it("never repeats the kicker topic or a tag in another case", () => {
+  it("strips any broad topic name and case-variant duplicates from tags", () => {
     expect(
       clippingTags({
-        topics: ["Computer Science", "Health"],
-        tags: ["computer science", "health", "Grasping", "grasping"],
+        tags: [
+          "Economics",
+          "computer science",
+          "health",
+          "Archeology",
+          "  Grasping  ",
+          "grasping",
+          "",
+          "   ",
+          "clinical triage",
+        ],
       }),
     )
-      .toEqual(["Health", "Grasping"])
+      .toEqual(["Grasping", "clinical triage"])
   })
 
-  it("stops at ten tags, favouring secondary topics over source keywords", () => {
+  it("stops at ten distinct specific tags", () => {
     expect(
       clippingTags({
-        topics: ["Computer Science", "Health"],
         tags: ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k"],
       }),
     )
-      .toEqual(["Health", "a", "b", "c", "d", "e", "f", "g", "h", "i"])
+      .toEqual(["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"])
   })
 
-  it("prints nothing for a paper with one topic and no keywords", () => {
-    expect(clippingTags({ topics: ["Computer Science"], tags: [] })).toEqual([])
+  it("prints nothing when a paper has no specific tags", () => {
+    expect(clippingTags({ tags: [] })).toEqual([])
+    expect(clippingTags({ tags: ["Health", "Economics"] })).toEqual([])
+  })
+})
+
+describe("sanitizeTags and mergeTagChoices", () => {
+  it("merges active and suggested tag groups in order without case duplicates or topics", () => {
+    expect(
+      mergeTagChoices([
+        ["generative ai", "Health"],
+        ["Generative AI", "Large Language Models", "Economics", "Accounting"],
+      ]),
+    )
+      .toEqual(["generative ai", "Large Language Models", "Accounting"])
+    expect(sanitizeTags(["  a ", "A", "Physics", "b"], 1)).toEqual(["a"])
   })
 })
