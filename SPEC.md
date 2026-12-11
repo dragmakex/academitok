@@ -443,6 +443,10 @@ only grows, one stream page at a time (§7).
 - Venue standing, tags and the publication day are read from the same record
   (`primary_location.source`, `keywords`, `publication_date`). A pool window only ever holds dated
   papers, so nothing dated ahead of today, or not dated at all, is offered.
+- A paper keeps six author names at most: the first five and the last, who in most fields leads
+  the group. A work with no listed authors, or no venue, carries a placeholder to print
+  (`unknownAuthors`, `unknownVenue`); the ranker never reads a placeholder as a shared author or
+  venue, so such papers are not attenuated or capped as one author's.
 - Boot upgrades an older pool once: rows filed by keyword are dropped unless a reader has seen or
   reacted to them, and what stays is unfiled until a stream returns it.
 - **A teaser is not an abstract.** OpenAlex lists some journals' one-line editor teasers as the
@@ -500,7 +504,8 @@ flowchart LR
 predicted(p) = (k·standing(p) + Σᵢ wᵢ·sim(p, i)·valueᵢ) / (k + Σᵢ wᵢ·sim(p, i))     k = 2
 
 sim(p, i)   = 0.4·jaccard(topics) + 0.4·cosine(tf-idf abstracts) + 0.2·byline
-              byline: 1 for a shared author, 0.5 for the same venue
+              byline: 1 for a shared author, 0.5 for the same venue;
+              a placeholder for a missing byline or venue is shared by no one (§7)
 wᵢ          = 1 / min(12, ageDays(i))          // recent impressions count in full
 valueᵢ      = what the reader did with paper i, priced on the ladder below
 standing(p) = 0.4 + (recency + citations + access) / 8, never below 0.2

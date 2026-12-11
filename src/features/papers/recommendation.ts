@@ -14,15 +14,17 @@
  * times and liked twice predicts less than one shown twice and liked twice.
  */
 
-import type {
-  FeedCursor,
-  FeedItem,
-  FeedQuery,
-  FeedSort,
-  Institution,
-  Paper,
-  ReaderState,
-  Topic,
+import {
+  type FeedCursor,
+  type FeedItem,
+  type FeedQuery,
+  type FeedSort,
+  type Institution,
+  type Paper,
+  type ReaderState,
+  type Topic,
+  unknownAuthors,
+  unknownVenue,
 } from "@/api/paper-schema"
 import {
   dwellSignal,
@@ -663,6 +665,11 @@ function foldHistory(
       )
     }
     for (const key of new Set(paper.authors)) {
+      // A placeholder byline is nobody: papers without listed authors do not
+      // share one, and neither do papers without a venue.
+      if (key === unknownAuthors) {
+        continue
+      }
       const sharing = byAuthor.get(key)
       if (sharing === undefined) {
         byAuthor.set(key, [impression])
@@ -670,11 +677,13 @@ function foldHistory(
         sharing.push(impression)
       }
     }
-    const sharing = byVenue.get(paper.venue)
-    if (sharing === undefined) {
-      byVenue.set(paper.venue, [impression])
-    } else {
-      sharing.push(impression)
+    if (paper.venue !== unknownVenue) {
+      const sharing = byVenue.get(paper.venue)
+      if (sharing === undefined) {
+        byVenue.set(paper.venue, [impression])
+      } else {
+        sharing.push(impression)
+      }
     }
   }
 
@@ -815,6 +824,9 @@ function diversifyAuthors(
     .map((item) => {
       let earlier = 0
       for (const author of item.paper.authors) {
+        if (author === unknownAuthors) {
+          continue
+        }
         earlier = Math.max(earlier, appearances.get(author) ?? 0)
         appearances.set(author, (appearances.get(author) ?? 0) + 1)
       }
@@ -1121,7 +1133,9 @@ export function buildFeedPage(
     chosen.add(source)
     titles.push(wordsOf(source))
     for (const author of item.paper.authors) {
-      authors.add(author)
+      if (author !== unknownAuthors) {
+        authors.add(author)
+      }
     }
     const [topic] = item.paper.topics
     topicCounts.set(topic, (topicCounts.get(topic) ?? 0) + 1)

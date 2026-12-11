@@ -141,6 +141,38 @@ describe("OpenAlex abstract reconstruction", () => {
     ])
   })
 
+  it("keeps the last author of a byline longer than it prints", async () => {
+    const authorships = EffectArray.makeBy(8, (index) => ({
+      author: { display_name: `Author ${index + 1}` },
+    }))
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() =>
+        Promise.resolve(
+          new Response(JSON.stringify({
+            results: [upstreamWork("W50", { authorships })],
+          })),
+        )
+      ),
+    )
+
+    const page = await fetchCatalogPage(
+      "Physics",
+      "acclaimed",
+      1,
+      Date.UTC(2026, 11, 2, 12),
+    )
+
+    expect(page.papers[0]?.authors).toEqual([
+      "Author 1",
+      "Author 2",
+      "Author 3",
+      "Author 4",
+      "Author 5",
+      "Author 8",
+    ])
+  })
+
   it("asks for a field topic's subfields, its claims elsewhere included, not others'", async () => {
     const fetchMock = vi.fn((_url: string) =>
       Promise.resolve(new Response(JSON.stringify({ results: [] })))

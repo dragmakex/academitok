@@ -3,6 +3,7 @@ import {
   type PaperSite,
   type TopicFilter,
   unknownAuthors,
+  unknownVenue,
 } from "@/api/paper-schema"
 import { topicFilter, topicsOf } from "@/lib/openalex-taxonomy"
 import { createSourceGuard } from "@/lib/source-guard"
@@ -313,10 +314,14 @@ function mapWorkToPaper(work: OpenAlexWork): Paper | null {
     return null
   }
 
-  const authors = displayNames(
+  const named = displayNames(
     work.authorships?.map((authorship) => authorship.author),
   )
-    .slice(0, 6)
+  // Six names at most. A longer byline keeps its last author, who in most
+  // fields leads the group, in place of whoever happens to be listed sixth.
+  const authors = named.length > 6
+    ? [...named.slice(0, 5), ...named.slice(-1)]
+    : named
   const venue = work.primary_location?.source
   const externalUrl = resolveSourceUrl(work)
   const publishedOn = work.publication_date ?? ""
@@ -332,7 +337,7 @@ function mapWorkToPaper(work: OpenAlexWork): Paper | null {
     publishedOn: /^\d{4}-\d{2}-\d{2}$/.test(publishedOn)
       ? publishedOn
       : undefined,
-    venue: venue?.display_name?.trim() || "OpenAlex",
+    venue: venue?.display_name?.trim() || unknownVenue,
     establishedJournal: venue?.type === "journal" && venue.is_core === true,
     topics: [...topicsOf(work.primary_topic, work.topics ?? [])],
     tags: [...new Set(displayNames(work.keywords))].slice(0, maxSourceTags),

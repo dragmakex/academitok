@@ -90,6 +90,12 @@ export type ReactionKind = typeof ReactionKind.Type
 /** Byline the catalog writes when a source lists no authors. */
 export const unknownAuthors = "Unknown authors"
 
+/**
+ * Venue the catalog writes when a source names none. Like `unknownAuthors` it
+ * is a label to print, never an identity: two papers carrying it share nothing.
+ */
+export const unknownVenue = "OpenAlex"
+
 export const Paper = Schema.Struct({
   id: Schema.String,
   title: Schema.NonEmptyString,

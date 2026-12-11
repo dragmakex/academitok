@@ -1,4 +1,10 @@
-import type { FeedItem, Paper, ReaderState } from "@/api/paper-schema"
+import {
+  type FeedItem,
+  type Paper,
+  type ReaderState,
+  unknownAuthors,
+  unknownVenue,
+} from "@/api/paper-schema"
 import { curatedPapers } from "@/data/papers"
 import {
   buildFeedItems,
@@ -175,6 +181,29 @@ describe("value model", () => {
     )
 
     expect(scores.get("later")).toBeGreaterThan(scores.get("unrelated") ?? 0)
+  })
+
+  it("does not take a missing byline or venue for a shared one", () => {
+    const unsigned = { authors: [unknownAuthors], venue: unknownVenue }
+    // Nothing links the liked paper to either candidate but the placeholders.
+    const scores = scoresFor(
+      [did("liked", "view"), did("liked", "like")],
+      [
+        paperFixture("also-unsigned", "basalt strata", {
+          ...unsigned,
+          topics: ["Geology"],
+        }),
+        paperFixture("signed", "granite fault", { topics: ["Geology"] }),
+      ],
+      [
+        paperFixture("liked", "quantum lattice", {
+          ...unsigned,
+          topics: ["Physics"],
+        }),
+      ],
+    )
+
+    expect(scores.get("also-unsigned")).toBeCloseTo(scores.get("signed") ?? 0)
   })
 
   it("prices a propensity, not a count", () => {
@@ -667,6 +696,20 @@ describe("page selection", () => {
     const page = ids(buildFeedPage(ranked, { limit: 4 }))
 
     expect(page.indexOf("diverse")).toBeLessThan(page.indexOf("near"))
+  })
+
+  it("does not take papers with no listed authors for one author's", () => {
+    const unsigned = { authors: [unknownAuthors] }
+    const page = buildFeedPage(
+      [
+        feedItem("first", "AI", 3, unsigned),
+        feedItem("second", "Health", 2, unsigned),
+        feedItem("third", "Climate", 1, unsigned),
+      ],
+      { limit: 3 },
+    )
+
+    expect(ids(page).sort()).toEqual(["first", "second", "third"])
   })
 
   it("pages without topic monopolies or repeated authors, with one exploration", () => {
