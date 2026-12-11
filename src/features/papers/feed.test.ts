@@ -974,6 +974,87 @@ describe("seen papers", () => {
       expect(ids(page), marked).not.toContain(marked)
     }
   })
+
+  it("never repeats a liked or saved paper even when the pool runs dry and repeats refill the page", async () => {
+    fakeSource({ depth: 0 })
+    const { application, db, onboard, run } = await loadFeed()
+
+    const page = await run(Effect.gen(function*() {
+      const repository = yield* db.ReaderStateRepository
+      yield* repository.savePapers(
+        EffectArray.makeBy(
+          10,
+          (index) => pooled(`physics-${index}`, "Physics"),
+        ),
+      )
+      yield* onboard
+      // Reader viewed two papers and liked one of them; only 8 unseen papers
+      // remain, so repeats try to refill the page.
+      yield* repository.track([
+        {
+          paperId: "physics-0",
+          kind: "view",
+          dwellMs: 5_000,
+          position: 0,
+          exploration: false,
+        },
+        {
+          paperId: "physics-1",
+          kind: "view",
+          dwellMs: 5_000,
+          position: 1,
+          exploration: false,
+        },
+      ])
+      yield* repository.react({ paperId: "physics-0", kind: "like" })
+
+      return yield* application.getPaperFeedSnapshot({
+        query: physicsDeck,
+        cursor: null,
+        sessionId: "no-liked-repeat",
+      })
+    }))
+
+    expect(ids(page)).not.toContain("physics-0")
+    expect(
+      page.items.filter((item) => item.again).map((item) => item.paper.id),
+    )
+      .toEqual(["physics-1"])
+  })
+
+  it("serves a completely new batch of papers on every refresh", async () => {
+    fakeSource({ depth: 0 })
+    const { application, db, onboard, run } = await loadFeed()
+
+    const batches = await run(Effect.gen(function*() {
+      const repository = yield* db.ReaderStateRepository
+      yield* repository.savePapers(
+        EffectArray.makeBy(
+          30,
+          (index) => pooled(`physics-${index}`, "Physics"),
+        ),
+      )
+      yield* onboard
+      const first = yield* application.getPaperFeedSnapshot({
+        query: physicsDeck,
+        cursor: null,
+      })
+      const second = yield* application.getPaperFeedSnapshot({
+        query: physicsDeck,
+        cursor: null,
+      })
+      const third = yield* application.getPaperFeedSnapshot({
+        query: physicsDeck,
+        cursor: null,
+      })
+      return [ids(first), ids(second), ids(third)] as const
+    }))
+
+    expect(batches[0]).toHaveLength(10)
+    expect(batches[1]).toHaveLength(10)
+    expect(batches[2]).toHaveLength(10)
+    expect(new Set([...batches[0], ...batches[1], ...batches[2]]).size).toBe(30)
+  })
 })
 
 describe("background catalog supply", () => {

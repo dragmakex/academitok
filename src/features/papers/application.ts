@@ -26,7 +26,6 @@ import {
   encodeFeedCursor,
   everyPaper,
   followedTopics,
-  hiddenPaperIds,
   holdsReaction,
   markedPaperIds,
   savedPaperIds,
@@ -176,19 +175,19 @@ export const getPaperFeedSnapshot = (request: FeedRequest) =>
         }
       }
 
+      // Without an explicit session id, key the persisted session to the reader
+      // so refreshing the page or loading the next batch serves a fresh batch.
+      const sessionId = request.sessionId ?? `reader:${readerId}`
       const served = new Set([
-        ...(request.sessionId === undefined
-          ? []
-          : yield* repository.loadFeedSession(request.sessionId)),
+        ...(yield* repository.loadFeedSession(sessionId)),
         ...decodeFeedCursor(request.cursor),
       ])
-      // What the reader has marked and what this session served are named to
-      // the pool; what they were shown it looks up itself. The paths that do
-      // not read the pool (the seed edition, a paper fetched by id, a repeat)
-      // keep out what they always have: the hidden, the shown and the served.
+      // Papers the reader has liked, saved or hidden are never offered again,
+      // in the pool, in trending heat, in the seed fallback or in repeats.
+      const marked = markedPaperIds(state)
       const viewed = viewedPaperIds(state)
       const keptOut = new Set([
-        ...hiddenPaperIds(state),
+        ...marked,
         ...viewed,
         ...served,
         ...guestViewed,
@@ -197,7 +196,7 @@ export const getPaperFeedSnapshot = (request: FeedRequest) =>
       const sourced = yield* sourceCandidates({
         query: request.query,
         followed: followedTopics(state, history, now),
-        excluded: [...markedPaperIds(state), ...served, ...guestViewed],
+        excluded: [...marked, ...served, ...guestViewed],
         taste: sort === "recommended"
           ? deriveReaderTaste(state, history, now)
           : undefined,
@@ -221,7 +220,7 @@ export const getPaperFeedSnapshot = (request: FeedRequest) =>
           year: new Date(now).getUTCFullYear(),
           reader: yield* ReaderId,
           filter: request.query,
-          excluded: [...markedPaperIds(state), ...served],
+          excluded: [...marked, ...served],
           sourced: [...sourcedIds],
           perTopic: 20,
           weights: engagementWeights,
@@ -272,12 +271,15 @@ export const getPaperFeedSnapshot = (request: FeedRequest) =>
       const pageLimit = guestRemaining === null
         ? feedPageSize
         : Math.min(feedPageSize, guestRemaining)
-      // Only a reader who has run the pool dry is shown a paper again.
+      // Only a reader who has run the pool dry is shown a paper again, and
+      // never one they already liked, saved, hid or were served in this session.
       const repeats = onboarding || feed.length >= pageLimit || !signedIn
         ? []
         : buildFeedItems(
           state,
-          yield* knownPapers([...viewed].filter((id) => !served.has(id))),
+          yield* knownPapers(
+            [...viewed].filter((id) => !served.has(id) && !marked.has(id)),
+          ),
           request.query,
           sort,
           history,
@@ -321,12 +323,10 @@ export const getPaperFeedSnapshot = (request: FeedRequest) =>
       const nowServed = [...served, ...pageIds]
       const nextCursor = onboarding || !signedIn || items.length === 0
         ? null
-        : encodeFeedCursor(
-          request.sessionId === undefined ? nowServed : pageIds,
-        )
-      if (request.sessionId !== undefined && !onboarding) {
+        : encodeFeedCursor(pageIds)
+      if (!onboarding && pageIds.length > 0) {
         yield* repository.saveFeedSession(
-          request.sessionId,
+          sessionId,
           nowServed.slice(-sessionMemory),
           nextCursor,
         )

@@ -703,6 +703,77 @@ describe("papers application", () => {
     expect(outcome.signedInRemaining).toBeNull()
   })
 
+  it(
+    "serves a completely different batch on refresh and never repeats a liked paper in seed fallback",
+    { timeout: 20_000 },
+    async () => {
+      const dataDir = await mkdtemp(join(tmpdir(), "academitok-refresh-like-"))
+      directories.push(dataDir)
+      vi.stubGlobal("fetch", () => Promise.reject(new Error("offline")))
+
+      const outcome = await runFeed(
+        dataDir,
+        Effect.gen(function*() {
+          const repository = yield* ReaderStateRepository
+          const now = new Date()
+          yield* repository.onboard({
+            keptPaperIds: [],
+            rejectedPaperIds: [],
+            skipped: true,
+          })
+          yield* Effect.promise(() =>
+            repository.accounts.requestLink({
+              email: "reader@example.org",
+              readerId: defaultReaderId,
+              tokenHash: "refresh-like-token",
+              codeHash: "refresh-like-code",
+              now,
+              expiresAt: new Date(now.getTime() + 60_000),
+            })
+          )
+          yield* Effect.promise(() =>
+            repository.accounts.consumeLink({
+              tokenHash: "refresh-like-token",
+              readerId: defaultReaderId,
+              now,
+            })
+          )
+
+          const first = yield* getPaperFeedSnapshot({
+            query: frontPageQuery,
+            cursor: null,
+          })
+          const likedId = first.items[0]!.paper.id
+          yield* Effect.orDie(reactToPaper({ paperId: likedId, kind: "like" }))
+
+          const refreshed = yield* getPaperFeedSnapshot({
+            query: frontPageQuery,
+            cursor: null,
+          })
+          const laterSession = yield* getPaperFeedSnapshot(
+            requestFor("later-session-after-like"),
+          )
+
+          return {
+            firstIds: paperIds(first),
+            refreshedIds: paperIds(refreshed),
+            laterSessionIds: paperIds(laterSession),
+            likedId,
+          }
+        }),
+      )
+
+      expect(outcome.firstIds.length).toBeGreaterThan(0)
+      expect(outcome.refreshedIds.length).toBeGreaterThan(0)
+      expect(
+        outcome.refreshedIds.filter((id) => outcome.firstIds.includes(id)),
+      )
+        .toHaveLength(0)
+      expect(outcome.refreshedIds).not.toContain(outcome.likedId)
+      expect(outcome.laterSessionIds).not.toContain(outcome.likedId)
+    },
+  )
+
   it("toggles desk reactions but keeps open-site as an append-only signal", () => {
     const toggledOn = recordReaderReaction([], {
       paperId: "paper-1",

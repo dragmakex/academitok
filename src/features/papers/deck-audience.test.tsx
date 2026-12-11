@@ -171,8 +171,7 @@ describe("feed audience", () => {
       throw new Error("empty feed fixture")
     }
 
-    // Reader A's own like is not counted, and a filing is not a like.
-    await runAs(dataDir, readerA, Effect.all([like(paperId), file(paperId)]))
+    // Reader B and C like the paper; a filing alone is not a like.
     await runAs(dataDir, readerB, like(paperId))
     await runAs(dataDir, readerC, file(paperId))
     await runAs(dataDir, readerC, like(paperId))
@@ -193,5 +192,25 @@ describe("feed audience", () => {
     )
 
     expect(undone.alsoLikedBy[paperId]).toBe(1)
+
+    // Once Reader A likes the paper, it never repeats in their feed, and a
+    // pinned edition still excludes Reader A's own like from `alsoLikedBy`.
+    await runAs(dataDir, readerA, Effect.all([like(paperId), file(paperId)]))
+    const afterLike = await runAs(
+      dataDir,
+      readerA,
+      getPaperFeedSnapshot(requestFor("deck-likes-d")),
+    )
+    expect(afterLike.items.map((item) => item.paper.id)).not.toContain(paperId)
+
+    const pinned = await runAs(
+      dataDir,
+      readerA,
+      getPaperFeedSnapshot({
+        ...requestFor("deck-likes-e"),
+        edition: [paperId],
+      }),
+    )
+    expect(pinned.alsoLikedBy[paperId]).toBe(1)
   }, 30_000)
 })

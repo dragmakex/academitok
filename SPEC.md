@@ -599,15 +599,18 @@ paper.
 3. **Diversify (MMR)**: greedily pick `argmax(0.7·score/topScore - 0.3·maxSim(p, chosen))`,
    `sim` = 0.5·cosine(tf-idf) + 0.5·topicJaccard. Relevance is the score as a share of the best
    score on offer, so the trade is the same whatever scale scores are on.
-4. **Seen-filter**: hidden, liked and saved papers never return. A paper the reader was shown
-   stays out for as long as its impression is kept, 90 days: the feed remembers a showing no
-   longer than the privacy notice says. A reader who has run a deck dry is offered papers they
-   were shown before, from the top 3% of them, labelled "again".
-5. **Page**: 10 items and a cursor. A session keeps the last 400 papers it served on the server,
-   so its cursor carries only the page just served; a request without a session (the first
-   server-rendered page) carries the latest 100 ids itself. The client asks for each cursor
-   once, so no two pages share one. A page with papers on it always points on: the next request
-   sources again and reads the catalog deeper if it has to. Only an empty page ends the feed.
+4. **Seen-filter**: hidden, liked and saved papers never return, in pool reads, trending heat,
+   seed fallback or repeats. A paper the reader was shown stays out for as long as its impression
+   is kept, 90 days: the feed remembers a showing no longer than the privacy notice says. A reader
+   who has run a deck dry is offered unliked, unsaved, unhidden papers they were shown before, from
+   the top 3% of them, labelled "again".
+5. **Page**: 10 items and a cursor. Every reader has a server-persisted feed session
+   (`reader:<readerId>` by default, 24-hour idle TTL) that keeps the last 400 papers served across
+   both SSR loads, refreshes and client pagination, so refreshing always serves a completely new
+   batch of papers instead of repeating the previous batch. Its cursor carries only the page just
+   served. The client asks for each cursor once, so no two pages share one. A page with papers on
+   it always points on: the next request sources again and reads the catalog deeper if it has to.
+   Only an empty page ends the feed.
 
 **Calibration note.** The constants above are starting points, not measurements: prior strength
 2, the kernel shares, the diversity parameters (the values X's own tests use; its production
