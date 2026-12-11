@@ -16,13 +16,14 @@ import {
   filterDraftTopicsAtom,
   reactionFailureAtom,
   reactToPaperAtom,
+  recordGuestViewAtom,
   restoreHiddenPaperAtom,
   toggleSavedPaperAtom,
   topicTagsAtom,
 } from "./atoms"
 
 const { rpc } = vi.hoisted(() => ({
-  rpc: { refuse: true, snapshots: 0, topicTagCalls: 0 },
+  rpc: { refuse: true, snapshots: 0, topicTagCalls: 0, guestViews: 0 },
 }))
 
 vi.mock("@/api/api-client", async () => {
@@ -52,6 +53,13 @@ vi.mock("@/api/api-client", async () => {
             : ["Cancer Incidence"],
         )
       },
+      papers_recordGuestView: () => {
+        rpc.guestViews += 1
+        return Effect.succeed({
+          count: rpc.guestViews,
+          limitReached: rpc.guestViews >= 5,
+        })
+      },
     },
   }
   const ApiClient = Context.Service<typeof api>("ApiClient")
@@ -76,6 +84,8 @@ test("the edition a page was rendered with is kept, not fetched over", async () 
   const trending: FeedSnapshot = {
     origin: "pool",
     pinned: false,
+    accountRequired: false,
+    guestRemaining: null,
     alsoKeptBy: {},
     alsoLikedBy: {},
     profile: { name: "Guest Reader", institution: "Guest", interests: [] },
@@ -183,4 +193,19 @@ test("selecting filter topics loads their specific tags and clears without a req
   } finally {
     unmount()
   }
+})
+
+test("recording a guest view reports count and limit status", async () => {
+  rpc.guestViews = 0
+  const registry = AtomRegistry.make()
+
+  registry.set(recordGuestViewAtom, { paperId: "paper-1" })
+  await vi.waitFor(() =>
+    expect(registry.get(recordGuestViewAtom)._tag).toBe("Success")
+  )
+  const result = registry.get(recordGuestViewAtom)
+  expect(result._tag === "Success" ? result.value : null).toEqual({
+    count: 1,
+    limitReached: false,
+  })
 })

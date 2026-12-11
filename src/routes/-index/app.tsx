@@ -1,4 +1,5 @@
 import {
+  anonymousPaperLimit,
   type FeedItem,
   type FeedQuery,
   frontPageQuery,
@@ -46,9 +47,11 @@ import {
   onboardReaderAtom,
   reactionFailureAtom,
   reactToPaperAtom,
+  recordGuestViewAtom,
   restoreHiddenPaperAtom,
   sessionAtom,
   signInOpenAtom,
+  signInReasonAtom,
   signOutAtom,
   topicTagsAtom,
   trackPaperViewAtom,
@@ -448,6 +451,65 @@ export function OnboardingPicks(
 }
 
 /**
+ * Final snap slide shown to an anonymous reader once their five-paper
+ * allowance ends. Scrolling onto it opens the sign-in sheet automatically.
+ * @param props - Gate slide props.
+ * @param props.index - Slide slot registered with the deck pager.
+ * @param props.onReached - Called when the gate enters the viewport or its button is pressed.
+ * @param props.registerNode - Deck slide registration callback.
+ * @returns Full-screen sign-in gate slide.
+ */
+function GuestGateSlide({
+  index,
+  onReached,
+  registerNode,
+}: {
+  readonly index: number
+  readonly onReached: () => void
+  readonly registerNode: (index: number, node: HTMLElement) => () => void
+}) {
+  const nodeRef = useRef<HTMLElement | null>(null)
+  const onReachedRef = useRef(onReached)
+  onReachedRef.current = onReached
+
+  useEffect(() => {
+    const node = nodeRef.current
+    if (node === null) {
+      return
+    }
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry?.isIntersecting === true) {
+          onReachedRef.current()
+        }
+      },
+      { threshold: 0.6 },
+    )
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [])
+
+  return (
+    <FeedStateSlide
+      ref={(node) => {
+        nodeRef.current = node
+        return node === null ? undefined : registerNode(index, node)
+      }}
+    >
+      <EmptyState
+        title="Create an account to keep reading"
+        description={`You have read ${anonymousPaperLimit} papers without an account. Sign in with your email to read without limits.`}
+        action={
+          <Button onClick={onReached}>
+            Sign in
+          </Button>
+        }
+      />
+    </FeedStateSlide>
+  )
+}
+
+/**
  * Renders the AcademiTok feed and reading desk.
  * @returns Full-screen feed application.
  */
@@ -465,7 +527,16 @@ export function App() {
   const sessionAsync = useAtomValue(sessionAtom)
   const signInOpen = useAtomValue(signInOpenAtom)
   const openSignIn = useAtomSet(signInOpenAtom)
+  const setSignInReason = useAtomSet(signInReasonAtom)
   const signOut = useAtomSet(signOutAtom)
+  const recordGuestView = useAtomSet(recordGuestViewAtom)
+  const openSignInSheet = useCallback(
+    (reason: "action" | "limit" = "action") => {
+      setSignInReason(reason)
+      openSignIn(true)
+    },
+    [openSignIn, setSignInReason],
+  )
   const topicTagsAsync = useAtomValue(topicTagsAtom)
   const setFilterDraftTopics = useAtomSet(filterDraftTopicsAtom)
   const suggestedTags = topicTagsAsync._tag === "Success"
@@ -513,6 +584,7 @@ export function App() {
   const deckRef = useRef<HTMLElement | null>(null)
   const slideNodes = useRef(new Map<number, HTMLElement>())
   const requestedCursors = useRef(new Set<string>())
+  const recordedGuestPapers = useRef(new Set<string>())
   const initialFeedTracked = useRef(false)
 
   useEffect(() => {
@@ -547,17 +619,47 @@ export function App() {
     [],
   )
 
+  const accountRequired = snapshot?.accountRequired === true
+  // The picks own the screen until the reader has set the front page: deck
+  // shortcuts would otherwise react to candidates nobody is reading yet.
+  const onboarding = !accountRequired
+    && snapshot?.profile === null
+    && snapshot.items.length === 15
+  const hasGuestGate = !onboarding
+    && !accountRequired
+    && email === null
+    && snapshot !== undefined
+    && !snapshot.pinned
+    && snapshot.guestRemaining !== null
+    && snapshot.items.length >= snapshot.guestRemaining
+    && snapshot.items.length > 0
+
   const navigate = useCallback((index: number) => {
     const items = snapshot?.items ?? []
     if (items.length === 0) {
       return
     }
-    const nextIndex = Math.max(0, Math.min(items.length - 1, index))
+    const maxIndex = hasGuestGate ? items.length : items.length - 1
+    const nextIndex = Math.max(0, Math.min(maxIndex, index))
     slideNodes.current.get(nextIndex)?.scrollIntoView({ block: "start" })
-  }, [snapshot?.items])
+    if (hasGuestGate && nextIndex === items.length) {
+      openSignInSheet("limit")
+    }
+  }, [hasGuestGate, openSignInSheet, snapshot?.items])
 
   const onVisible = useCallback((index: number) => {
     setActiveIndex(index)
+    const paperId = snapshot?.items[index]?.paper.id
+    if (
+      email === null
+      && !onboarding
+      && snapshot?.pinned !== true
+      && paperId !== undefined
+      && !recordedGuestPapers.current.has(paperId)
+    ) {
+      recordedGuestPapers.current.add(paperId)
+      recordGuestView({ paperId })
+    }
     const cursor = snapshot?.nextCursor
     if (
       cursor !== null
@@ -568,7 +670,16 @@ export function App() {
       requestedCursors.current.add(cursor)
       loadNextPage({ query, cursor })
     }
-  }, [loadNextPage, query, snapshot?.items.length, snapshot?.nextCursor])
+  }, [
+    email,
+    loadNextPage,
+    onboarding,
+    query,
+    recordGuestView,
+    snapshot?.items,
+    snapshot?.nextCursor,
+    snapshot?.pinned,
+  ])
 
   const reactToPaper = useAtomSet(reactToPaperAtom)
   const restorePaper = useAtomSet(restoreHiddenPaperAtom)
@@ -625,19 +736,20 @@ export function App() {
   const toggleReaction = useCallback(
     (kind: "like" | "bookmark", item: FeedItem) => {
       if (anonymous) {
-        openSignIn(true)
+        openSignInSheet("action")
         return false
       }
       reactToPaper({ kind, paperId: item.paper.id })
       return true
     },
-    [anonymous, openSignIn, reactToPaper],
+    [anonymous, openSignInSheet, reactToPaper],
   )
 
-  // The picks own the screen until the reader has set the front page: deck
-  // shortcuts would otherwise react to candidates nobody is reading yet.
-  const onboarding = snapshot?.profile === null
-    && snapshot.items.length === 15
+  useEffect(() => {
+    if (accountRequired) {
+      openSignInSheet("limit")
+    }
+  }, [accountRequired, openSignInSheet])
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -732,11 +844,13 @@ export function App() {
 
   const loading = snapshotAsync._tag === "Initial" || snapshotAsync.waiting
   const error = snapshotAsync._tag === "Failure" ? snapshotAsync.cause : null
-  // What the deck holds: one of three state slides, or the papers.
+  // What the deck holds: one of four state slides, or the papers.
   const deckState = error !== null
     ? "error"
     : loading && snapshot === undefined
     ? "loading"
+    : accountRequired
+    ? "gate"
     : snapshot === undefined || snapshot.items.length === 0
     ? "empty"
     : "papers"
@@ -896,7 +1010,7 @@ export function App() {
                 variant="secondary"
                 onClick={() => {
                   setDrawerOpen(false)
-                  openSignIn(true)
+                  openSignInSheet("action")
                 }}
               >
                 Sign in
@@ -983,37 +1097,50 @@ export function App() {
             trailing={savedLink}
           >
             {deck !== undefined
-              ? deck.items.map((item, index) => (
-                <VisiblePaperSlide
-                  key={item.paper.id}
-                  item={item}
-                  index={index}
-                  total={deck.items.length}
-                  active={Math.abs(index - activeIndex) <= 1}
-                  current={index === activeIndex}
-                  leaving={item.paper.id === leaving}
-                  onOpened={endSwipeCoach}
-                  onShare={() => {
-                    void share(paperShare({
-                      authors: item.paper.authors[0] ?? "Unknown",
-                      permalink: `${origin}/paper/${
-                        encodeURIComponent(item.paper.id)
-                      }`,
-                      title: item.paper.title,
-                      year: item.paper.year,
-                    }))
-                  }}
-                  onLike={() => toggleReaction("like", item)}
-                  onBookmark={() => {
-                    toggleReaction("bookmark", item)
-                  }}
-                  onHide={() => hideClipping(index)}
-                  onTag={narrowTo}
-                  onNavigate={navigate}
-                  onVisible={onVisible}
-                  registerNode={registerNode}
-                />
-              ))
+              ? (
+                <>
+                  {deck.items.map((item, index) => (
+                    <VisiblePaperSlide
+                      key={item.paper.id}
+                      item={item}
+                      index={index}
+                      total={deck.items.length}
+                      active={Math.abs(index - activeIndex) <= 1}
+                      current={index === activeIndex}
+                      leaving={item.paper.id === leaving}
+                      onOpened={endSwipeCoach}
+                      onShare={() => {
+                        void share(paperShare({
+                          authors: item.paper.authors[0] ?? "Unknown",
+                          permalink: `${origin}/paper/${
+                            encodeURIComponent(item.paper.id)
+                          }`,
+                          title: item.paper.title,
+                          year: item.paper.year,
+                        }))
+                      }}
+                      onLike={() => toggleReaction("like", item)}
+                      onBookmark={() => {
+                        toggleReaction("bookmark", item)
+                      }}
+                      onHide={() => hideClipping(index)}
+                      onTag={narrowTo}
+                      onNavigate={navigate}
+                      onVisible={onVisible}
+                      registerNode={registerNode}
+                    />
+                  ))}
+                  {hasGuestGate
+                    ? (
+                      <GuestGateSlide
+                        index={deck.items.length}
+                        onReached={() => openSignInSheet("limit")}
+                        registerNode={registerNode}
+                      />
+                    )
+                    : null}
+                </>
+              )
               : (
                 <FeedStateSlide>
                   {deckState === "error"
@@ -1032,6 +1159,18 @@ export function App() {
                           ? "Printing the trending edition…"
                           : "Printing the front page…"}
                       </Text>
+                    )
+                    : deckState === "gate"
+                    ? (
+                      <EmptyState
+                        title="Create an account to keep reading"
+                        description={`You have read ${anonymousPaperLimit} papers without an account. Sign in with your email to read without limits.`}
+                        action={
+                          <Button onClick={() => openSignInSheet("limit")}>
+                            Sign in
+                          </Button>
+                        }
+                      />
                     )
                     : filters.length > 0
                     ? (

@@ -332,7 +332,7 @@ filters are kept with their account (`accounts.deck_query`): the first page of e
 for replaces them, and both editions open on them, For you with its kept order and Trending with
 its own. Without an account nothing is kept: For you and Trending always open whole.
 
-### 5.8 Likes and saves need an account
+### 5.8 Accounts: likes, saves and reading past five papers
 
 A like or a save is something a reader keeps, so it is tied to an account. Without one, the heart,
 the bookmark, a double tap and `l`/`s` open the sign-in sheet, which says only "Sign in", instead
@@ -340,6 +340,15 @@ of reacting. The server holds the same rule: `react` fails with `SignInRequired`
 given by a reader with no account, and the client answers that refusal with the same sheet. A
 reader may still take back a like or save made before the rule. Hide and source opens stay open to
 everyone; they tune the feed and keep nothing.
+
+An anonymous reader may scroll at most five distinct papers without an account (`anonymousPaperLimit`
+= 5). Distinct papers scrolled are recorded in `guest_views` under both the one-year `HttpOnly`
+`academitok_reader_id` cookie (`reader:<id>`) and a one-way SHA-256 digest of the client IP read from
+the proxy's `X-Forwarded-For` header (`ip:<sha256>`, IPv4 exact or IPv6 `/64`, raw IP never stored).
+Refreshing the page preserves the count through the cookie, and clearing cookies on the same IP stays
+blocked through the IP digest. Once five papers have been scrolled, scrolling past the fifth paper or
+reloading opens the sign-in sheet automatically and the server serves no further papers
+(`accountRequired: true`, `nextCursor: null`) until the reader signs in.
 
 ## 6. Data model
 
@@ -362,6 +371,7 @@ Drizzle (`src/db/schema.ts`):
 | `reactions`       | `id`, `reader_id`, `paper_id`, `kind`, `active`, `dwell_ms`, `created_at`                                                                                                                                                                                                                                                                 | Append-only; `active=false` = undo; `dwell_ms` only on a `read-through` |
 | `reader_profiles` | `id`, `name`, `institution`, `beats jsonb`, `onboarded_at`                                                                                                                                                                                                                                                                                | Replaces profile-inside-blob                                            |
 | `feed_sessions`   | `id`, `reader_id`, `seen_paper_ids jsonb`, `cursor`, `updated_at`                                                                                                                                                                                                                                                                         | The last 400 papers a session served                                    |
+| `guest_views`     | `subject` (`reader:<id>` or `ip:<sha256>`), `paper_id` (PK together), `seen_at`                                                                                                                                                                                                                                                           | Distinct papers scrolled by an anonymous reader; swept after 90 days    |
 
 Keep the existing JSON `reader_state` blob **only** as a migration source; P0 may continue writing
 it behind `ReaderStateRepository` until the tables land, but the feed API must speak in

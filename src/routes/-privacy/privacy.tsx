@@ -1,3 +1,4 @@
+import { anonymousPaperLimit } from "@/api/paper-schema"
 import { Button } from "@/design-system/components/Button"
 import { Heading } from "@/design-system/components/Heading"
 import { Masthead } from "@/design-system/components/Masthead"
@@ -86,8 +87,10 @@ export function PrivacyPage() {
         <Section title="One cookie">
           <Text>
             AcademiTok sets one cookie. It holds a random id that names you as a
-            reader, so we can recognise you between visits; reading needs no
-            login. It lasts one year from your last visit.
+            reader, so we can recognise you between visits and remember how many
+            of your {anonymousPaperLimit}{" "}
+            free guest papers you have read. It lasts one year from your last
+            visit.
           </Text>
         </Section>
 
@@ -101,17 +104,21 @@ export function PrivacyPage() {
           <Text>
             Impressions, meaning the papers shown and the time spent on them,
             are deleted after {impressionDays}{" "}
-            days. Reactions are kept. Other readers see them only as counts,
-            never with a name or an id.
+            days, along with a one-way digest of your network address kept to
+            enforce the{" "}
+            {anonymousPaperLimit}-paper guest reading limit even if cookies are
+            cleared. Raw IP addresses are never stored. Reactions are kept.
+            Other readers see them only as counts, never with a name or an id.
           </Text>
         </Section>
 
         <Section title="Accounts">
           <Text>
-            Likes and saves need an account, because they are yours to keep and
-            to carry between devices. An account is an e-mail address and no
-            password. To sign you in we send you an e-mail with a link; it works
-            once and expires after 15 minutes.
+            Likes, saves and reading beyond {anonymousPaperLimit}{" "}
+            papers need an account, so your reading list stays yours across
+            devices. An account is an e-mail address and no password. To sign
+            you in we send you an e-mail with a link; it works once and expires
+            after 15 minutes.
           </Text>
           <Text>
             We also keep analytics and error reports.

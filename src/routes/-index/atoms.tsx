@@ -9,6 +9,7 @@ import {
   frontPageQuery,
   type OnboardProfileInput,
   type ReactToPaperInput,
+  type RecordGuestViewInput,
   type SaveProfileInput,
   type Topic,
   type TrackPaperViewInput,
@@ -53,10 +54,13 @@ export const reactionFailureAtom = Atom.make<
 >(null)
 
 /**
- * Whether the sign-in sheet is open. A like or a save that needs an account
- * opens it, and so does the desk's own Sign in.
+ * Whether the sign-in sheet is open. A like, a save or hitting the 5-paper
+ * guest reading limit opens it, and so does the desk's own Sign in.
  */
 export const signInOpenAtom = Atom.make(false)
+
+/** Why the sign-in sheet was opened: an account-only action or the guest limit. */
+export const signInReasonAtom = Atom.make<"action" | "limit">("action")
 
 const isSignInRequired = Schema.is(SignInRequired)
 
@@ -104,6 +108,8 @@ class Api extends Context.Service<Api>()("@app/index/Api", {
       savedList: () => rpc.papers_savedList(),
       topicTags: (topics: ReadonlyArray<Topic>) =>
         rpc.papers_topicTags({ topics }),
+      recordGuestView: (input: RecordGuestViewInput) =>
+        rpc.papers_recordGuestView({ input }),
       requestSignIn: (input: SignInRequestInput) =>
         rpc.auth_requestSignIn({ input }),
       session: () => rpc.auth_session(),
@@ -377,6 +383,16 @@ export const restoreHiddenPaperAtom = runtime.fn<RemovedItem<FeedItem>>()(
       items: restoreItem(current.value.items, removed),
     })
     return result
+  }),
+)
+
+/** Records one paper scrolled by an anonymous reader against their 5-paper allowance. */
+export const recordGuestViewAtom = runtime.fn<RecordGuestViewInput>()(
+  Effect.fnUntraced(function*(input) {
+    const api = yield* Api
+    return yield* api.recordGuestView(input).pipe(
+      Effect.catch(() => Effect.succeed({ count: 0, limitReached: false })),
+    )
   }),
 )
 
