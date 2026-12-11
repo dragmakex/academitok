@@ -193,7 +193,7 @@ describe("papers application", () => {
       .toBe(true)
   })
 
-  it("drops a paper read inside the repeat window from the next page", {
+  it("drops a paper the reader has viewed from the next page", {
     timeout: 20_000,
   }, async () => {
     const dataDir = await mkdtemp(join(tmpdir(), "academitok-repeat-window-"))

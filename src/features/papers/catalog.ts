@@ -22,6 +22,7 @@ import {
 import type { CatalogStream } from "@/db/paper-pool"
 import { ReaderStateRepository } from "@/db/reader-state-repository"
 import { type CatalogOrder, fetchCatalogPage, streamDays } from "@/lib/openalex"
+import { ReaderId } from "@/lib/reader-id"
 import * as Effect from "effect/Effect"
 
 /** Papers on a feed page. */
@@ -333,7 +334,8 @@ const readDeeper = (fetch: Fetch, now: number) => {
  * The pool is asked for tagged papers of those years only, so a window is
  * that many of them.
  * @param request.followed - Topics the reader follows.
- * @param request.excluded - Papers the reader must not be offered.
+ * @param request.served - Papers this session has already served. What the
+ * reader has seen or marked the pool leaves out by itself.
  * @param request.landing - Whether this is the first page of an edition.
  * @param request.now - Current time.
  * @returns The candidates, which of them are rising, whether the source was
@@ -342,25 +344,24 @@ const readDeeper = (fetch: Fetch, now: number) => {
 export const sourceCandidates = (request: {
   readonly query: FeedQuery
   readonly followed: ReadonlyArray<Topic>
-  readonly excluded: ReadonlyArray<string>
+  readonly served: ReadonlyArray<string>
   readonly landing: boolean
   readonly now: number
 }) =>
   Effect
     .gen(function*() {
       const repository = yield* ReaderStateRepository
+      const readerId = yield* ReaderId
       const { query } = request
       const reads = readsFor(query, request.followed, request.now)
       /**
        * Reads the request's windows from the pool.
-       * @param excluded - Papers to leave out.
+       * @param reader - The reader whose seen, marked and served papers are
+       * left out, or undefined to read the pool as it stands.
        * @param perTopic - Papers per topic, or each read's own when absent.
        * @returns One window per read.
        */
-      const readPool = (
-        excluded: ReadonlyArray<string>,
-        perTopic?: number,
-      ) =>
+      const readPool = (reader: string | undefined, perTopic?: number) =>
         Effect.forEach(
           reads,
           (read) =>
@@ -369,13 +370,14 @@ export const sourceCandidates = (request: {
               tags: query.tags,
               perTopic: perTopic ?? read.perTopic,
               ranking: read.order === "newest" ? "latest" : "citations",
-              excluded,
+              excluded: reader === undefined ? [] : request.served,
+              reader,
               ...daysFor(read.order, query, request.now),
             }),
           { concurrency: "unbounded" },
         )
 
-      const pooled = yield* readPool(request.excluded)
+      const pooled = yield* readPool(readerId)
       const wanted = wantedPages(
         query.topics,
         reads,
@@ -404,7 +406,7 @@ export const sourceCandidates = (request: {
         { concurrency: "unbounded" },
       )
       const fetched = arrived.includes(true)
-      const windows = fetched ? yield* readPool(request.excluded) : pooled
+      const windows = fetched ? yield* readPool(readerId) : pooled
 
       const papers = new Map<string, Paper>()
       const rising = new Set<string>()
@@ -421,9 +423,12 @@ export const sourceCandidates = (request: {
         papers: [...papers.values()],
         rising,
         fetched,
+        // A reader who has seen it all is not a pool that is empty: when
+        // nothing is left for them, look once at the pool as it stands.
         held: papers.size > 0
-          || (request.excluded.length > 0
-            && (yield* readPool([], 1)).some((window) => window.length > 0)),
+          || (yield* readPool(undefined, 1)).some((window) =>
+            window.length > 0
+          ),
       } satisfies Candidates
     })
     .pipe(

@@ -479,7 +479,7 @@ flowchart LR
 | Query hydration     | The reader's action sequence, as two bounded sequences: the newest 256 papers they acted on and the newest 256 they were merely shown, so scrolling cannot push a like out of the model. 256 views is X's figure; the engaged length is chosen here (`sequencePaperIds`, `actionSequence`) |
 | In-network source   | The topics a reader follows (chosen at onboarding, then learned from engagement; three at most), read 60 deep each (`followedTopics`, `catalog.ts`)                                                                                                                                        |
 | Out-of-network      | Every other topic, read for its best 12, so no field is left out and none can crowd the rest out of the candidates                                                                                                                                                                         |
-| Pre-scoring filters | Dismissed papers never return; papers read in the last 14 days and papers this session already served are excluded in the pool query; outside the deck asked for (§5.7) when filtered                                                                                                      |
+| Pre-scoring filters | Dismissed, liked and saved papers never return, and a paper the reader was shown stays out while its impression is kept (90 days, §6); the pool query leaves both out by itself, with the papers this session already served; outside the deck asked for (§5.7) when filtered              |
 | Weighted scorer     | `Σ weight × predicted action`, the value model below                                                                                                                                                                                                                                       |
 | Author diversity    | The k-th paper by an author already ranked above keeps `0.75·0.5^k + 0.25` of its score                                                                                                                                                                                                    |
 | OON scorer          | A paper outside the topics the reader follows (the in-network topics above: chosen, or learned from engagement) keeps 0.75 of its score; a reader who follows nothing yet is discounted nowhere                                                                                            |
@@ -566,8 +566,10 @@ paper.
 3. **Diversify (MMR)** — greedily pick `argmax(0.7·score/topScore − 0.3·maxSim(p, chosen))`,
    `sim` = 0.5·cosine(tf-idf) + 0.5·topicJaccard. Relevance is the score as a share of the best
    score on offer, so the trade is the same whatever scale scores are on.
-4. **Seen-filter** — hidden papers never return; papers read in the last 14 days return only to a
-   reader who has run the pool dry, from the top 3% of them, labelled "again".
+4. **Seen-filter** — hidden, liked and saved papers never return. A paper the reader was shown
+   stays out for as long as its impression is kept, 90 days: the feed remembers a showing no
+   longer than the privacy notice says. A reader who has run a deck dry is offered papers they
+   were shown before, from the top 3% of them, labelled "again".
 5. **Page** — 10 items and a cursor. A session keeps the last 400 papers it served on the server,
    so its cursor carries only the page just served; a request without a session (the first
    server-rendered page) carries the latest 100 ids itself. The client asks for each cursor

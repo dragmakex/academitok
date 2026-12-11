@@ -12,6 +12,7 @@ import type { ReaderStateRepository } from "@/db/reader-state-repository"
 import type { CatalogOrder } from "@/lib/openalex"
 import { topicsOf, topicSources } from "@/lib/openalex-taxonomy"
 import type { ReaderId } from "@/lib/reader-id"
+import { PGlite } from "@electric-sql/pglite"
 import * as EffectArray from "effect/Array"
 import * as ConfigProvider from "effect/ConfigProvider"
 import * as Effect from "effect/Effect"
@@ -103,7 +104,7 @@ const loadFeed = async () => {
       return pages
     })
 
-  return { application, as, db, onboard, readPages, run }
+  return { application, as, dataDir, db, onboard, readPages, run }
 }
 
 type Call = {
@@ -854,5 +855,91 @@ describe("personal feed", () => {
       "Physics",
     ])
     expect(ids(feeds.cleared)).toEqual(ids(feeds.stranger))
+  })
+})
+
+describe("seen papers", () => {
+  const physicsDeck = { ...frontPageQuery, topics: ["Physics" as const] }
+
+  it("keeps a viewed paper out while its impression is kept, then offers it only as a repeat", async () => {
+    fakeSource({ depth: 0 })
+    const { application, dataDir, db, onboard, run } = await loadFeed()
+
+    await run(Effect.gen(function*() {
+      const repository = yield* db.ReaderStateRepository
+      yield* repository.savePapers(
+        EffectArray.makeBy(
+          10,
+          (index) => pooled(`physics-${index}`, "Physics"),
+        ),
+      )
+      yield* onboard
+      yield* repository.track({
+        paperId: "physics-0",
+        kind: "view",
+        dwellMs: 0,
+        position: 0,
+        exploration: false,
+      })
+    }))
+    // Twenty days on: past the fortnight a view once counted for, and well
+    // inside the ninety days an impression is kept.
+    const aged = new PGlite(dataDir)
+    await aged.exec(
+      "UPDATE impressions SET shown_at = now() - interval '20 days'",
+    )
+    await aged.close()
+
+    const page = await run(application.getPaperFeedSnapshot({
+      query: physicsDeck,
+      cursor: null,
+      sessionId: "later",
+    }))
+
+    // Nine papers are new to the reader. The tenth slot goes to the one they
+    // have seen, and says so.
+    expect(ids(page)).toHaveLength(10)
+    expect(
+      page.items.filter((item) => item.again).map((item) => item.paper.id),
+    )
+      .toEqual(["physics-0"])
+  })
+
+  it("does not offer again what a reader liked, saved or hid, and offers what they unhid", async () => {
+    fakeSource({ depth: 0 })
+    const { application, db, onboard, run } = await loadFeed()
+
+    const page = await run(Effect.gen(function*() {
+      const repository = yield* db.ReaderStateRepository
+      yield* repository.savePapers(
+        EffectArray.makeBy(
+          13,
+          (index) => pooled(`physics-${index}`, "Physics"),
+        ),
+      )
+      yield* onboard
+      // None of these was ever shown in the deck: no impression stands
+      // behind them, only the reader's own mark.
+      yield* repository.react({ paperId: "physics-0", kind: "like" })
+      yield* repository.react({ paperId: "physics-1", kind: "bookmark" })
+      yield* repository.react({ paperId: "physics-2", kind: "hide" })
+      yield* repository.react({ paperId: "physics-3", kind: "hide" })
+      // The log orders reactions by `createdAt`, so the undo must land later.
+      yield* Effect.sleep("2 millis")
+      yield* repository.react({ paperId: "physics-3", kind: "hide" })
+
+      return yield* application.getPaperFeedSnapshot({
+        query: physicsDeck,
+        cursor: null,
+        sessionId: "marks",
+      })
+    }))
+
+    // Ten papers are left, the unhidden one among them: a full page.
+    expect(ids(page)).toHaveLength(10)
+    expect(ids(page)).toContain("physics-3")
+    for (const marked of ["physics-0", "physics-1", "physics-2"]) {
+      expect(ids(page), marked).not.toContain(marked)
+    }
   })
 })

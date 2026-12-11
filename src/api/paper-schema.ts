@@ -154,7 +154,7 @@ export const FeedItem = Schema.Struct({
   bookmarked: Schema.Boolean,
   hidden: Schema.Boolean,
   exploration: Schema.Boolean,
-  /** True when the paper was already read inside the repeat window. */
+  /** True when the reader was shown the paper before and the deck ran dry. */
   again: Schema.Boolean,
 })
 export type FeedItem = typeof FeedItem.Type

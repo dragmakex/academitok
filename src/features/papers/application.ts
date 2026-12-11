@@ -22,10 +22,10 @@ import {
   followedTopics,
   hiddenPaperIds,
   holdsReaction,
-  recentPaperIds,
   savedPaperIds,
   sequencePaperIds,
   spreadAcrossTopics,
+  viewedPaperIds,
 } from "@/features/papers/recommendation"
 import { splitTrending } from "@/features/papers/trending"
 import { ReaderId } from "@/lib/reader-id"
@@ -41,7 +41,7 @@ const onboardingPicks = 15
 
 /**
  * Served papers a session remembers. Anything older has either been viewed,
- * and is then held back by the repeat window, or scrolled out of reach.
+ * and is then kept out by its impression, or scrolled out of reach.
  */
 const sessionMemory = 400
 
@@ -88,8 +88,8 @@ const withAudience = (items: ReadonlyArray<FeedItem>) =>
  *
  * 1. Query hydration: the reader's action sequence and the papers in it.
  * 2. Candidate sourcing (`catalog.ts`): followed topics deep, the rest wide.
- * 3. Filtering: nothing dismissed, read in the last fourteen days, already
- * served this session, or outside the chosen topics and keywords.
+ * 3. Filtering: nothing dismissed, liked or saved, shown while that showing
+ * is on record, already served this session, or outside the deck asked for.
  * 4. Scoring: predicted engagement, author diversity, out-of-network discount.
  * 5. Selection: the best ten that keep the page diverse.
  * 6. Side effects: the session remembers what it served.
@@ -139,17 +139,20 @@ export const getPaperFeedSnapshot = (request: FeedRequest) =>
           : yield* repository.loadFeedSession(request.sessionId)),
         ...decodeFeedCursor(request.cursor),
       ])
-      const recent = recentPaperIds(state.reactions, now)
-      const excluded = new Set([
+      // The pool leaves out what the reader has seen or marked. This is the
+      // same knowledge for the paths that do not read the pool: the seed
+      // edition, a paper fetched by id, a repeat.
+      const viewed = viewedPaperIds(state)
+      const keptOut = new Set([
         ...hiddenPaperIds(state),
-        ...recent,
+        ...viewed,
         ...served,
       ])
 
       const sourced = yield* sourceCandidates({
         query: request.query,
         followed: followedTopics(state, history, now),
-        excluded: [...excluded],
+        served: [...served],
         landing: request.cursor === null,
         now,
       })
@@ -157,7 +160,7 @@ export const getPaperFeedSnapshot = (request: FeedRequest) =>
       // prints. A reader who has merely read everything gets no such refill.
       const papers = sourced.held
         ? sourced.papers
-        : curatedPapers.filter((paper) => !excluded.has(paper.id))
+        : curatedPapers.filter((paper) => !keptOut.has(paper.id))
 
       // The trending edition is the reader's own feed led by what is being
       // picked up: by the literature (the rising stream) and by readers here.
@@ -168,7 +171,7 @@ export const getPaperFeedSnapshot = (request: FeedRequest) =>
       const sourcedIds = new Set(papers.map((paper) => paper.id))
       const heated = (yield* repository.papersByIds(
         [...new Set(heat.map((reaction) => reaction.paperId))].filter((id) =>
-          !sourcedIds.has(id) && !excluded.has(id)
+          !sourcedIds.has(id) && !keptOut.has(id)
         ),
       ))
         .filter((paper) =>
@@ -212,7 +215,7 @@ export const getPaperFeedSnapshot = (request: FeedRequest) =>
         ? []
         : buildFeedItems(
           state,
-          yield* knownPapers([...recent].filter((id) => !served.has(id))),
+          yield* knownPapers([...viewed].filter((id) => !served.has(id))),
           request.query,
           sort,
           history,

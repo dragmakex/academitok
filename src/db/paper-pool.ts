@@ -29,8 +29,14 @@ export type PoolWindow = {
   /** Papers taken from each topic. */
   readonly perTopic: number
   readonly ranking: PoolRanking
-  /** Paper ids the reader must not be offered: hidden, seen, already served. */
+  /** Paper ids left out by name: what this session has already served. */
   readonly excluded: ReadonlyArray<string>
+  /**
+   * The reader the window is for. Papers they were shown, for as long as that
+   * showing is on record, and papers they hold a like, a save or a dismissal
+   * on are left out. Absent, the pool is read as it stands.
+   */
+  readonly reader?: string | undefined
   /** Earliest publication day, for windows that only want recent work. */
   readonly since?: string | undefined
   /**
@@ -74,6 +80,33 @@ type Stamp = { readonly id: string; readonly fetchedAt: Date }
 const among = (ids: ReadonlyArray<string>) =>
   sql`${papersTable.id} IN (
     SELECT jsonb_array_elements_text(${JSON.stringify(ids)}::jsonb)
+  )`
+
+/**
+ * Leaves out what one reader has already met: a paper with an impression of
+ * theirs on record, and a paper on which their newest like, save, hide or
+ * onboarding rejection still stands. Each is an index probe per paper read,
+ * so nothing the reader has seen travels to the application and back.
+ * @param readerId - The reader.
+ * @returns A condition on `papers.id`.
+ */
+const unseenBy = (readerId: string) =>
+  sql`NOT EXISTS (
+    SELECT 1 FROM impressions shown
+    WHERE shown.reader_id = ${readerId} AND shown.paper_id = ${papersTable.id}
+  ) AND NOT EXISTS (
+    SELECT 1 FROM reactions held
+    WHERE held.reader_id = ${readerId}
+      AND held.paper_id = ${papersTable.id}
+      AND held.kind IN ('like', 'bookmark', 'hide', 'onboard-reject')
+      AND held.active
+      AND NOT EXISTS (
+        SELECT 1 FROM reactions later
+        WHERE later.reader_id = held.reader_id
+          AND later.paper_id = held.paper_id
+          AND later.kind = held.kind
+          AND later.created_at > held.created_at
+      )
   )`
 
 /**
@@ -258,6 +291,9 @@ export function makePaperPool<
           window.excluded.length === 0
             ? undefined
             : not(among(window.excluded)),
+          window.reader === undefined
+            ? undefined
+            : unseenBy(window.reader),
           window.tags.length === 0
             ? undefined
             : sql`EXISTS (

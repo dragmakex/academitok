@@ -33,9 +33,6 @@ import {
   readThroughSignal,
 } from "@/features/papers/engagement"
 
-/** Papers viewed inside this window are repeats (SPEC §8.1). */
-const repeatWindowMs = 14 * 86_400_000
-
 /** Share of the ranked repeats eligible to refill an exhausted page. */
 const repeatShare = 0.03
 
@@ -993,22 +990,20 @@ export function spreadAcrossTopics(
 }
 
 /**
- * Lists papers already read inside the 14-day repeat window.
- * @param reactions - Reader reactions.
- * @param now - Injected clock reading.
- * @returns Paper IDs that count as repeats.
+ * Lists the papers a reader's record shows them having viewed. The pool
+ * leaves these out by itself; this serves the paths that do not read the
+ * pool, and names what a reader who has run a deck dry may be shown again.
+ * @param state - Reader state.
+ * @returns Paper IDs with a view on record.
  */
-export function recentPaperIds(
-  reactions: ReaderState["reactions"],
-  now: number,
-): ReadonlySet<string> {
-  return new Set(
-    reactions
-      .filter((reaction) =>
-        reaction.kind === "view" && now - reaction.timestamp < repeatWindowMs
-      )
-      .map((reaction) => reaction.paperId),
-  )
+export function viewedPaperIds(state: ReaderState): ReadonlySet<string> {
+  const viewed = new Set<string>()
+  for (const reaction of state.reactions) {
+    if (reaction.kind === "view") {
+      viewed.add(reaction.paperId)
+    }
+  }
+  return viewed
 }
 
 /**

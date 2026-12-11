@@ -14,10 +14,10 @@ import {
   everyPaper,
   followedTopics,
   hiddenPaperIds,
-  recentPaperIds,
   savedPaperIds,
   sequencePaperIds,
   spreadAcrossTopics,
+  viewedPaperIds,
 } from "@/features/papers/recommendation"
 import * as EffectArray from "effect/Array"
 import { describe, expect, it } from "vitest"
@@ -591,15 +591,18 @@ describe("feed filters and orders", () => {
     expect(saved).toEqual(["paper-2", "paper-3"])
   })
 
-  it("counts only views inside the 14-day repeat window", () => {
+  it("counts every paper a reader has viewed, however long ago", () => {
     const day = 86_400_000
-    const recent = recentPaperIds([
-      did("three-days", "view", { timestamp: now - 3 * day }),
-      did("fifteen-days", "view", { timestamp: now - 15 * day }),
-      did("liked", "like"),
-    ], now)
+    const viewed = viewedPaperIds({
+      profile: null,
+      reactions: [
+        did("three-days", "view", { timestamp: now - 3 * day }),
+        did("fifty-days", "view", { timestamp: now - 50 * day }),
+        did("liked", "like"),
+      ],
+    })
 
-    expect([...recent]).toEqual(["three-days"])
+    expect([...viewed]).toEqual(["three-days", "fifty-days"])
   })
 })
 

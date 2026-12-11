@@ -259,6 +259,19 @@ export const migrations: ReadonlyArray<Migration> = [
         ON reactions (created_at) WHERE kind = 'read-through'
     `,
   },
+  // The pool leaves out what a reader has been shown or holds a mark on by
+  // asking, per paper it reads, whether that reader has an impression of it
+  // and whether their newest mark on it stands. Both questions lead with the
+  // reader and the paper, which no index did.
+  {
+    id: "0006",
+    sql: `
+      CREATE INDEX impressions_reader_paper_idx
+        ON impressions (reader_id, paper_id);
+      CREATE INDEX reactions_reader_paper_kind_created_idx
+        ON reactions (reader_id, paper_id, kind, created_at);
+    `,
+  },
 ]
 
 const createLedgerSql = `
