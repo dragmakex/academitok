@@ -26,6 +26,7 @@ import { ReaderId } from "@/lib/reader-id"
 import { PGlite } from "@electric-sql/pglite"
 import {
   and,
+  count,
   desc,
   eq,
   gte,
@@ -433,60 +434,6 @@ function onboardingRows(
 }
 
 /**
- * Counts readers whose newest filing of a paper is still active.
- * @param rows - Bookmark rows for one paper, newest first.
- * @returns Number of readers holding an active filing.
- */
-// shortcut: newest wins by createdAt; a same-millisecond undo is ambiguous until a
-// sequence column exists.
-const activeFilers = (
-  rows: ReadonlyArray<{
-    readonly readerId: string
-    readonly active: boolean
-  }>,
-): number => {
-  const latest = new Map<string, boolean>()
-  for (const row of rows) {
-    if (!latest.has(row.readerId)) {
-      latest.set(row.readerId, row.active)
-    }
-  }
-  return [...latest.values()].filter((active) => active).length
-}
-
-/**
- * Counts live filings per paper for readers other than the current one.
- * @param rows - Bookmark rows by other readers, newest first.
- * @returns Paper id to filer count, omitting papers nobody else keeps.
- */
-const otherFilers = (
-  rows: ReadonlyArray<{
-    readonly paperId: string
-    readonly readerId: string
-    readonly active: boolean
-  }>,
-): Record<string, number> => {
-  const byPaper = new Map<
-    string,
-    Array<{ readonly readerId: string; readonly active: boolean }>
-  >()
-  for (const row of rows) {
-    const filings = byPaper.get(row.paperId) ?? []
-    filings.push({ readerId: row.readerId, active: row.active })
-    byPaper.set(row.paperId, filings)
-  }
-
-  const counts: Record<string, number> = {}
-  for (const [paperId, filings] of byPaper) {
-    const active = activeFilers(filings)
-    if (active > 0) {
-      counts[paperId] = active
-    }
-  }
-  return counts
-}
-
-/**
  * Builds the storage both adapters share; everything in it is plain Drizzle
  * over the Postgres dialect, so only the connection differs between them.
  * @param db - Adapter's Drizzle database.
@@ -506,34 +453,42 @@ function makeStorage<
 
   /**
    * Counts the readers whose newest reaction of one kind to a paper is active.
+   * The database keeps each reader's newest row and counts them; no reaction
+   * row is read into the application.
    * @param kind - Reaction kind.
    * @param paperId - Paper being read out.
    * @param scope - Further reader filters.
    * @returns Number of readers.
    */
+  // shortcut: newest wins by createdAt; a same-millisecond undo is ambiguous
+  // until a sequence column exists.
   const readersOf = async (
     kind: ReactionKind,
     paperId: string,
     ...scope: ReadonlyArray<SQL>
-  ) =>
-    activeFilers(
-      await db
-        .select({
-          readerId: reactionsTable.readerId,
-          active: reactionsTable.active,
-        })
-        .from(reactionsTable)
-        .where(and(
-          eq(reactionsTable.paperId, paperId),
-          eq(reactionsTable.kind, kind),
-          ...scope,
-        ))
-        .orderBy(desc(reactionsTable.createdAt)),
-    )
+  ) => {
+    const latest = db
+      .selectDistinctOn([reactionsTable.readerId], {
+        active: reactionsTable.active,
+      })
+      .from(reactionsTable)
+      .where(and(
+        eq(reactionsTable.paperId, paperId),
+        eq(reactionsTable.kind, kind),
+        ...scope,
+      ))
+      .orderBy(reactionsTable.readerId, desc(reactionsTable.createdAt))
+      .as("latest")
+    const [row] = await db
+      .select({ readers: count() })
+      .from(latest)
+      .where(eq(latest.active, true))
+    return row?.readers ?? 0
+  }
 
   /**
    * Counts, per paper, the other identified readers whose newest reaction of
-   * one kind is active.
+   * one kind is active, in the database as `readersOf` does.
    * @param kind - Reaction kind.
    * @param paperIds - Papers being read out.
    * @param readerId - Reader left out of the count.
@@ -543,23 +498,35 @@ function makeStorage<
     kind: ReactionKind,
     paperIds: ReadonlyArray<string>,
     readerId: string,
-  ) =>
-    paperIds.length === 0 ? {} : otherFilers(
-      await db
-        .select({
-          paperId: reactionsTable.paperId,
-          readerId: reactionsTable.readerId,
-          active: reactionsTable.active,
-        })
-        .from(reactionsTable)
-        .where(and(
-          inArray(reactionsTable.paperId, paperIds),
-          eq(reactionsTable.kind, kind),
-          ne(reactionsTable.readerId, readerId),
-          identified,
-        ))
-        .orderBy(desc(reactionsTable.createdAt)),
-    )
+  ): Promise<Record<string, number>> => {
+    if (paperIds.length === 0) {
+      return {}
+    }
+    const latest = db
+      .selectDistinctOn([reactionsTable.paperId, reactionsTable.readerId], {
+        paperId: reactionsTable.paperId,
+        active: reactionsTable.active,
+      })
+      .from(reactionsTable)
+      .where(and(
+        inArray(reactionsTable.paperId, paperIds),
+        eq(reactionsTable.kind, kind),
+        ne(reactionsTable.readerId, readerId),
+        identified,
+      ))
+      .orderBy(
+        reactionsTable.paperId,
+        reactionsTable.readerId,
+        desc(reactionsTable.createdAt),
+      )
+      .as("latest")
+    const rows = await db
+      .select({ paperId: latest.paperId, readers: count() })
+      .from(latest)
+      .where(eq(latest.active, true))
+      .groupBy(latest.paperId)
+    return Object.fromEntries(rows.map((row) => [row.paperId, row.readers]))
+  }
 
   return {
     ...adapter,
