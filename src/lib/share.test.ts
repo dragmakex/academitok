@@ -28,7 +28,7 @@ describe("share payloads", () => {
 
     expect(one.title).toBe(paper.title)
     expect(one.text).toBe(
-      "Attention Maps for Agents — Leah Ortiz (2025) · Found on AcademiTok",
+      "Attention Maps for Agents by Leah Ortiz (2025) · Found on AcademiTok",
     )
     expect(one.url).toBe(paper.permalink)
   })

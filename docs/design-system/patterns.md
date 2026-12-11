@@ -79,7 +79,7 @@ Or for simpler inline forms:
 
 ## Content with actions (panel title rows, group headers)
 
-Use `Inline align="between"` — no wrapper component needed:
+Use `Inline align="between"` (no wrapper component needed):
 
 ```tsx
 <Inline align="between">

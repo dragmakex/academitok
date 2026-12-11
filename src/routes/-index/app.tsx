@@ -487,8 +487,8 @@ export function App() {
   const [leaving, setLeaving] = useState<string | null>(null)
   // A fresh reader's first look at the deck on a touch screen: how a swipe
   // opens the paper. `arrivedFresh` remembers that this page load began with
-  // the onboarding picks — a browser with no reader cookie, or one that never
-  // set its front page — which a returning reader or an account never sees.
+  // the onboarding picks (a browser with no reader cookie, or one that never
+  // set its front page), which a returning reader or an account never sees.
   const [swipeCoach, setSwipeCoach] = useState(false)
   const [arrivedFresh, setArrivedFresh] = useState(false)
   const endSwipeCoach = useCallback(() => setSwipeCoach(false), [])
@@ -849,7 +849,7 @@ export function App() {
         ? `Until ${query.toYear}`
         : query.fromYear === query.toYear
         ? `${query.fromYear}`
-        : `${query.fromYear}–${query.toYear}`,
+        : `${query.fromYear}-${query.toYear}`,
       onRemove: () => changeQuery({ ...query, fromYear: null, toYear: null }),
     }]),
   ]

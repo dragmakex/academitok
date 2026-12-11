@@ -1,4 +1,4 @@
-# Agent Instructions — AcademiTok
+# Agent Instructions: AcademiTok
 
 Bulgarian rigorosity: discipline, precision, rigor. 🫡🇧🇬
 
@@ -34,7 +34,7 @@ TanStack Start · Effect 4 · effect-native atoms · Drizzle/PGlite · Tailwind 
 | Database             | `docs/guides/database-pglite.md`                                |
 | Commits              | `docs/guides/versioncontrol.md`                                 |
 
-Canonical implementations are marked with `Pattern:` headers — find them with
+Canonical implementations are marked with `Pattern:` headers: find them with
 `ffgrep "Pattern: Context.Service"` etc.
 
 Feed-specific map: contracts `src/api/paper-schema.ts`, ranking
@@ -57,23 +57,24 @@ Feed-specific map: contracts `src/api/paper-schema.ts`, ranking
 1. Isolate: never work on `master`/`main`; branch per change (`docs/guides/versioncontrol.md`).
 2. Read the spec section you are implementing; check `package.json` scripts first.
 3. Implement in small coherent steps, following existing patterns, tests alongside.
-4. `bun run validate` — or the narrower `bun run typecheck`, `lint`, `test:coverage`, `build`.
+4. `bun run validate`, or the narrower `bun run typecheck`, `lint`, `test:coverage`, `build`.
 5. Commit in logical steps with real messages.
 6. Update `SPEC.md` when behaviour or architecture changes.
 
 ## Avoid
 
 - ❌ state mixing (`useState` for server data, `Effect.runPromise` in components)
-- ❌ `className` or inline styles in route/feature code — design-system only
+- ❌ `className` or inline styles in route/feature code: design-system only
 - ❌ design-system wrappers that are just a styled `div` (see the decision framework)
 - ❌ vendoring code into the repo
+- ❌ em dashes and en dashes in anything we write (copy, docs, comments): restructure the sentence (taste skill §9.G)
 - ❌ giant undifferentiated commits
 - ❌ documentation that restates code
 
 ## Notes
 
 Keep `MISTAKES.md` (my errors), `DESIRES.md` (missing context/tools), `LEARNINGS.md` (env facts)
-current — no duplicates, and read them before starting.
+current: no duplicates, and read them before starting.
 
 **Browser and visual verification**: always use the Python `eval` extension's `browser` to
 navigate and drive the actual surface through Playwright. Capture with `tab.screenshot()` and

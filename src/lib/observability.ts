@@ -1,15 +1,15 @@
 /**
- * Unified server observability — traces, logs, metrics via OTLP.
+ * Unified server observability: traces, logs, metrics via OTLP.
  *
  * Provides a single `ObservabilityLive` layer that replaces Effect's
  * default tracer and logger with OpenTelemetry-backed implementations.
  * Traces flow to Tempo (via OTLP), logs flow to Loki (via OTLP).
  *
- * All configuration is sourced through `effect/Config` — no direct
+ * All configuration is sourced through `effect/Config`: no direct
  * `process.env` access.
  *
- * @see https://github.com/dtechvision/laos — LAOS stack
- * @see docs/APP-WIRING.md — wiring guide
+ * @see https://github.com/dtechvision/laos: LAOS stack
+ * @see docs/APP-WIRING.md: wiring guide
  */
 
 import * as NodeSdk from "@effect/opentelemetry/NodeSdk"
@@ -37,13 +37,13 @@ export const toOtlpSignalUrl = (
 }
 
 /**
- * Full OTLP observability layer — traces (Tempo) + logs (Loki) + resource.
+ * Full OTLP observability layer: traces (Tempo) + logs (Loki) + resource.
  *
  * Configuration:
- * - `OTLP_ENDPOINT` — Tempo OTLP base URL (default: http://localhost:4318)
- * - `LOKI_OTLP_ENDPOINT` — Loki OTLP log endpoint (default: http://localhost:3100/otlp)
- * - `SERVICE_NAME` — service identity in traces and logs
- * - `NODE_ENV` — deployment environment attribute
+ * - `OTLP_ENDPOINT`: Tempo OTLP base URL (default: http://localhost:4318)
+ * - `LOKI_OTLP_ENDPOINT`: Loki OTLP log endpoint (default: http://localhost:3100/otlp)
+ * - `SERVICE_NAME`: service identity in traces and logs
+ * - `NODE_ENV`: deployment environment attribute
  *
  * All `Effect.log` calls become OTLP log records sent to Loki.
  * All `Effect.withSpan` calls become OTLP spans sent to Tempo.

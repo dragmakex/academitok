@@ -1,4 +1,4 @@
-# AcademiTok — Build Specification
+# AcademiTok: Build Specification
 
 > Status: core feed shipped; launch hardening and optional work in `TASKS.md` · Owner: feed
 
@@ -11,7 +11,7 @@ impression, dwell, like, save, hide and open.
 
 Positioning sentence: _"TikTok's rhythm, a newsroom's typography, a researcher's firehose."_
 
-Success = a reader saves 1–3 papers per 100 impressions without filtering manually, and the
+Success = a reader saves 1-3 papers per 100 impressions without filtering manually, and the
 composition of the feed visibly shifts toward what they actually read.
 Reader-facing copy calls them **papers**, and the saved collection **Saved papers**. The newspaper
 is the typography, not an archive metaphor: no clipping, morgue or filing language in headings,
@@ -19,14 +19,14 @@ messages, accessibility labels, sharing, downloads or install shortcuts.
 
 ## 2. Non-goals (explicitly cut)
 
-- No social graph, comments, follower counts, or profiles in P0–P2.
+- No social graph, comments, follower counts, or profiles in P0-P2.
 - No PDF hosting, full-text extraction, or highlight rewriting. Metadata + link out only.
 - No LLM summarisation in P0 (abstract-derived dek only). Revisit in P2 behind a flag.
 - No native mobile app. Responsive web, mobile-first; gestures degrade to buttons.
 - No collaborative filtering across users until there are users.
 - No recommendation "training jobs". Learning is online and per-reader.
 
-## 3. Current state — keep or restart
+## 3. Current state: keep or restart
 
 The repo is an Effect/TanStack template with a working paper-feed prototype on branch
 `feat/paper-feed-newspaper`. Audit result:
@@ -83,16 +83,16 @@ screens from a folded phone (280×653) to a 4K TV, in Chromium, Firefox and WebK
 
 `/saved` prints one blue bookmark as its icon-only heading, accessibly named **Saved papers**,
 with no visible title, subtitle, archive label or saved-count folio. When empty its only message is
-**No papers saved yet** — no explanation and no call-to-action.
+**No papers saved yet**: no explanation and no call-to-action.
 The normal back navigation remains; populated collections keep topic filters and remove/undo
 without displaying saved totals. A saved paper is a row whose headline is its one link: it opens
 the paper's own site in a new tab (and records `open-site`, like the deck). There is no "Source"
 label and no page in between. **Saved papers live in the reader's account in the database and
-nowhere else: nothing exports or downloads them** — no BibTeX, no citation copy, no file.
+nowhere else: nothing exports or downloads them**: no BibTeX, no citation copy, no file.
 
 The app is also installable: `public/manifest.json` declares scope, standalone display, any
 orientation and a white theme and launch colour (the paper), and a hand-rolled `public/sw.js` precaches the shell. The worker skips `/api/`
-by construction — an RPC answer must never be replayed from cache — and registration is gated on
+by construction (an RPC answer must never be replayed from cache), and registration is gated on
 `import.meta.env.PROD` so no dev server can serve a stale shell.
 
 Every rendered document carries exactly one `Content-Security-Policy`, and the app sends it, not
@@ -148,7 +148,7 @@ on it. Deck shortcuts are off while the onboarding picks hold the screen.
 **First visit, touch screens: the swipe coach.** A fresh reader is taught the swipe once, without
 a word. When the deck first appears after the onboarding picks, on a coarse pointer, the whole page
 blurs behind a light veil and a fingertip carrying a left arrow presses at the right, sweeps to
-the left on the iOS sheet curve and lifts — three times, with two fainter copies trailing it as
+the left on the iOS sheet curve and lifts, three times, with two fainter copies trailing it as
 motion blur. No banner, no text. The veil takes no press: any touch, key or wheel lifts it and the
 touch goes on to the deck, so the reader's first swipe is the lesson's last step; otherwise it
 lifts when the last sweep ends (about 5 s). Under Reduce Motion the fingertip rests and the veil
@@ -157,8 +157,8 @@ lifts after 2.4 s.
 "Fresh" is decided by the server, not the browser: only a page load that began with the
 onboarding picks (no reader cookie, or a reader who never set a front page) and whose session is
 anonymous qualifies, so a returning reader or an account never sees it. On top of that it is
-claimed once per browser (`localStorage`, `academitok_swipe_hint_seen`), so signing out — which
-mints a fresh reader — does not teach it twice. A mouse has the rail's "Read the paper" and is
+claimed once per browser (`localStorage`, `academitok_swipe_hint_seen`), so signing out (which
+mints a fresh reader) does not teach it twice. A mouse has the rail's "Read the paper" and is
 shown nothing.
 
 ### 5.3 Slide anatomy (the paper)
@@ -192,15 +192,15 @@ Rules: one paper per screen, nothing scrolls out of the sheet; headline ≤ 3 li
 never invented. Nothing is a readout: the order of the deck is the only explanation of why a paper
 is here.
 
-- **Byline** — the first two authors and the year; a longer list ends in "et al.", and a paper
+- **Byline**: the first two authors and the year; a longer list ends in "et al.", and a paper
   whose source lists no authors prints the year alone.
-- **Venue** — the journal or server the paper appeared in, printed by name under the byline
+- **Venue**: the journal or server the paper appeared in, printed by name under the byline
   (`Nature`, `arXiv`): no stamp, no standing claim. The pool still records whether the venue is in
   the CWTS core set (`established_journal`); the slide does not print it.
-- **Tags** — the topics the paper is filed under beyond the kicker, then up to five keywords the
+- **Tags**: the topics the paper is filed under beyond the kicker, then up to five keywords the
   source assigned; six at most, as pills clipped to one line so they never take height from the
   abstract. In the deck each pill is a control that narrows the deck to its tag (§5.7).
-- **Source link** — "Read the paper" in the rail and a swipe to the left are the only ways out. The sheet is
+- **Source link**: "Read the paper" in the rail and a swipe to the left are the only ways out. The sheet is
   read, not pressed: a tap on the abstract does nothing, a double tap likes. A clipping without a
   link that addresses the work prints no prompt, ignores the swipe and records no open.
 
@@ -313,15 +313,15 @@ A deck is a `FeedQuery`: an order, any number of topics, any number of hidden to
 of tags and a year range. A paper is in it when its primary topic is one of the topics (none
 chosen: any) and none of the hidden ones, it carries one of the tags, compared without case (none
 chosen: any), and its year lies from the From year through the To year (either blank: open). The
-filter sheet edits a draft — Order (For you · Latest · Most cited, segmented; absent on trending,
+filter sheet edits a draft: Order (For you · Latest · Most cited, segmented; absent on trending,
 whose order is the edition), Topics (29 pills, any number), Hide topics (the same 29; choosing a
 topic in one list drops it from the other), From year and To year (four digits or blank; "Show
-papers" waits until both read as years in order), Tags (the ones picked up from papers) — and
+papers" waits until both read as years in order), Tags (the ones picked up from papers), and
 reprints the deck once, on "Show papers". A tag pressed on a slide adds itself at once: a topic
 name as a topic (and no longer hidden), anything else as a keyword. The opener is a bare funnel at
 the trailing edge of the line under the nameplate: no word, no box, filled while anything narrows
 the deck. While it does, that line prints what narrows it as pills (order, topics, "No <topic>",
-tags, years as "2015–2020", "Since 2015", "Until 2015" or "2015"), each removing itself, plus
+tags, years as "2015-2020", "Since 2015", "Until 2015" or "2015"), each removing itself, plus
 Clear. A narrowed deck that holds nothing says so and offers Clear filters. A signed-in reader's
 filters are kept with their account (`accounts.deck_query`): the first page of every deck they ask
 for replaces them, and both editions open on them, For you with its kept order and Trending with
@@ -481,7 +481,7 @@ flowchart LR
 | Selection           | Top of the ranking with an MMR rerank, the page caps and one exploration slot                                                                                                         |
 | Side effects        | The session stores what it served; impressions and reactions arrive from the client                                                                                                   |
 
-1. **Candidates** — the pool, asked only for what this reader may still be shown. Chosen
+1. **Candidates**: the pool, asked only for what this reader may still be shown. Chosen
    topics read their `acclaimed` and `rising` streams 200 deep. Chosen tags narrow every window
    in the pool query itself (a case-insensitive match on `papers.tags`), and every topic is then
    read 200 deep for them, so a window of N is N tagged papers. The unfiltered feed reads the same
@@ -491,7 +491,7 @@ flowchart LR
    whose recency window starts after the From year (or any windowed stream, when only To is set)
    cannot supply those years, so the deck reads the all-time `most-cited` stream in its place.
    Old years therefore fill only as deep as that stream has been read.
-2. **Score** — X predicts a probability per action with a transformer and sums them with fixed
+2. **Score**: X predicts a probability per action with a transformer and sums them with fixed
    weights. There is no trained model here, so the prediction is an estimate from the reader's own
    record: what they did with the papers of their history, averaged by how alike each is to the
    candidate, shrunk toward a prior set by the candidate's standing.
@@ -552,12 +552,12 @@ dismissal replaces everything else the reader did with that paper.
 - _Followed topics, not followed accounts._ The in-network source and the out-of-network discount
   are keyed on topics, the only thing a reader of papers follows.
 
-3. **Diversify (MMR)** — greedily pick `argmax(0.7·score/topScore − 0.3·maxSim(p, chosen))`,
+3. **Diversify (MMR)**: greedily pick `argmax(0.7·score/topScore - 0.3·maxSim(p, chosen))`,
    `sim` = 0.5·cosine(tf-idf) + 0.5·topicJaccard. Relevance is the score as a share of the best
    score on offer, so the trade is the same whatever scale scores are on.
-4. **Seen-filter** — hidden papers never return; papers read in the last 14 days return only to a
+4. **Seen-filter**: hidden papers never return; papers read in the last 14 days return only to a
    reader who has run the pool dry, from the top 3% of them, labelled "again".
-5. **Page** — 10 items and a cursor. A session keeps the last 400 papers it served on the server,
+5. **Page**: 10 items and a cursor. A session keeps the last 400 papers it served on the server,
    so its cursor carries only the page just served; a request without a session (the first
    server-rendered page) carries the latest 100 ids itself. The client asks for each cursor
    once, so no two pages share one. A page with papers on it always points on: the next request
@@ -581,13 +581,13 @@ what a reader can do, that it learns, and a single Continue (Escape does the sam
 stored flag: it shows whenever the picks do. Then 15 candidate papers dealt across topics, in one
 scrollable list; reader picks ≥ 5 "keep scrolling" / throws the rest away. The keeps are the first
 impressions the value model reads and the rejections are its first dismissals. Skippable ("just
-show me the front page") — then everything is exploration for the first 20 impressions. Keep and
+show me the front page"), then everything is exploration for the first 20 impressions. Keep and
 Skip are one stamp in two inks: pressed, Keep prints blue and Skip red, and the clipping's frame
 takes the same ink.
 
 ### 8.3 Explainability
 
-The slide shows the paper and nothing else — no `WHY THIS` stamp, no score, no rationale. Ranking is
+The slide shows the paper and nothing else: no `WHY THIS` stamp, no score, no rationale. Ranking is
 legible through the order of the deck, not through prose about it. Signal weights live in
 `src/features/papers/engagement.ts` and are the single source of truth.
 
@@ -618,24 +618,24 @@ trend(p) = log10(1 + citations(p) / yearsInPrint(p))   // yearsInPrint = max(1, 
          + log10(1 + readerHeat(p))                    // this week, across identified readers
 ```
 
-- **Lead** — the papers the pool holds from the `rising` stream: the most-cited works of the last
+- **Lead**: the papers the pool holds from the `rising` stream: the most-cited works of the last
   twelve months, for the chosen topics or, unfiltered, for every topic (the best of each, so the
   edition spans every field instead of the one field that is cited most), plus every pooled
   paper a reader liked, saved or opened in the last seven days. Ranked by `trend`, ties by paper
   id. The stream is supplied like any other (§7): its head is read again each day and it is read
   deeper as a reader works through it, so the lead does not run out either.
-- **Reader heat** — like, save and source-open, priced on the engagement ladder (10 / 7 / 2.8). A
+- **Reader heat**: like, save and source-open, priced on the engagement ladder (10 / 7 / 2.8). A
   reader counts once per kind and only their newest reaction of that kind speaks, so an undone
   like is silent and five opens are one. Hides and impressions do not count, and the cookie-less
   `singleton` reader is excluded so anonymous traffic cannot move the edition.
-- **Then the feed** — every other candidate in recommended order. Lead and feed are scored on
+- **Then the feed**: every other candidate in recommended order. Lead and feed are scored on
   different scales and are never ranked against each other: a page is filled from the lead, and
   only what the lead cannot fill comes from the feed.
-- **Same rules as the front page** — hidden papers never appear, papers read in the last 14 days
+- **Same rules as the front page**: hidden papers never appear, papers read in the last 14 days
   are held back, a page holds at most two papers per primary topic and one per author, and one
   slot per page explores. The lead is therefore spread over the first pages rather than printed
   as a strict top-N, and a filter narrows lead and feed alike.
-- **Fallback** — with nothing rising in the pool, reader activity alone leads and the rest is the
+- **Fallback**: with nothing rising in the pool, reader activity alone leads and the rest is the
   feed.
 - The order is the only readout. No rank, score, velocity or reader count is printed.
 
@@ -664,7 +664,7 @@ minute. `auth.requestSignIn` also spends from a second bucket of 10 an hour, on 
 per-address `maxLinksPerHour`. The limits live in one table, `rateLimits` in
 `src/lib/rate-limit.ts`. A bucket starts full, so a client may burst to its capacity and then
 keep the sustained pace; a refused call spends nothing. A refused procedure fails with
-`RateLimited {retryAfterSeconds}` — a typed failure the RPC client decodes, distinct from
+`RateLimited {retryAfterSeconds}`: a typed failure the RPC client decodes, distinct from
 `RpcClientError`. `/api/health` and
 `/api/ready` are never limited, and neither is server rendering, which does not go through the
 API. The client is the last entry of `X-Forwarded-For`, the one the single Caddy proxy writes
@@ -675,9 +675,9 @@ is full again is forgotten within one further interval.
 
 ## 10. Client state
 
-- `feedAtom` (queue + cursor), `profileAtom`, `savedAtom` — all Effect atoms with `Atom.family`
+- `feedAtom` (queue + cursor), `profileAtom`, `savedAtom`: all Effect atoms with `Atom.family`
   keyed by `{topics, tags, sort}`.
-- Prefetch when queue ≤ 4. Deduplicate by `paper.id` on append — the client refuses duplicates even
+- Prefetch when queue ≤ 4. Deduplicate by `paper.id` on append: the client refuses duplicates even
   if the server errs.
 - Impression: `IntersectionObserver` at `threshold: 0.6`, arm at 400ms, flush dwell on exit.
 - Source journey: opening the paper records `open-site`; on return, away time ≥ 60s is recorded as
@@ -697,7 +697,7 @@ is full again is forgotten within one further interval.
 | Mounted slides             | 3 (visible ±1)       |
 | Scroll jank (long task)    | 0 > 50ms during snap |
 
-No cover images in P0 — that is a newspaper, and it keeps the budget honest.
+No cover images in P0: that is a newspaper, and it keeps the budget honest.
 
 The deferred motion engine loads after hydration (approximately 42KB gzipped); it does not block
 first paint. The hydration budget includes the eagerly imported React motion components. Keep
@@ -772,14 +772,14 @@ from the pool. Both rules, with thresholds, windows and what to do when they fir
 
 ## 16. Delivery plan
 
-**P0 — one paper, one screen (candidate)**
+**P0: one paper, one screen (candidate)**
 The deck now uses full-viewport snap slides with visible ±1 content, cursor paging, session dedupe,
 primary-topic and author caps, deterministic exploration, keyboard/button/swipe navigation, and
 400 ms impression arming with measured dwell. Reader events persist through the existing PGlite
 reader-state migration source and affect subsequent ranking. The OpenAlex request runs only for feed
 pages and falls back to the frozen seed edition; reactions no longer refetch the catalog.
 
-**P1 — the algo actually learns**
+**P1: the algo actually learns**
 Reaction/impression tables, ε-greedy exploration, MMR + topic cap, tf-idf content affinity,
 onboarding picks, `WHY THIS` from real terms, feed-health metrics wired to PostHog.
 
@@ -793,21 +793,21 @@ three pages of those remain (§7). A hundred swipes are one upstream request, an
 after them are one more. The frozen seed edition remains the fallback when the pool holds nothing
 and the source fails, and it is never written to the pool.
 
-**P2 — breadth**
+**P2: breadth**
 arXiv/bioRxiv/Crossref sources, `/saved`, `/paper/$id` permalink, LLM dek behind a flag.
 
 The permalink is where a shared paper lands: the paper, its record and one action, "Read the
 paper". It carries no citation tools. Export was built and then removed at the owner's request
 (see §5): saved papers are not downloadable in any format.
 
-**P3 — optional**
+**P3: optional**
 Multi-reader with collaborative signals, shareable "editions", reading-time analytics, native shell.
 
 Retire the todo template in a single cleanup commit after P0 ships.
 
 ## 17. Open decisions
 
-1. `reader_id` source — device cookie. Settled: personalisation needs no login. The
+1. `reader_id` source: device cookie. Settled: personalisation needs no login. The
    `academitok_reader_id` cookie (value must match `[A-Za-z0-9-]{8,64}`) names an anonymous reader
    and every reaction, impression, session and profile is keyed on it. The server is its only
    writer (`HttpOnly`, `Secure` in production, `SameSite=Lax`): pages mint it on the first response
@@ -817,14 +817,14 @@ Retire the todo template in a single cleanup commit after P0 ships.
    the new id has no history and nothing leads back to the old one, whose impressions age out
    in 90 days and whose reactions remain only as anonymous counts. An `RpcMiddleware` beside
    `RpcLogger` resolves the cookie into the `ReaderId` service the repository writes under.
-2. Topic taxonomy — settled: 29 research topics mapped onto OpenAlex fields and subfields
+2. Topic taxonomy: settled: 29 research topics mapped onto OpenAlex fields and subfields
    (`src/lib/openalex-taxonomy.ts`, §7). Revisit when P2 sources land: they will need their own
    mapping onto the same 29.
-3. Citation count as a quality signal biases toward old papers — currently damped by `log10`/3 and
+3. Citation count as a quality signal biases toward old papers: currently damped by `log10`/3 and
    mixed with recency. Keep, measure, revisit if the feed feels archival.
 4. `Space` for next conflicts with page scroll expectations in embedded contexts. P0: deck owns the
    viewport, no conflict.
-5. Sign-in — settled: **email magic link only**, no passwords, no third-party redirect on first
+5. Sign-in: settled: **email magic link only**, no passwords, no third-party redirect on first
    load. Login exists for exactly three jobs: the algorithm follows one taste profile across devices,
    the saved-paper library behaves like a Zotero shelf the reader can move between machines, and
    the reader's filters stay as they left them (§5.7).
@@ -840,7 +840,7 @@ Retire the todo template in a single cleanup commit after P0 ships.
    its fourth step ("Sign the front page"): the reader leaves an email after tuning the desk, the
    link claims the anonymous reader that made the picks, and a cookie-less or forged-cookie RPC
    writer gets an orphan identity so unauthenticated traffic can never poison the shared
-   `singleton` reader or the cross-reader counts. Rejected: Better Auth — it would install a second
+   `singleton` reader or the cross-reader counts. Rejected: Better Auth would install a second
    owner of identity beside `ReaderId`, with its own user/session tables competing with the
    `reader_id` foreign key that already keys every table. Revisit only for multi-provider sign-in,
    passwords, 2FA or teams.

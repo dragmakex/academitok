@@ -8,8 +8,8 @@ Tigerstyle is the following:
 
 ## The Essence Of Style
 
-> “There are three things extremely hard: steel, a diamond, and to know one's self.” — Benjamin
-> Franklin
+> “There are three things extremely hard: steel, a diamond, and to know one's self.” (Benjamin
+> Franklin)
 
 TigerBeetle's coding style is evolving. A collective give-and-take at the intersection of
 engineering and art. Numbers and human intuition. Reason and experience. First principles and
@@ -21,8 +21,8 @@ come.
 
 Another word for style is design.
 
-> “The design is not just what it looks like and feels like. The design is how it works.” — Steve
-> Jobs
+> “The design is not just what it looks like and feels like. The design is how it works.” (Steve
+> Jobs)
 
 Our design goals are safety, performance, and developer experience. In that order. All three are
 important. Good style advances these goals. Does the code make for more or less safety, performance
@@ -45,8 +45,8 @@ concession or a compromise.
 Rather, simplicity is how we bring our design goals together, how we identify the “super idea” that
 solves the axes simultaneously, to achieve something elegant.
 
-> “Simplicity and elegance are unpopular because they require hard work and discipline to achieve” —
-> Edsger Dijkstra
+> “Simplicity and elegance are unpopular because they require hard work and discipline to achieve”
+> (Edsger Dijkstra)
 
 Contrary to popular belief, simplicity is also not the first attempt but the hardest revision. It's
 easy to say “let's do something simple”, but to do that in practice takes thought, multiple passes,
@@ -61,7 +61,7 @@ and then again by the costs of operation and maintenance.
 An hour or day of design is worth weeks or months in production:
 
 > “the simple and elegant systems tend to be easier and faster to design and get right, more
-> efficient in execution, and much more reliable” — Edsger Dijkstra
+> efficient in execution, and much more reliable” (Edsger Dijkstra)
 
 ## Technical Debt
 
@@ -72,7 +72,7 @@ more expensive than a problem solved in implementation, or a problem solved in d
 Since it's hard enough to discover showstoppers, when we do find them, we solve them. We don't allow
 potential memcpy latency spikes, or exponential complexity algorithms to slip through.
 
-> “You shall not pass!” — Gandalf
+> “You shall not pass!” (Gandalf)
 
 In other words, TigerBeetle has a “zero technical debt” policy. We do it right the first time. This
 is important because the second time may not transpire, and because doing good work, that we can be
@@ -85,10 +85,10 @@ made is indeed progress.
 ## Safety
 
 > “The rules act like the seat-belt in your car: initially they are perhaps a little uncomfortable,
-> but after a while their use becomes second-nature and not using them becomes unimaginable.” —
-> Gerard J. Holzmann
+> but after a while their use becomes second-nature and not using them becomes unimaginable.”
+> (Gerard J. Holzmann)
 
-[NASA's Power of Ten — Rules for Developing Safety Critical
+[NASA's Power of Ten: Rules for Developing Safety Critical
 Code](https://spinroot.com/gerard/pdf/P10.pdf) will change the way you code forever. To expand:
 
 - Use **only very simple, explicit control flow** for clarity. **Do not use recursion** to ensure
@@ -96,7 +96,7 @@ Code](https://spinroot.com/gerard/pdf/P10.pdf) will change the way you code fore
   abstractions** but only if they make the best sense of the domain. Abstractions are [never zero cost](https://isaacfreund.com/blog/2022-05/). Every abstraction introduces the risk of a leaky
   abstraction.
 
-- **Put a limit on everything** because, in reality, this is what we expect—everything has a limit.
+- **Put a limit on everything** because, in reality, this is what we expect: everything has a limit.
   For example, all loops and all queues must have a fixed upper bound to prevent infinite loops or
   tail latency spikes. This follows the [“fail-fast”](https://en.wikipedia.org/wiki/Fail-fast)
   principle so that violations are detected sooner rather than later. Where a loop cannot terminate
@@ -231,8 +231,8 @@ Beyond these rules:
 
 ## Performance
 
-> “The lack of back-of-the-envelope performance sketches is the root of all evil.” — Rivacindela
-> Hudsoni
+> “The lack of back-of-the-envelope performance sketches is the root of all evil.” (Rivacindela
+> Hudsoni)
 
 - Think about performance from the outset, from the beginning. **The best time to solve performance,
   to get the huge 1000x wins, is in the design phase, which is precisely when we can't measure or
@@ -267,7 +267,7 @@ Beyond these rules:
 ## Developer Experience
 
 > “There are only two hard things in Computer Science: cache invalidation, naming things, and
-> off-by-one errors.” — Phil Karlton
+> off-by-one errors.” (Phil Karlton)
 
 ### Naming Things
 
@@ -384,7 +384,7 @@ Beyond these rules:
   In-place initializations can assume **pointer stability** and **immovable types** while
   eliminating intermediate copy-move allocations, which can lead to undesirable stack growth.
 
-  Keep in mind that in-place initializations are viral — if any field is initialized
+  Keep in mind that in-place initializations are viral: if any field is initialized
   in-place, the entire container struct should be initialized in-place as well.
 
   **Prefer:**
@@ -487,8 +487,8 @@ best for everything, but it's good enough for most things. We invest into our Zi
 that we can tackle new problems quickly, with a minimum of accidental complexity in our local
 development environment.
 
-> “The right tool for the job is often the tool you are already using—adding new tools has a higher
-> cost than many people appreciate” — John Carmack
+> “The right tool for the job is often the tool you are already using; adding new tools has a higher
+> cost than many people appreciate” (John Carmack)
 
 For example, the next time you write a script, instead of `scripts/*.sh`, write `scripts/*.zig`.
 
@@ -502,7 +502,7 @@ makes for more velocity for the team in the long term.
 
 ## The Last Stage
 
-At the end of the day, keep trying things out, have fun, and remember—it's called TigerBeetle, not
+At the end of the day, keep trying things out, have fun, and remember: it's called TigerBeetle, not
 only because it's fast, but because it's small!
 
 > You don’t really suppose, do you, that all your adventures and escapes were managed by mere luck,

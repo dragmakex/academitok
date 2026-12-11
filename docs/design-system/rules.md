@@ -11,7 +11,7 @@ Violations are build failures, not style preferences.
 
 Design-system primitives and components expose typed props.
 They do not expose `className`.
-Application code composes them — it does not style anything.
+Application code composes them; it does not style anything.
 
 Tailwind CSS is an internal tool of the design-system layer.
 Application code never touches Tailwind utilities directly.
@@ -20,7 +20,7 @@ Application code never touches Tailwind utilities directly.
 
 Before adding anything to `src/design-system/`, apply this decision framework.
 Every new file must be registered in `src/design-system/registry.ts` with a justification.
-The linter enforces this — unregistered files fail the build.
+The linter enforces this: unregistered files fail the build.
 
 ### It IS a component when
 
@@ -43,7 +43,7 @@ The linter enforces this — unregistered files fail the build.
 - It is **app-specific layout** that only one route uses.
   Keep it as inline composition in the route.
 - It **has no variants, no internal logic, no props beyond `children`**.
-  That means it has no decision surface — it is just indirection.
+  That means it has no decision surface; it is just indirection.
 
 ### The test
 

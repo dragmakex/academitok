@@ -61,7 +61,7 @@ export const rootHead = () => ({
     { name: "twitter:card", content: "summary" },
     {
       name: "twitter:title",
-      content: "AcademiTok — academic papers, one swipe at a time",
+      content: "AcademiTok: academic papers, one swipe at a time",
     },
     {
       name: "twitter:description",

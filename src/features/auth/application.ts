@@ -1,7 +1,7 @@
 /**
  * Sign-in application layer (SPEC §17.5): mint a link, mail it, and spend it.
  *
- * Signing in never creates a new reader — it claims the reader the browser
+ * Signing in never creates a new reader: it claims the reader the browser
  * already has, so the taste and clippings accumulated anonymously carry over,
  * and a second device folds into the same account.
  */

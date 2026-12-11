@@ -129,8 +129,8 @@ The run checks the health endpoints and the document's `Content-Security-Policy`
 
 ## Health Endpoints
 
-- `GET /api/health` — process liveness (`200 OK`)
-- `GET /api/ready` — database readiness (`SELECT 1`, `200 OK`)
+- `GET /api/health`: process liveness (`200 OK`)
+- `GET /api/ready`: database readiness (`SELECT 1`, `200 OK`)
 
 ## Backups & Restore Drills
 

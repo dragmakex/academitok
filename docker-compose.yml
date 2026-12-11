@@ -44,7 +44,7 @@ services:
       postgres:
         condition: service_healthy
     ports:
-      # Loopback only — public traffic enters through Caddy with automatic HTTPS
+      # Loopback only: public traffic enters through Caddy with automatic HTTPS
       - "127.0.0.1:${APP_BIND_PORT:-3000}:3000"
     environment:
       NODE_ENV: production

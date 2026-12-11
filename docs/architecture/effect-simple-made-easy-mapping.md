@@ -96,10 +96,10 @@ It generalizes to other systems built from this template.
 
 An invoice feature should map like this:
 
-- `application.ts` — issue invoice, record payment, void invoice
-- `projections.ts` — aging buckets, overdue totals, customer balances
-- `events.ts` — `InvoiceIssued`, `PaymentRecorded`, `InvoiceVoided`
-- `adapters/` — SQL repository, HTTP handlers, RPC handlers, queue projectors
+- `application.ts`: issue invoice, record payment, void invoice
+- `projections.ts`: aging buckets, overdue totals, customer balances
+- `events.ts`: `InvoiceIssued`, `PaymentRecorded`, `InvoiceVoided`
+- `adapters/`: SQL repository, HTTP handlers, RPC handlers, queue projectors
 
 The same pattern applies to orders, customers, workflows, and notifications.
 

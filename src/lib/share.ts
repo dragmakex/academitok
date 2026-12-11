@@ -16,7 +16,7 @@ export type SharePayload = {
  */
 export const appShare = (url: string): SharePayload => ({
   title: "AcademiTok",
-  text: "AcademiTok — the day's papers, one swipe at a time.",
+  text: "AcademiTok: the day's papers, one swipe at a time.",
   url,
 })
 
@@ -39,7 +39,7 @@ export const paperShare = (
   },
 ): SharePayload => ({
   title,
-  text: `${title} — ${authors} (${year}) · Found on AcademiTok`,
+  text: `${title} by ${authors} (${year}) · Found on AcademiTok`,
   url: permalink,
 })
 

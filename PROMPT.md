@@ -1,4 +1,4 @@
-# AcademiTok — Agent Prompt
+# AcademiTok: Agent Prompt
 
 ## Start here: you are executing a work graph
 
@@ -10,12 +10,12 @@ tick and `bun run validate` to the integrator. If a task is already satisfied, t
 the satisfying commit and take the next one.
 
 Do not audit the repository, do not summarise what P0 already does, and never answer
-"already implemented, no changes" — that answer is a loop with no exit. If every box is
+"already implemented, no changes". That answer is a loop with no exit. If every box is
 checked, print `QUEUE EMPTY` and stop.
 
 You are building **AcademiTok**: a TikTok-style scroll feed for academic papers, rendered as a
-print-era broadsheet. Same interaction model as TikTok — one paper per full screen, swipe/arrow to
-advance, rail of actions — but the visual language is an old newspaper: masthead, hairlines, serif
+print-era broadsheet. Same interaction model as TikTok (one paper per full screen, swipe/arrow to
+advance, rail of actions) but the visual language is an old newspaper: masthead, hairlines, serif
 display headlines, drop caps, datelines, vermilion stamps.
 
 ## Non-negotiables

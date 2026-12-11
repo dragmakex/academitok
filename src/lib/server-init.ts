@@ -1,5 +1,5 @@
 /**
- * Server-side initialization — call once at startup before handling requests.
+ * Server-side initialization: call once at startup before handling requests.
  *
  * Initializes Sentry for error tracking. Pyroscope profiling is handled
  * separately via `pyroscope-server.ts` (Effect-native, Config-driven).
@@ -12,7 +12,7 @@ let initialized = false
 
 /**
  * Initialize server-side observability singletons and enforce environment validation.
- * Safe to call multiple times — only the first call takes effect.
+ * Safe to call multiple times: only the first call takes effect.
  */
 export function initServer(): void {
   if (initialized) {

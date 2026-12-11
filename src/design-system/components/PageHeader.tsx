@@ -16,7 +16,7 @@ type PageHeaderProps = {
 /**
  * Page header pattern for application surfaces.
  *
- * Renders as `<header>` — the browser's introductory content landmark.
+ * Renders as `<header>`: the browser's introductory content landmark.
  *
  * @param props - Page header props.
  * @param props.title - Page title.

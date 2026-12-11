@@ -15,7 +15,7 @@ type PageProps = {
 /**
  * Full-page application wrapper with centered, constrained content.
  *
- * Renders as `<main>` — the browser's primary content landmark. The document
+ * Renders as `<main>`: the browser's primary content landmark. The document
  * itself never scrolls (the deck owns the viewport), so a constrained page is
  * its own scroll container; without that, anything below the fold is
  * unreachable. Side and bottom padding clear the device's safe areas. Its
@@ -25,7 +25,7 @@ type PageProps = {
  * Every screen is composed on a `Page`, so this is where every control learns
  * to answer a press (`usePressAnswer`). A printed page arrives in order: the
  * nameplate with the first paint, its content a step after
- * (`animate-arrive-line` — CSS and opacity only, so it never waits on a
+ * (`animate-arrive-line`: CSS and opacity only, so it never waits on a
  * script and never moves anything a test measures).
  *
  * @param props - Page props.

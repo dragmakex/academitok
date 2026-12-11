@@ -1,5 +1,5 @@
 /**
- * Client-side telemetry initialization — Sentry + PostHog.
+ * Client-side telemetry initialization: Sentry + PostHog.
  *
  * Call `initClient()` once from the root component. Guards against
  * server-side execution and double initialization while keeping heavy

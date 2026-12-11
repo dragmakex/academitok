@@ -26,7 +26,7 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 RUN bun run build
 
-# Production stage — minimal non-root runtime serving Nitro's self-contained .output
+# Production stage: minimal non-root runtime serving Nitro's self-contained .output
 FROM base AS production
 ENV NODE_ENV=production \
   HOST=0.0.0.0 \

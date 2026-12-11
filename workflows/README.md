@@ -78,7 +78,7 @@ The workflow configures agent timeouts to catch hung API calls:
 | `timeoutMs`     | 4 hours   | Hard limit for long tasks                        |
 | `idleTimeoutMs` | 5 minutes | Resets on stdout/stderr; catches stuck API calls |
 
-The idle timeout is recommended for all agent configurations—it allows active work (compiling, testing) to run for the full hour, but kills the task if no output appears for 5 minutes (typical symptom of a hung API connection).
+The idle timeout is recommended for all agent configurations. It allows active work (compiling, testing) to run for the full hour, but kills the task if no output appears for 5 minutes (typical symptom of a hung API connection).
 
 ## Workflow Structure
 
@@ -98,7 +98,7 @@ function renderWorkflow(ctx, ...) {
 }
 ```
 
-**Do not make `renderWorkflow` async**—this causes the workflow to finish immediately without running tasks. Move async operations (shell commands, file checks) into Task functions, not the workflow render function.
+**Do not make `renderWorkflow` async**: this causes the workflow to finish immediately without running tasks. Move async operations (shell commands, file checks) into Task functions, not the workflow render function.
 
 ## Debugging Stuck Tests
 

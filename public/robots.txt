@@ -1,4 +1,4 @@
-# AcademiTok — academic papers, one swipe at a time
+# AcademiTok: academic papers, one swipe at a time
 # https://www.robotstxt.org/robotstxt.html
 
 User-agent: *

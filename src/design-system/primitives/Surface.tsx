@@ -16,7 +16,7 @@ type SurfaceProps = {
 /**
  * Semantic surface container for grouped content.
  *
- * Renders as `<section>` — the browser's element for thematically
+ * Renders as `<section>`, the browser's element for thematically
  * grouped content with a heading.
  *
  * @param props - Surface props.

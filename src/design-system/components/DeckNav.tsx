@@ -32,7 +32,7 @@ type DeckNavProps = {
 
 /**
  * The line under the nameplate: the editions as section tabs, the filter
- * opener at the trailing edge — a bare funnel, no word and no box — and,
+ * opener at the trailing edge (a bare funnel, no word and no box) and,
  * while the deck is narrowed, a second line of what narrows it. That second
  * line is how a reader knows they are not reading the whole edition; each
  * pill removes its own condition. A phone on its side keeps the abstract

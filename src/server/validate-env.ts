@@ -1,5 +1,5 @@
 /**
- * Nitro startup plugin — enforces server environment validation at process boot
+ * Nitro startup plugin: enforces server environment validation at process boot
  * before the HTTP server binds a listening socket or accepts traffic.
  */
 

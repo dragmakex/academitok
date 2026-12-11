@@ -5,14 +5,14 @@
 > one paper per viewport, a reaction rail, and a ranker that learns from every
 > impression, dwell, like, save, hide, and source open.
 
-AcademiTok indexes **OpenAlex metadata only** — title, abstract, authors, venue, year,
+AcademiTok indexes **OpenAlex metadata only**: title, abstract, authors, venue, year,
 citation count, open-access status, and the publisher/DOI landing page. No PDFs and no
 full text are stored or served; each paper links out to the publisher, where readers
 use whatever institutional or publisher access they already have.
 
 ## How the feed works
 
-- **Candidates** come from a pool of OpenAlex metadata that only grows. Each of the 24
+- **Candidates** come from a pool of OpenAlex metadata that only grows. Each of the 29
   topics is fetched from its own place in OpenAlex's taxonomy, and read one page deeper
   whenever a reader has nearly run through it, so no topic's feed ends. A frozen seed
   edition is the offline fallback.
@@ -32,12 +32,12 @@ use whatever institutional or publisher access they already have.
 
 ## Pages
 
-- `/` — the reading deck: one paper per viewport, swipe/arrow navigation, like, save,
+- `/`: the reading deck: one paper per viewport, swipe/arrow navigation, like, save,
   hide, share, and open-source actions. Responds to keyboard and screen readers.
-- `/paper/{id}` — a permalink per paper: the paper, full metadata,
+- `/paper/{id}`: a permalink per paper: the paper, full metadata,
   and an outbound DOI/publisher link.
-- `/saved` — a reader's saved papers (reader-local; not indexed).
-- `/trending` — the same reading deck, led by the papers being picked up fastest
+- `/saved`: a reader's saved papers (reader-local; not indexed).
+- `/trending`: the same reading deck, led by the papers being picked up fastest
   (citations per year among the last twelve months' most-cited works, plus what readers
   liked, saved and opened this week) and flowing on into the reader's own feed.
 

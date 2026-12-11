@@ -7,14 +7,14 @@ not its product-specific behavior or newspaper presentation.
 
 A feature normally reaches these places:
 
-- `src/api/[feature]-schema.ts` — Effect Schema contracts at the boundary
-- `src/api/domain-rpc.ts` — RPC methods
-- `src/features/[feature]/application.ts` — orchestration and services
-- `src/features/[feature]/*.test.ts` — behavior tests
-- `src/routes/api/-lib/[feature]-rpc-live.ts` — transport handlers
-- `src/routes/[route]/atoms.tsx` — Effect-native client state
-- `src/design-system/` — reusable UI registered in `registry.ts`
-- `src/routes/[route]/` — route composition without styling
+- `src/api/[feature]-schema.ts`: Effect Schema contracts at the boundary
+- `src/api/domain-rpc.ts`: RPC methods
+- `src/features/[feature]/application.ts`: orchestration and services
+- `src/features/[feature]/*.test.ts`: behavior tests
+- `src/routes/api/-lib/[feature]-rpc-live.ts`: transport handlers
+- `src/routes/[route]/atoms.tsx`: Effect-native client state
+- `src/design-system/`: reusable UI registered in `registry.ts`
+- `src/routes/[route]/`: route composition without styling
 
 Only add a layer when the behavior needs it. Pure scoring or projection logic can remain a plain
 module beside `application.ts`.

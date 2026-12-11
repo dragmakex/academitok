@@ -66,8 +66,8 @@ const away = {
 
 /**
  * The sheet while it is mounted: on screen, or on its way out. Once its
- * dialog has closed it is inert — out of the accessibility tree, deaf to
- * presses — and focus is back with the opener, while the exit still plays.
+ * dialog has closed it is inert (out of the accessibility tree, deaf to
+ * presses) and focus is back with the opener, while the exit still plays.
  * @param props - Sheet props.
  * @param props.children - Body content.
  * @param props.closeLabel - Close control label.
