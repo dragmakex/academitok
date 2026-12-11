@@ -5,6 +5,8 @@ const toneClass = {
   subtle: "border-t border-rule-soft bg-paper",
   accent: "border border-ink bg-paper",
   danger: "border-t-[0.125rem] border-ink bg-paper",
+  // A standalone centred message (empty/error state): no rule above it.
+  bare: "bg-paper",
 } as const
 
 type SurfaceProps = {

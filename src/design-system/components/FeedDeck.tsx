@@ -62,7 +62,7 @@ function DeckSheet(
   return (
     <m.div
       ref={scrollRef}
-      className={`col-start-1 row-start-1 min-h-0 overflow-y-auto overscroll-y-contain bg-paper pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] ${
+      className={`col-start-1 row-start-1 min-h-0 overflow-y-auto overscroll-y-contain overflow-x-hidden bg-paper pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] ${
         snap ? "snap-y snap-mandatory motion-safe:scroll-smooth" : ""
       }`}
       initial={enterFrom(motion, { opacity: 0 })}

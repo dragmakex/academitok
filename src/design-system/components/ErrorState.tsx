@@ -30,7 +30,7 @@ export function ErrorState(
 ) {
   return (
     <div role="alert" className="mx-auto w-full max-w-[32rem] text-center">
-      <Card tone="danger">
+      <Card tone="bare">
         <Stack gap="s" align="center">
           <Heading as="h2" tone="section">
             {title}
