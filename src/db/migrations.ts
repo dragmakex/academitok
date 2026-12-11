@@ -386,6 +386,21 @@ export const migrations: ReadonlyArray<Migration> = [
       DROP FUNCTION pg_temp.clean_specific_tags(jsonb);
     `,
   },
+  // Distinct papers scrolled without an account, keyed by both the reader
+  // cookie and a one-way digest of the client network address so clearing
+  // cookies does not reset the anonymous reading limit.
+  {
+    id: "0011",
+    sql: `
+      CREATE TABLE guest_views (
+        subject text NOT NULL,
+        paper_id text NOT NULL,
+        seen_at timestamptz NOT NULL,
+        PRIMARY KEY (subject, paper_id)
+      );
+      CREATE INDEX guest_views_seen_at_idx ON guest_views (seen_at);
+    `,
+  },
 ]
 
 const createLedgerSql = `

@@ -18,10 +18,12 @@ import {
   FeedSnapshot,
   FeedTag,
   FeedTopics,
+  GuestViewStatus,
   OnboardingResult,
   OnboardProfileInput,
   ReactionResult,
   ReactToPaperInput,
+  RecordGuestViewInput,
   SaveProfileInput,
   TrackPaperViewsInput,
 } from "./paper-schema"
@@ -51,6 +53,10 @@ export class PapersRpc extends RpcGroup
     Rpc.make("topicTags", {
       success: Schema.Array(FeedTag),
       payload: { topics: FeedTopics },
+    }),
+    Rpc.make("recordGuestView", {
+      success: GuestViewStatus,
+      payload: { input: RecordGuestViewInput },
     }),
   )
   .prefix("papers_")

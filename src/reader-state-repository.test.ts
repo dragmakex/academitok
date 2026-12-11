@@ -930,6 +930,60 @@ describe("ReaderStateRepository", () => {
     expect(tags.emptyTopic).toEqual([])
   })
 
+  it("tracks distinct guest views across cookie and ip subjects and expires them after 90 days", async () => {
+    const dataDir = await mkdtemp(join(tmpdir(), "academitok-guest-views-"))
+    directories.push(dataDir)
+    vi.useFakeTimers({ toFake: ["Date"] })
+    try {
+      const start = new Date("2026-01-01T00:00:00Z")
+      vi.setSystemTime(start)
+      const first = await runWithDatabase(
+        dataDir,
+        Effect.gen(function*() {
+          const repository = yield* ReaderStateRepository
+          yield* repository.recordGuestViews(
+            ["reader:r1", "ip:hash-a"],
+            ["p1", "p2", "p1"],
+          )
+          yield* repository.recordGuestViews(
+            ["reader:r2", "ip:hash-a"],
+            ["p2", "p3"],
+          )
+          return {
+            r1Only: yield* repository.guestViewedPaperIds(["reader:r1"]),
+            clearedCookieSameIp: yield* repository.guestViewedPaperIds([
+              "reader:r3",
+              "ip:hash-a",
+            ]),
+            differentIpSameCookie: yield* repository.guestViewedPaperIds([
+              "reader:r1",
+              "ip:hash-b",
+            ]),
+          }
+        }),
+      )
+
+      expect([...first.r1Only].sort()).toEqual(["p1", "p2"])
+      expect([...first.clearedCookieSameIp].sort()).toEqual(["p1", "p2", "p3"])
+      expect([...first.differentIpSameCookie].sort()).toEqual(["p1", "p2"])
+
+      vi.setSystemTime(new Date(start.getTime() + 91 * 24 * 60 * 60 * 1_000))
+      const expired = await runWithDatabase(
+        dataDir,
+        Effect.gen(function*() {
+          const repository = yield* ReaderStateRepository
+          return yield* repository.guestViewedPaperIds([
+            "reader:r1",
+            "ip:hash-a",
+          ])
+        }),
+      )
+      expect(expired).toEqual([])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it("offers the best papers of each topic a reader has not been shown", async () => {
     const dataDir = await mkdtemp(join(tmpdir(), "academitok-window-"))
     directories.push(dataDir)

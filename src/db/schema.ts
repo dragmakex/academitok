@@ -189,6 +189,21 @@ export const loginTokensTable = pgTable("login_tokens", {
   }),
 })
 
+/**
+ * Distinct papers scrolled by an anonymous reader, keyed by both the reader's
+ * cookie (`reader:<id>`) and the hashed client IP (`ip:<sha256>`). Swept after
+ * 90 days alongside impressions.
+ */
+export const guestViewsTable = pgTable("guest_views", {
+  subject: text("subject").notNull(),
+  paperId: text("paper_id").notNull(),
+  seenAt: timestamp("seen_at", {
+    mode: "date",
+    withTimezone: true,
+  })
+    .notNull(),
+})
+
 // Migration source only. New reader state is never written here.
 export const readerStateTable = pgTable("reader_state", {
   id: text("id").primaryKey(),

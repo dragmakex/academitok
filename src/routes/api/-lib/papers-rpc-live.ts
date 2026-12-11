@@ -3,6 +3,7 @@ import type {
   FeedRequest,
   OnboardProfileInput,
   ReactToPaperInput,
+  RecordGuestViewInput,
   SaveProfileInput,
   Topic,
   TrackPaperViewsInput,
@@ -18,6 +19,7 @@ import {
   getTopicTags,
   onboardReader,
   reactToPaper,
+  recordGuestView,
   saveReaderProfile,
   trackPaperViews,
 } from "@/features/papers/application"
@@ -36,6 +38,8 @@ export const createPaperRpcHandlers = Effect.succeed({
   papers_savedList: () => getSavedPapers,
   papers_topicTags: ({ topics }: { topics: ReadonlyArray<Topic> }) =>
     getTopicTags(topics),
+  papers_recordGuestView: ({ input }: { input: RecordGuestViewInput }) =>
+    recordGuestView(input),
   profile_onboard: ({ input }: { input: OnboardProfileInput }) =>
     onboardReader(input),
   auth_requestSignIn: ({ input }: { input: SignInRequestInput }) =>

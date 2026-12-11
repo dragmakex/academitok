@@ -77,9 +77,28 @@ const loadFeed = async () => {
     (readerId: string) =>
     <A, R>(effect: Effect.Effect<A, never, R | ReaderId>) =>
       Effect.provideService(effect, reader.ReaderId, readerId)
-  /** Gives the current reader a profile without telling the feed anything. */
+  /** Gives the current reader a signed-in profile without telling the feed anything. */
   const onboard = Effect.gen(function*() {
     const repository = yield* db.ReaderStateRepository
+    const readerId = yield* reader.ReaderId
+    const now = new Date()
+    const tokenHash = `feed-test-${readerId}`
+    yield* Effect.promise(() =>
+      repository.accounts.requestLink({
+        email: `${readerId}@example.org`,
+        readerId,
+        tokenHash,
+        now,
+        expiresAt: new Date(now.getTime() + 60_000),
+      })
+    )
+    yield* Effect.promise(() =>
+      repository.accounts.consumeLink({
+        tokenHash,
+        readerId,
+        now,
+      })
+    )
     yield* repository.onboard({
       keptPaperIds: [],
       rejectedPaperIds: [],

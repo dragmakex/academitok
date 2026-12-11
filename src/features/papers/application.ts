@@ -1,11 +1,13 @@
 import { SignInRequired } from "@/api/auth-schema"
 import {
+  anonymousPaperLimit,
   type FeedItem,
   type FeedQuery,
   type FeedRequest,
   frontPageQuery,
   type OnboardProfileInput,
   type ReactToPaperInput,
+  type RecordGuestViewInput,
   type SaveProfileInput,
   Topic,
   type TrackPaperViewsInput,
@@ -33,10 +35,12 @@ import {
   viewedPaperIds,
 } from "@/features/papers/recommendation"
 import { splitTrending } from "@/features/papers/trending"
+import { ClientIp, guestSubjects } from "@/lib/client-ip"
 import { ReaderId } from "@/lib/reader-id"
 import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
+import * as Option from "effect/Option"
 
 /** Reader activity older than this no longer puts a paper in the trending lead. */
 const trendingHeatWindowMs = 7 * 24 * 60 * 60 * 1_000
@@ -105,6 +109,13 @@ export const getPaperFeedSnapshot = (request: FeedRequest) =>
   Effect
     .gen(function*() {
       const repository = yield* ReaderStateRepository
+      const readerId = yield* ReaderId
+      const ipHash = Option.getOrNull(yield* Effect.serviceOption(ClientIp))
+      const session = yield* Effect.promise(() =>
+        repository.accounts.session(readerId)
+      )
+      const signedIn = session.email !== null
+      const subjects = guestSubjects(readerId, ipHash)
       const state = yield* repository.load
       const now = yield* Clock.currentTimeMillis
       const { sort, tags, topics } = request.query
@@ -134,6 +145,33 @@ export const getPaperFeedSnapshot = (request: FeedRequest) =>
           }))),
           origin: "pool" as const,
           pinned: true,
+          accountRequired: false,
+          guestRemaining: null,
+          nextCursor: null,
+        }
+      }
+
+      // Anonymous readers may scroll at most `anonymousPaperLimit` distinct
+      // papers across refreshes (by reader cookie) and cookie resets (by IP
+      // digest). Once exhausted, even a fresh cookie on the same IP skips
+      // onboarding and goes straight to the account gate.
+      const guestViewed = signedIn
+        ? []
+        : yield* repository.guestViewedPaperIds(subjects)
+      const guestRemaining = signedIn
+        ? null
+        : Math.max(0, anonymousPaperLimit - guestViewed.length)
+      if (guestRemaining === 0) {
+        return {
+          ...reader,
+          items: [],
+          exploration: 0,
+          alsoKeptBy: {},
+          alsoLikedBy: {},
+          origin: "pool" as const,
+          pinned: false,
+          accountRequired: true,
+          guestRemaining: 0,
           nextCursor: null,
         }
       }
@@ -153,12 +191,13 @@ export const getPaperFeedSnapshot = (request: FeedRequest) =>
         ...hiddenPaperIds(state),
         ...viewed,
         ...served,
+        ...guestViewed,
       ])
 
       const sourced = yield* sourceCandidates({
         query: request.query,
         followed: followedTopics(state, history, now),
-        excluded: [...markedPaperIds(state), ...served],
+        excluded: [...markedPaperIds(state), ...served, ...guestViewed],
         taste: sort === "recommended"
           ? deriveReaderTaste(state, history, now)
           : undefined,
@@ -230,8 +269,11 @@ export const getPaperFeedSnapshot = (request: FeedRequest) =>
         )
         : { lead: [], rest: feed }
 
+      const pageLimit = guestRemaining === null
+        ? feedPageSize
+        : Math.min(feedPageSize, guestRemaining)
       // Only a reader who has run the pool dry is shown a paper again.
-      const repeats = onboarding || feed.length >= feedPageSize
+      const repeats = onboarding || feed.length >= pageLimit || !signedIn
         ? []
         : buildFeedItems(
           state,
@@ -242,7 +284,7 @@ export const getPaperFeedSnapshot = (request: FeedRequest) =>
           now,
         )
       const pageOptions = {
-        limit: feedPageSize,
+        limit: pageLimit,
         // A narrowed deck holds what the reader chose: a keyword may live in
         // one field, so a keyword deck lifts the cap from every topic.
         requestedTopics: tags.length > 0 ? Topic.literals : topics,
@@ -259,16 +301,25 @@ export const getPaperFeedSnapshot = (request: FeedRequest) =>
           repeats,
         })
 
+      // Record the first paper served to an anonymous reader on a real deck so
+      // refreshing or switching filters without client view calls still spends
+      // from their five-paper allowance.
+      const lead = items[0]
+      if (!signedIn && !onboarding && lead !== undefined) {
+        yield* repository.recordGuestViews(subjects, [lead.paper.id])
+      }
+
       // A page with papers on it always points on: the next request sources
       // again and reads the catalog deeper if it has to. Only an empty page,
       // with nothing left to offer and nothing arriving, ends the feed.
       //
+      // Anonymous readers never page past their remaining five-paper allowance.
       // The client asks for each cursor once, so no two pages may share one.
       // A session remembers what it served; its cursor only has to name the
       // page it follows. Without a session the cursor is the memory.
       const pageIds = items.map((item) => item.paper.id)
       const nowServed = [...served, ...pageIds]
-      const nextCursor = onboarding || items.length === 0
+      const nextCursor = onboarding || !signedIn || items.length === 0
         ? null
         : encodeFeedCursor(
           request.sessionId === undefined ? nowServed : pageIds,
@@ -290,6 +341,8 @@ export const getPaperFeedSnapshot = (request: FeedRequest) =>
           ? "live" as const
           : "pool" as const,
         pinned: false,
+        accountRequired: false,
+        guestRemaining,
         nextCursor,
       }
     })
@@ -523,8 +576,53 @@ export const trackPaperViews = (inputs: TrackPaperViewsInput) =>
     .gen(function*() {
       const repository = yield* ReaderStateRepository
       yield* repository.track(inputs)
+      const readerId = yield* ReaderId
+      const session = yield* Effect.promise(() =>
+        repository.accounts.session(readerId)
+      )
+      if (session.email === null) {
+        const viewedIds = inputs
+          .filter((input) => input.kind === "view")
+          .map((input) => input.paperId)
+        if (viewedIds.length > 0) {
+          const ipHash = Option.getOrNull(yield* Effect.serviceOption(ClientIp))
+          yield* repository.recordGuestViews(
+            guestSubjects(readerId, ipHash),
+            viewedIds,
+          )
+        }
+      }
     })
     .pipe(Effect.withSpan("impression.flush"))
+
+/**
+ * Records one paper scrolled by an anonymous reader under both their reader
+ * cookie and hashed client IP, returning their updated guest allowance status.
+ * Signed-in readers are unaffected.
+ * @param input - Paper scrolled into view.
+ * @returns Total distinct guest views recorded and whether the limit is hit.
+ */
+export const recordGuestView = (input: RecordGuestViewInput) =>
+  Effect
+    .gen(function*() {
+      const repository = yield* ReaderStateRepository
+      const readerId = yield* ReaderId
+      const session = yield* Effect.promise(() =>
+        repository.accounts.session(readerId)
+      )
+      if (session.email !== null) {
+        return { count: 0, limitReached: false }
+      }
+      const ipHash = Option.getOrNull(yield* Effect.serviceOption(ClientIp))
+      const subjects = guestSubjects(readerId, ipHash)
+      yield* repository.recordGuestViews(subjects, [input.paperId])
+      const count = (yield* repository.guestViewedPaperIds(subjects)).length
+      return {
+        count,
+        limitReached: count >= anonymousPaperLimit,
+      }
+    })
+    .pipe(Effect.withSpan("guest.recordView"))
 
 export const PapersApplicationLive = Layer.mergeAll(
   ReaderStateRepository.layer,

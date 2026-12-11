@@ -9,6 +9,7 @@ import {
   type AuthRepository,
   canonicalReaderId,
 } from "@/features/auth/application"
+import { ClientIp, clientIpHash } from "@/lib/client-ip"
 import { claimReader, ReaderId, sessionReaderCookie } from "@/lib/reader-id"
 import {
   getRequestHeader,
@@ -31,16 +32,22 @@ export const claimReaderId = (cookieHeader: string | undefined): string => {
 }
 
 /**
- * Provides the current request's reader id to a server-side effect.
+ * Provides the current request's reader id and hashed client IP to a
+ * server-side effect.
  * @param effect - Effect that needs the reader identity.
- * @returns Effect with the reader identity provided.
+ * @returns Effect with the reader identity and client IP digest provided.
  */
 export const withRequestReader = <A, E, R>(
-  effect: Effect.Effect<A, E, ReaderId | R>,
+  effect: Effect.Effect<A, E, ReaderId | ClientIp | R>,
 ): Effect.Effect<A, E, AuthRepository | R> => {
   const claimed = claimReaderId(getRequestHeader("cookie"))
+  const ipHash = clientIpHash(getRequestHeader("x-forwarded-for"))
   return Effect.flatMap(
     canonicalReaderId(claimed),
-    (readerId) => Effect.provideService(effect, ReaderId, readerId),
+    (readerId) =>
+      effect.pipe(
+        Effect.provideService(ReaderId, readerId),
+        Effect.provideService(ClientIp, ipHash),
+      ),
   )
 }

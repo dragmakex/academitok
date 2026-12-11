@@ -18,6 +18,7 @@ import {
 } from "@/db/paper-pool"
 import {
   feedSessionsTable,
+  guestViewsTable,
   impressionsTable,
   reactionsTable,
   readerProfilesTable,
@@ -150,6 +151,15 @@ type SharedOperations = {
     topics: ReadonlyArray<Topic>,
     limit?: number,
   ) => Promise<ReadonlyArray<string>>
+  /** Distinct paper ids scrolled by any of the given guest subjects within the retention window. */
+  readonly guestViewedPaperIds: (
+    subjects: ReadonlyArray<string>,
+  ) => Promise<ReadonlyArray<string>>
+  /** Records distinct papers scrolled by an anonymous reader under their cookie and IP subjects. */
+  readonly recordGuestViews: (
+    subjects: ReadonlyArray<string>,
+    paperIds: ReadonlyArray<string>,
+  ) => Promise<void>
   readonly saveCatalogStream: (stream: CatalogStream) => Promise<void>
   readonly savedByReaders: (paperId: string) => Promise<number>
   readonly openedByReaders: (paperId: string) => Promise<number>
@@ -612,6 +622,9 @@ function makeStorage<
                 sql`${reactionsTable.kind} = 'read-through'`,
                 lt(reactionsTable.createdAt, impressionCutoff(now)),
               )),
+            db
+              .delete(guestViewsTable)
+              .where(lt(guestViewsTable.seenAt, impressionCutoff(now))),
           ])
         } catch (error) {
           sweptAt = previous
@@ -653,6 +666,33 @@ function makeStorage<
     candidatePapers: pool.candidates,
     relatedPapers: pool.related,
     topicTags: pool.topicTags,
+    guestViewedPaperIds: async (subjects) => {
+      if (subjects.length === 0) {
+        return []
+      }
+      const rows = await db
+        .selectDistinct({ paperId: guestViewsTable.paperId })
+        .from(guestViewsTable)
+        .where(and(
+          inArray(guestViewsTable.subject, subjects),
+          gte(guestViewsTable.seenAt, impressionCutoff(new Date())),
+        ))
+      return rows.map((row) => row.paperId)
+    },
+    recordGuestViews: async (subjects, paperIds) => {
+      if (subjects.length === 0 || paperIds.length === 0) {
+        return
+      }
+      const seenAt = new Date()
+      const distinctPapers = [...new Set(paperIds)]
+      const rows = subjects.flatMap((subject) =>
+        distinctPapers.map((paperId) => ({ subject, paperId, seenAt }))
+      )
+      await db
+        .insert(guestViewsTable)
+        .values(rows)
+        .onConflictDoNothing()
+    },
     catalogStreams: pool.streams,
     saveCatalogStream: pool.saveStream,
     onboard: async (readerId, input) => {
@@ -997,6 +1037,8 @@ function makeRepositoryService(storage: StateStorage) {
       candidatePapers: forAll(storage.candidatePapers),
       relatedPapers: forAll(storage.relatedPapers),
       topicTags: forAll(storage.topicTags),
+      guestViewedPaperIds: forAll(storage.guestViewedPaperIds),
+      recordGuestViews: forAll(storage.recordGuestViews),
       catalogStreams: forAll(storage.catalogStreams)(),
       saveCatalogStream: forAll(storage.saveCatalogStream),
       savedByReaders: forAll(storage.savedByReaders),

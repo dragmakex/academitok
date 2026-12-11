@@ -2,6 +2,7 @@
 
 import { SignInRequired } from "@/api/auth-schema"
 import {
+  anonymousPaperLimit,
   type FeedRequest,
   frontPageQuery,
   type ReactToPaperInput,
@@ -16,10 +17,12 @@ import {
   getTopicTags,
   openingDeck,
   reactToPaper,
+  recordGuestView,
 } from "@/features/papers/application"
 import { CatalogRefresh } from "@/features/papers/catalog-refresh"
 import { recordReaderReaction } from "@/features/papers/reactions"
 import { encodeFeedCursor } from "@/features/papers/recommendation"
+import { ClientIp, clientIpHash } from "@/lib/client-ip"
 import { defaultReaderId, ReaderId } from "@/lib/reader-id"
 import * as ConfigProvider from "effect/ConfigProvider"
 import * as Effect from "effect/Effect"
@@ -565,6 +568,136 @@ describe("papers application", () => {
       "Epidemiology",
       "Oncology",
     ])
+  })
+
+  it("caps anonymous scrolling at 5 papers across refreshes and cleared cookies on the same IP, and unlocks on sign-in", async () => {
+    const dataDir = await mkdtemp(join(tmpdir(), "academitok-guest-limit-"))
+    directories.push(dataDir)
+    vi.stubGlobal("fetch", () => Promise.reject(new Error("offline")))
+    const ip = clientIpHash("203.0.113.42")
+    const asGuest = (readerId: string, ipHash: string | null) =>
+    <A>(
+      effect: Effect.Effect<
+        A,
+        never,
+        ReaderStateRepository | CatalogRefresh | ReaderId
+      >,
+    ) =>
+      effect.pipe(
+        Effect.provideService(ReaderId, readerId),
+        Effect.provideService(ClientIp, ipHash),
+      )
+
+    const outcome = await runFeed(
+      dataDir,
+      Effect.gen(function*() {
+        const repository = yield* ReaderStateRepository
+        const readerA = "guest-cookie-a"
+        const readerB = "guest-cookie-b-after-clear"
+
+        // Onboarding still serves 15 picks before the guest limit is reached.
+        const onboardingPage = yield* asGuest(readerA, ip)(
+          getPaperFeedSnapshot(requestFor("g-onboard")),
+        )
+        yield* asGuest(readerA, ip)(
+          repository.onboard({
+            keptPaperIds: [],
+            rejectedPaperIds: [],
+            skipped: true,
+          }),
+        )
+
+        // First anonymous deck caps at 5 papers with no nextCursor.
+        const firstDeck = yield* asGuest(readerA, ip)(
+          getPaperFeedSnapshot(requestFor("g-1")),
+        )
+        // Scrolling papers 1, 2, 3 records 3 distinct papers (paper 1 was already recorded on load).
+        const afterTwo = yield* asGuest(readerA, ip)(
+          recordGuestView({ paperId: firstDeck.items[1]!.paper.id }),
+        )
+        const afterThree = yield* asGuest(readerA, ip)(
+          recordGuestView({ paperId: firstDeck.items[2]!.paper.id }),
+        )
+
+        // Refreshing with the same cookie only serves the 2 remaining papers.
+        const afterRefresh = yield* asGuest(readerA, ip)(
+          getPaperFeedSnapshot(requestFor("g-2")),
+        )
+        const afterFive = yield* asGuest(readerA, ip)(
+          recordGuestView({ paperId: afterRefresh.items[1]!.paper.id }),
+        )
+
+        // Refreshing again with the same cookie hits the account gate.
+        const blockedByCookie = yield* asGuest(readerA, ip)(
+          getPaperFeedSnapshot(requestFor("g-3")),
+        )
+
+        // Clearing cookies (brand-new reader id without onboarding) on the SAME IP is still blocked.
+        const blockedByIp = yield* asGuest(readerB, ip)(
+          getPaperFeedSnapshot(requestFor("g-4")),
+        )
+
+        // Signing in unlocks full 10-paper pages and pagination immediately.
+        const now = new Date()
+        yield* Effect.promise(() =>
+          repository.accounts.requestLink({
+            email: "member@example.org",
+            readerId: readerA,
+            tokenHash: "guest-unlock-token",
+            now,
+            expiresAt: new Date(now.getTime() + 60_000),
+          })
+        )
+        yield* Effect.promise(() =>
+          repository.accounts.consumeLink({
+            tokenHash: "guest-unlock-token",
+            readerId: readerA,
+            now,
+          })
+        )
+        const signedInDeck = yield* asGuest(readerA, ip)(
+          getPaperFeedSnapshot(requestFor("g-5")),
+        )
+
+        return {
+          onboardingCount: onboardingPage.items.length,
+          firstCount: firstDeck.items.length,
+          firstCursor: firstDeck.nextCursor,
+          firstRemaining: firstDeck.guestRemaining,
+          afterTwo,
+          afterThree,
+          refreshCount: afterRefresh.items.length,
+          refreshRemaining: afterRefresh.guestRemaining,
+          afterFive,
+          blockedByCookie,
+          blockedByIp,
+          signedInCount: signedInDeck.items.length,
+          signedInCursor: signedInDeck.nextCursor,
+          signedInRequired: signedInDeck.accountRequired,
+          signedInRemaining: signedInDeck.guestRemaining,
+        }
+      }),
+    )
+
+    expect(outcome.onboardingCount).toBe(15)
+    expect(outcome.firstCount).toBe(anonymousPaperLimit)
+    expect(outcome.firstCursor).toBeNull()
+    expect(outcome.firstRemaining).toBe(anonymousPaperLimit)
+    expect(outcome.afterTwo).toEqual({ count: 2, limitReached: false })
+    expect(outcome.afterThree).toEqual({ count: 3, limitReached: false })
+    expect(outcome.refreshCount).toBe(2)
+    expect(outcome.refreshRemaining).toBe(2)
+    expect(outcome.afterFive).toEqual({ count: 5, limitReached: true })
+    expect(outcome.blockedByCookie.items).toEqual([])
+    expect(outcome.blockedByCookie.accountRequired).toBe(true)
+    expect(outcome.blockedByCookie.guestRemaining).toBe(0)
+    expect(outcome.blockedByIp.items).toEqual([])
+    expect(outcome.blockedByIp.accountRequired).toBe(true)
+    expect(outcome.blockedByIp.guestRemaining).toBe(0)
+    expect(outcome.signedInCount).toBe(10)
+    expect(outcome.signedInCursor).not.toBeNull()
+    expect(outcome.signedInRequired).toBe(false)
+    expect(outcome.signedInRemaining).toBeNull()
   })
 
   it("toggles desk reactions but keeps open-site as an append-only signal", () => {

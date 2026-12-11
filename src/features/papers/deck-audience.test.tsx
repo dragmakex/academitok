@@ -52,6 +52,29 @@ const crashDirectory = async (prefix: string) => {
   return dataDir
 }
 
+const signIn = (readerId: string) =>
+  Effect.gen(function*() {
+    const repository = yield* ReaderStateRepository
+    const now = new Date()
+    const tokenHash = `audience-${readerId}`
+    yield* Effect.promise(() =>
+      repository.accounts.requestLink({
+        email: `${readerId}@example.org`,
+        readerId,
+        tokenHash,
+        now,
+        expiresAt: new Date(now.getTime() + 60_000),
+      })
+    )
+    yield* Effect.promise(() =>
+      repository.accounts.consumeLink({
+        tokenHash,
+        readerId,
+        now,
+      })
+    )
+  })
+
 const file = (paperId: string) =>
   Effect.gen(function*() {
     const repository = yield* ReaderStateRepository
@@ -89,6 +112,7 @@ describe("feed audience", () => {
       readerA,
       Effect.gen(function*() {
         const repository = yield* ReaderStateRepository
+        yield* signIn(readerA)
         yield* repository.onboard({
           keptPaperIds: [],
           rejectedPaperIds: [],
@@ -132,6 +156,7 @@ describe("feed audience", () => {
       readerA,
       Effect.gen(function*() {
         const repository = yield* ReaderStateRepository
+        yield* signIn(readerA)
         yield* repository.onboard({
           keptPaperIds: [],
           rejectedPaperIds: [],

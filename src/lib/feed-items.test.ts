@@ -53,6 +53,8 @@ describe("appendPaperPage", () => {
   const snapshot = {
     origin: "seed",
     pinned: true,
+    accountRequired: false,
+    guestRemaining: null,
     alsoKeptBy: {
       a: 1,
     } as Record<string, number>,

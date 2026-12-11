@@ -192,6 +192,9 @@ export type FeedPage = typeof FeedPage.Type
 export const FeedOrigin = Schema.Literals(["pool", "live", "seed"])
 export type FeedOrigin = typeof FeedOrigin.Type
 
+/** Maximum distinct papers an anonymous reader can scroll without an account. */
+export const anonymousPaperLimit = 5
+
 /** Most tags one deck query can carry at once. */
 export const maxFeedTags = 10
 
@@ -262,6 +265,14 @@ export const FeedSnapshot = Schema.Struct({
   origin: FeedOrigin,
   /** True when the page was served from a shared `edition`, not ranked. */
   pinned: Schema.Boolean,
+  /** True when an anonymous reader has reached the free paper limit and must sign in. */
+  accountRequired: Schema.Boolean,
+  /**
+   * Papers remaining in the anonymous allowance before this snapshot (null for
+   * signed-in readers). When `items.length >= guestRemaining`, scrolling past
+   * the last item opens the sign-in sheet.
+   */
+  guestRemaining: Schema.NullOr(Schema.Number),
   /** Other readers who filed each clipping on the page, by paper id. */
   alsoKeptBy: Schema.Record(Schema.String, Schema.Number),
   /** Other readers who liked each clipping on the page, by paper id. */
@@ -335,6 +346,19 @@ export const TrackPaperViewsInput = Schema.Array(TrackPaperViewInput).check(
   Schema.isMaxLength(50),
 )
 export type TrackPaperViewsInput = typeof TrackPaperViewsInput.Type
+
+/** Input recording one paper scrolled by a guest reader. */
+export const RecordGuestViewInput = Schema.Struct({
+  paperId: PaperId,
+})
+export type RecordGuestViewInput = typeof RecordGuestViewInput.Type
+
+/** Guest allowance state after recording a viewed paper. */
+export const GuestViewStatus = Schema.Struct({
+  count: Schema.Number,
+  limitReached: Schema.Boolean,
+})
+export type GuestViewStatus = typeof GuestViewStatus.Type
 
 const OnboardingPaperIds = Schema.Array(Schema.String).check(
   Schema.isMaxLength(15),

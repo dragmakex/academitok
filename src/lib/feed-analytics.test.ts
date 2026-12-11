@@ -41,6 +41,8 @@ const snapshotWith = (
 ): FeedSnapshot => ({
   origin,
   pinned: false,
+  accountRequired: false,
+  guestRemaining: null,
   alsoKeptBy: {},
   alsoLikedBy: {},
   profile: null,
