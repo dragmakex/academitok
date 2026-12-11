@@ -6,5 +6,5 @@ import type { MastheadBack } from "@/design-system/components/Masthead"
  */
 export const backToFrontPage: MastheadBack = {
   href: "/",
-  label: "Front page",
+  label: "For you",
 }

@@ -860,7 +860,7 @@ export function App() {
   const nav = (
     <DeckNav
       sections={[
-        { label: "Front page", href: "/", current: !trending },
+        { label: "For you", href: "/", current: !trending },
         { label: "Trending", href: "/trending", current: trending },
       ]}
       filters={filters}
