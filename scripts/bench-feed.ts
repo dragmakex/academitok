@@ -11,8 +11,10 @@
  * page allocates.
  *
  * Usage: `bun run scripts/bench-feed.ts [--golden out.json] [--iterations 30]
- * [--reader reader-heavy] [--deck "front page"]
- * [--database-url postgres://…/an-empty-database]`.
+ * [--reader reader-heavy] [--deck "front page"] [--crowd 150]
+ * [--concurrency 1] [--database-url postgres://…/an-empty-database]`.
+ * `--crowd` is how many other readers the fixture holds (the golden file is
+ * recorded at 150); `--concurrency` is how many sessions read at once.
  *
  * Under Node: `bun build scripts/bench-feed.ts --target=node
  * --packages=external --outfile .cache/bench-feed.mjs`, then
@@ -374,12 +376,15 @@ const seed = async (target: string) => {
     }
   }
 
-  const crowd = EffectArray.makeBy(150, (index) => ({
-    id: `crowd-${index}`,
-    impressions: 40,
-    interests: undefined,
-    picks: false,
-  }))
+  const crowd = EffectArray.makeBy(
+    Number(argument("crowd") ?? 150),
+    (index) => ({
+      id: `crowd-${index}`,
+      impressions: 40,
+      interests: undefined,
+      picks: false,
+    }),
+  )
   for (const reader of [...readers, ...crowd]) {
     const rows = seedReader(reader.id, papers, reader.impressions)
     if (reader.picks) {
@@ -565,6 +570,7 @@ if (goldenFile !== undefined) {
   const iterations = Number(argument("iterations") ?? 30)
   const onlyReader = argument("reader")
   const onlyDeck = argument("deck")
+  const concurrency = Number(argument("concurrency") ?? 1)
   // V8's sampling profiler counts what a page allocates, collected or not.
   // Bun has no such counter, so the column reads zero there.
   const profiler = process.versions.bun === undefined
@@ -585,6 +591,7 @@ if (goldenFile !== undefined) {
       const databaseMs: Array<number> = []
       let queries = 0
       let pagesRead = 0
+      let elapsedMs = 0
       // Warm the statement caches and the JIT before measuring.
       for (let index = -5; index < iterations; index++) {
         if (index === 0) {
@@ -597,18 +604,30 @@ if (goldenFile !== undefined) {
         database.queries = 0
         database.ms = 0
         const started = performance.now()
-        // One landing page and the continuation the client prefetches.
-        const pages = await readPages(
-          reader.id,
-          query,
-          `bench-${name}-${index}`,
-          2,
+        // One landing page and the continuation the client prefetches, read
+        // by as many sessions at once as the run asks for.
+        const lanes = await Promise.all(
+          EffectArray.makeBy(concurrency, async (lane) => {
+            const laneStarted = performance.now()
+            const pages = await readPages(
+              reader.id,
+              query,
+              `bench-${name}-${index}-${lane}`,
+              2,
+            )
+            return {
+              pages: pages.length,
+              msPerPage: (performance.now() - laneStarted) / pages.length,
+            }
+          }),
         )
         if (index >= 0) {
-          times.push((performance.now() - started) / pages.length)
-          databaseMs.push(database.ms / pages.length)
-          queries = database.queries / pages.length
-          pagesRead += pages.length
+          const pages = lanes.reduce((sum, lane) => sum + lane.pages, 0)
+          times.push(...lanes.map((lane) => lane.msPerPage))
+          databaseMs.push(database.ms / pages)
+          queries = database.queries / pages
+          pagesRead += pages
+          elapsedMs += performance.now() - started
         }
       }
       const sampled = await profiler?.post("HeapProfiler.stopSampling")
@@ -619,6 +638,7 @@ if (goldenFile !== undefined) {
         "p95 ms/page": round(percentile(times, 0.95)),
         "db ms/page": round(percentile(databaseMs, 0.5)),
         "queries/page": queries,
+        "pages/s": Math.round(pagesRead / elapsedMs * 1_000),
         "allocated MB/page": sampled === undefined ? 0 : round(
           allocatedBy(sampled.profile.head) / pagesRead / 1_048_576,
         ),
