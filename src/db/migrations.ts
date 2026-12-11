@@ -215,6 +215,32 @@ export const migrations: ReadonlyArray<Migration> = [
   { id: "0001", sql: baselineSql },
   // A signed-in reader's filters, kept with the account (SPEC §5.7).
   { id: "0002", sql: "ALTER TABLE accounts ADD COLUMN deck_query jsonb" },
+  // The topic table was redrawn: law, business, religion and the environment
+  // have topics of their own; history of science, renewable energy and
+  // materials chemistry moved. The pool keeps a paper's topics, not the
+  // subfield they came from, so a paper of a topic that gave subfields away
+  // cannot be refiled here. Drop those no reader has seen or reacted to, and
+  // restart the streams of every topic that changed, so the catalog fetches
+  // them again under the new table. A kept paper is refiled when a stream
+  // returns it.
+  {
+    id: "0003",
+    sql: `
+      DELETE FROM papers
+       WHERE source = 'openalex'
+         AND primary_topic IN ('Political Science', 'Economics', 'History',
+           'Philosophy', 'Ecology', 'Climate', 'Physics')
+         AND id NOT IN (
+           SELECT paper_id FROM reactions
+           UNION
+           SELECT paper_id FROM impressions
+         );
+      DELETE FROM catalog_streams
+       WHERE topic IN ('Political Science', 'Economics', 'History',
+         'Philosophy', 'Ecology', 'Climate', 'Physics', 'Engineering',
+         'Chemistry');
+    `,
+  },
 ]
 
 const createLedgerSql = `

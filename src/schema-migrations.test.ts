@@ -180,6 +180,69 @@ describe("runMigrations", { timeout: 15_000 }, () => {
   })
 })
 
+describe("0003 redrawn topics", { timeout: 15_000 }, () => {
+  it("drops unread papers of changed topics and restarts their streams", async () => {
+    const dataDir = await temporaryDirectory()
+    await boot(dataDir, migrations.filter((migration) => migration.id < "0003"))
+    const seed = new PGlite(dataDir)
+    const paper = (id: string, topic: string, source = "openalex") =>
+      seed.query(
+        `INSERT INTO papers (id, title, abstract, year, venue, authors, topics,
+           citations, site, source, is_open_access, fetched_at)
+         VALUES ($1, $1, '', 2024, '', '[]', $2::text::jsonb, 0, '', $3, true,
+           now())`,
+        [id, JSON.stringify([topic]), source],
+      )
+    await paper("unread-law", "Political Science")
+    await paper("saved-law", "Political Science")
+    await paper("seen-ecology", "Ecology")
+    await paper("unread-astronomy", "Astronomy")
+    await paper("curated-economics", "Economics", "curated")
+    await seed.query(
+      `INSERT INTO reactions (id, reader_id, paper_id, kind, active, created_at)
+       VALUES ('r', 'reader', 'saved-law', 'bookmark', true, now())`,
+    )
+    await seed.query(
+      `INSERT INTO impressions
+         (id, reader_id, paper_id, shown_at, dwell_ms, position, exploration)
+       VALUES ('i', 'reader', 'seen-ecology', now(), 0, 0, false)`,
+    )
+    for (
+      const topic of ["Political Science", "Chemistry", "Astronomy", "All"]
+    ) {
+      await seed.query(
+        `INSERT INTO catalog_streams
+           (topic, ordering, pages, exhausted, head_fetched_at)
+         VALUES ($1, 'acclaimed', 3, false, now())`,
+        [topic],
+      )
+    }
+    await seed.close()
+
+    const migrated = await boot(dataDir, migrations)
+    const client = new PGlite(dataDir)
+    try {
+      const papers = await client.query<{ id: string }>(
+        "SELECT id FROM papers ORDER BY id",
+      )
+      const streams = await client.query<{ topic: string }>(
+        "SELECT topic FROM catalog_streams ORDER BY topic",
+      )
+
+      expect(migrated.run).toEqual(applied(["0003"]))
+      expect(papers.rows.map((row) => row.id)).toEqual([
+        "curated-economics",
+        "saved-law",
+        "seen-ecology",
+        "unread-astronomy",
+      ])
+      expect(streams.rows.map((row) => row.topic)).toEqual(["All", "Astronomy"])
+    } finally {
+      await client.close()
+    }
+  })
+})
+
 describe("/api/ready", () => {
   it("does not answer OK when boot's migration fails", async () => {
     const dataDir = await temporaryDirectory()
