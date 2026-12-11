@@ -1,5 +1,9 @@
 import { ApiClient } from "@/api/api-client"
-import { type SignInRequestInput, SignInRequired } from "@/api/auth-schema"
+import {
+  type SignInRequestInput,
+  SignInRequired,
+  type VerifySignInCodeInput,
+} from "@/api/auth-schema"
 import {
   type FeedItem,
   FeedPage as FeedPageSchema,
@@ -112,6 +116,8 @@ class Api extends Context.Service<Api>()("@app/index/Api", {
         rpc.papers_recordGuestView({ input }),
       requestSignIn: (input: SignInRequestInput) =>
         rpc.auth_requestSignIn({ input }),
+      verifySignInCode: (input: VerifySignInCodeInput) =>
+        rpc.auth_verifySignInCode({ input }),
       session: () => rpc.auth_session(),
     } as const
   }),
@@ -208,11 +214,16 @@ export const toggleSavedPaperAtom = runtime.fn<string>()(
   }),
 )
 
-export const sessionAtom = runtime.atom(
+const sessionRemoteAtom = runtime.atom(
   Effect.gen(function*() {
     const api = yield* Api
     return yield* api.session()
   }),
+)
+
+export const sessionAtom = Object.assign(
+  makeWritableAsyncAtom(sessionRemoteAtom),
+  { remote: sessionRemoteAtom },
 )
 
 /** Broad topics currently selected in the open Filters draft. */
@@ -230,14 +241,20 @@ export const topicTagsAtom = runtime.atom((get) =>
   })
 )
 
-/** Progress of a sign-in request the desk is holding open. */
+/** Progress of a sign-in request this device is holding open. */
 export const signInStatusAtom = Atom.make<
   "idle" | "sending" | "sent" | "failed"
 >("idle")
 
-/** Mails a sign-in link to the address the reader typed. */
+/** Progress of verifying a 6-digit sign-in code on this device. */
+export const signInCodeStatusAtom = Atom.make<
+  "idle" | "verifying" | "invalid" | "failed"
+>("idle")
+
+/** Mails a sign-in code and link to the address the reader typed. */
 export const requestSignInAtom = runtime.fn<{ email: string }>()(
   Effect.fnUntraced(function*(input, get) {
+    get.set(signInCodeStatusAtom, "idle")
     get.set(signInStatusAtom, "sending")
     const api = yield* Api
     const result = yield* api
@@ -255,6 +272,52 @@ export const requestSignInAtom = runtime.fn<{ email: string }>()(
       signInStatusAtom,
       result._tag === "Success" && result.success.sent ? "sent" : "failed",
     )
+  }),
+)
+
+/**
+ * Verifies a 6-digit sign-in code on this device, updates the session, closes
+ * the sign-in sheet and reloads the feed so any anonymous limit unlocks at once.
+ */
+export const verifySignInCodeAtom = runtime.fn<VerifySignInCodeInput>()(
+  Effect.fnUntraced(function*(input, get) {
+    get.set(signInCodeStatusAtom, "verifying")
+    const api = yield* Api
+    const result = yield* api
+      .verifySignInCode(input)
+      .pipe(
+        Effect.tapError((cause) =>
+          Effect.logWarning(`sign-in code verification failed`, cause)
+        ),
+        Effect.result,
+      )
+    if (result._tag !== "Success") {
+      get.set(signInCodeStatusAtom, "failed")
+      return { email: null }
+    }
+    if (result.success.email === null) {
+      get.set(signInCodeStatusAtom, "invalid")
+      return result.success
+    }
+
+    get.set(sessionAtom, { _tag: "Replace", value: result.success })
+    get.set(signInCodeStatusAtom, "idle")
+    get.set(signInStatusAtom, "idle")
+    get.set(signInReasonAtom, "action")
+    get.set(signInOpenAtom, false)
+
+    const current = get(dashboardSnapshotAtom)
+    const query = current._tag === "Success"
+      ? current.value.query
+      : frontPageQuery
+    const snapshotResult = yield* api
+      .snapshot({ query, cursor: null })
+      .pipe(Effect.result)
+    if (snapshotResult._tag === "Success") {
+      replaceDashboardSnapshot(get, snapshotResult.success)
+      trackFeedPageEvent(snapshotResult.success, null)
+    }
+    return result.success
   }),
 )
 

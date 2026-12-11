@@ -510,7 +510,7 @@ function GuestGateSlide({
 }
 
 /**
- * Renders the AcademiTok feed and reading desk.
+ * Renders the AcademiTok feed and menu drawer.
  * @returns Full-screen feed application.
  */
 export function App() {
@@ -1000,7 +1000,7 @@ export function App() {
       <EdgeDrawer
         open={drawerOpen}
         onOpenChange={setDrawerOpen}
-        title="Reading desk"
+        title="Menu"
       >
         <Stack gap="s">
           {email === null

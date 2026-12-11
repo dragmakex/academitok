@@ -97,19 +97,19 @@ function VerifyPage() {
     <Page centered header={<Masthead back={backToFrontPage} />}>
       <EmptyState
         title={outcome.state === "signed"
-          ? "Your desk travels with you."
+          ? "This device is signed in."
           : outcome.state === "failed"
           ? "That request did not go through."
           : outcome.state === "pending"
-          ? "Spending the link…"
+          ? "Signing in this device…"
           : "That link is spent."}
         description={outcome.state === "signed"
-          ? `This browser now keeps the topics and papers of ${outcome.email}. Ask for a link on another device to fold it in.`
+          ? `This device now keeps the topics and papers of ${outcome.email}. Sign in on another device to carry them there too.`
           : outcome.state === "failed"
-          ? "Ask for a fresh link from the reading desk and try again."
+          ? "Ask for a fresh code or link on your device and try again."
           : outcome.state === "pending"
-          ? "One moment while the link is spent."
-          : "Sign-in links work once and expire in 15 minutes. Ask for a fresh one from the reading desk."}
+          ? "One moment while this device signs in."
+          : "Sign-in links and codes work once and expire in 15 minutes. Ask for a fresh one on your device."}
         action={
           <LinkButton href="/">
             Read the front page

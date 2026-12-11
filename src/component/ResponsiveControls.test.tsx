@@ -215,7 +215,7 @@ test("the welcome sheet keeps Continue visible while its long instructions scrol
 
 test("the desk pins Close while long account details and the final action remain reachable", async () => {
   await render(
-    <EdgeDrawer open title="Reading desk" onOpenChange={noop}>
+    <EdgeDrawer open title="Menu" onOpenChange={noop}>
       <Stack>
         <Text>
           {token}@example.com
@@ -465,7 +465,7 @@ for (const kind of ["sheet", "desk"]) {
           </Dialog>
         )
         : (
-          <EdgeDrawer open title="Reading desk" onOpenChange={noop}>
+          <EdgeDrawer open title="Menu" onOpenChange={noop}>
             {contents}
             <Button block>
               Send sign-in link

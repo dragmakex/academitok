@@ -117,8 +117,8 @@ export function PrivacyPage() {
             Likes, saves and reading beyond {anonymousPaperLimit}{" "}
             papers need an account, so your reading list stays yours across
             devices. An account is an e-mail address and no password. To sign
-            you in we send you an e-mail with a link; it works once and expires
-            after 15 minutes.
+            you in we send you an e-mail with a 6-digit code and a link; either
+            works once and expires after 15 minutes.
           </Text>
           <Text>
             We also keep analytics and error reports.

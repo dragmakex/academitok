@@ -43,11 +43,11 @@ function DeskHarness() {
     <>
       <EdgeDrawer
         open={open}
-        title="Reading desk"
+        title="Menu"
         onOpenChange={setOpen}
       >
         <button>
-          Desk action
+          Menu action
         </button>
       </EdgeDrawer>
       <FeedDeck
@@ -62,19 +62,19 @@ function DeskHarness() {
 test("the nameplate drawer can reopen while its exit is playing", async () => {
   await render(<DeskHarness />)
   const opener = page.getByRole("button", {
-    name: /^(?:Open|Close) the reading desk$/,
+    name: /^(?:Open|Close) menu$/,
     includeHidden: true,
   })
   for (let cycle = 0; cycle < 4; cycle += 1) {
-    await page.getByRole("button", { name: "Open the reading desk" }).click()
+    await page.getByRole("button", { name: "Open menu" }).click()
     await expect
-      .element(page.getByRole("dialog", { name: "Reading desk" }))
+      .element(page.getByRole("dialog", { name: "Menu" }))
       .toBeVisible()
     await expect.element(opener).toHaveAttribute("aria-expanded", "true")
     await page.getByRole("button", { name: "Close", exact: true }).click()
     await opener.click()
     await expect
-      .element(page.getByRole("dialog", { name: "Reading desk" }))
+      .element(page.getByRole("dialog", { name: "Menu" }))
       .toBeVisible()
     await expect.element(opener).toHaveAttribute("aria-expanded", "true")
     await page.getByRole("button", { name: "Close", exact: true }).click()

@@ -15,7 +15,14 @@ import { page } from "vitest/browser"
 import { App } from "./app"
 import { dashboardSnapshotAtom } from "./atoms"
 
-const { recorded } = vi.hoisted(() => ({ recorded: [] as Array<string> }))
+const { recorded, rpcState } = vi.hoisted(() => ({
+  recorded: [] as Array<string>,
+  rpcState: {
+    validCode: "482913",
+    signedInEmail: null as string | null,
+    unlockedItems: [] as ReadonlyArray<FeedSnapshot["items"][number]>,
+  },
+}))
 
 vi.mock("@/api/api-client", async () => {
   const Context = await import("effect/Context")
@@ -23,7 +30,24 @@ vi.mock("@/api/api-client", async () => {
   const Layer = await import("effect/Layer")
   const api = {
     rpc: {
-      papers_snapshot: () => Effect.die("unexpected snapshot call"),
+      papers_snapshot: () =>
+        Effect.succeed({
+          origin: "pool" as const,
+          pinned: false,
+          accountRequired: false,
+          guestRemaining: null,
+          alsoKeptBy: {},
+          alsoLikedBy: {},
+          profile: {
+            name: "Guest Reader",
+            institution: "Guest" as const,
+            interests: [],
+          },
+          query: frontPageQuery,
+          items: rpcState.unlockedItems,
+          nextCursor: null,
+          exploration: 0,
+        }),
       papers_saveProfile: () => Effect.die("unexpected saveProfile call"),
       profile_onboard: () => Effect.succeed({ seeded: true as const }),
       papers_react: () =>
@@ -42,7 +66,18 @@ vi.mock("@/api/api-client", async () => {
         })
       },
       auth_requestSignIn: () => Effect.succeed({ sent: true }),
-      auth_session: () => Effect.succeed({ email: null }),
+      auth_verifySignInCode: (
+        { input }: {
+          readonly input: { readonly email: string; readonly code: string }
+        },
+      ) => {
+        if (input.code === rpcState.validCode) {
+          rpcState.signedInEmail = input.email
+          return Effect.succeed({ email: input.email })
+        }
+        return Effect.succeed({ email: null })
+      },
+      auth_session: () => Effect.succeed({ email: rpcState.signedInEmail }),
     },
   }
   const ApiClient = Context.Service<typeof api>("ApiClient")
@@ -136,4 +171,64 @@ test("records scrolled papers and opens the sign-in sheet when advancing past th
   await expect
     .element(page.getByRole("dialog", { name: "Sign in" }))
     .toBeVisible()
+})
+
+test("lets a blocked guest sign in with the 6-digit code and unlocks the feed immediately", async () => {
+  rpcState.signedInEmail = null
+  const unlockedPaper = curatedPapers[0]
+  rpcState.unlockedItems = [
+    {
+      paper: unlockedPaper,
+      score: 1,
+      accessible: true,
+      liked: false,
+      bookmarked: false,
+      hidden: false,
+      exploration: false,
+      again: false,
+    },
+  ]
+
+  await renderWithSnapshot({
+    origin: "pool",
+    pinned: false,
+    accountRequired: true,
+    guestRemaining: 0,
+    alsoKeptBy: {},
+    alsoLikedBy: {},
+    profile: { name: "Guest Reader", institution: "Guest", interests: [] },
+    query: frontPageQuery,
+    items: [],
+    nextCursor: null,
+    exploration: 0,
+  })
+
+  const dialog = page.getByRole("dialog", { name: "Sign in" })
+  await expect.element(dialog).toBeVisible()
+
+  await dialog.getByLabelText("Email").fill("reader@example.edu")
+  await dialog.getByRole("button", { name: "Send code and link" }).click()
+
+  const codeField = dialog.getByLabelText("6-digit code")
+  await expect.element(codeField).toBeVisible()
+
+  // Wrong code surfaces an inline error without closing the sheet.
+  await codeField.fill("111111")
+  await dialog.getByRole("button", { name: "Sign in" }).click()
+  await expect
+    .element(
+      dialog.getByText(
+        "That code is invalid or expired. Check your email or ask for a new one.",
+      ),
+    )
+    .toBeVisible()
+
+  // Correct code signs in, closes the sheet and unlocks the feed immediately.
+  await codeField.fill(rpcState.validCode)
+  await dialog.getByRole("button", { name: "Sign in" }).click()
+
+  await expect
+    .element(page.getByRole("article", { name: unlockedPaper.title }))
+    .toBeVisible()
+  expect(rpcState.signedInEmail).toBe("reader@example.edu")
 })

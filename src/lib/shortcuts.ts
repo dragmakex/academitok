@@ -40,7 +40,7 @@ export const shortcuts: ReadonlyArray<Shortcut> = [
   { id: "bookmark", keys: ["s"], description: "Save paper" },
   { id: "hide", keys: ["h"], description: "Hide and penalise the topic" },
   { id: "open-site", keys: ["o"], description: "Open the source" },
-  { id: "desk", keys: ["d"], description: "Open the reading desk" },
+  { id: "desk", keys: ["d"], description: "Open the menu" },
   { id: "help", keys: ["?"], description: "Open or close this sheet" },
 ] as const
 

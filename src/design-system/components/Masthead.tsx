@@ -5,7 +5,7 @@ import type { ReactNode } from "react"
 
 const metaClass = "font-label text-meta font-bold uppercase text-ink-muted"
 
-/** The control that opens the reading desk, and whether the desk is open. */
+/** The control that opens the menu drawer, and whether the menu is open. */
 export type MastheadMenu = {
   readonly open: boolean
   readonly onToggle: () => void
@@ -67,8 +67,8 @@ export function Masthead(
             <IconButton
               icon={Menu}
               label={menu.open
-                ? "Close the reading desk"
-                : "Open the reading desk"}
+                ? "Close menu"
+                : "Open menu"}
               aria-expanded={menu.open}
               aria-haspopup="dialog"
               onClick={menu.onToggle}

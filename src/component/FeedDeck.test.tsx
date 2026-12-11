@@ -254,7 +254,7 @@ test("the desk opener and the trailing control sit in the nameplate band at ever
     </FeedDeck>,
   )
 
-  const opener = page.getByRole("button", { name: "Open the reading desk" })
+  const opener = page.getByRole("button", { name: "Open menu" })
   await opener.click()
   expect(onToggle).toHaveBeenCalledOnce()
 

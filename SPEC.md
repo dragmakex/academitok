@@ -887,21 +887,25 @@ Retire the todo template in a single cleanup commit after P0 ships.
    mixed with recency. Keep, measure, revisit if the feed feels archival.
 4. `Space` for next conflicts with page scroll expectations in embedded contexts. P0: deck owns the
    viewport, no conflict.
-5. Sign-in: settled: **email magic link only**, no passwords, no third-party redirect on first
+5. Sign-in: settled: **email 6-digit code and magic link**, no passwords, no third-party redirect on first
    load. Login exists for exactly three jobs: the algorithm follows one taste profile across devices,
    the saved-paper library behaves like a Zotero shelf the reader can move between machines, and
    the reader's filters stay as they left them (§5.7).
    Shape: `accounts` (email unique, `reader_id` canonical, `deck_query` kept filters), `account_readers` (aliases a device
-   claimed), `login_tokens` (SHA-256 digest only, 15-minute expiry, single use, 3 per address per
-   hour). A token is spent at `/auth/verify?token=…`; spending it attaches the _current_ anonymous
+   claimed), `login_tokens` (SHA-256 digests only for both the link token and the email-bound 6-digit
+   code, 15-minute expiry, single use across link and code, 5 failed code attempts per issued token,
+   3 per address per hour). Each sign-in email prints the AcademiTok logo at the top, the 6-digit
+   code, and the sign-in link, using plain "device" wording (never "reading desk"). A reader can
+   either enter the 6-digit code in the sign-in sheet (`auth_verifySignInCode`) or open the link at
+   `/auth/verify?token=…` (`auth_verifySignIn`); spending either attaches the _current_ anonymous
    reader to the account, so nothing the reader did before signing in is lost. A second device
    merges into the canonical reader: reactions keep the newest write per paper and kind,
    impressions and feed sessions simply move, and the canonical profile wins. Signing out hands
    the browser a fresh anonymous reader; the account keeps the old one, so signing in again folds
-   the device back in. Mail goes through Resend when `RESEND_API_KEY` is set and is logged
-   otherwise, so development needs no mail provider. The onboarding screen carries the sign-in as
-   its fourth step ("Sign the front page"): the reader leaves an email after tuning the desk, the
-   link claims the anonymous reader that made the picks, and a cookie-less or forged-cookie RPC
+   the device back in. Mail goes through Resend (HTML and plain text) when `RESEND_API_KEY` is set
+   and logs the code and link otherwise, so development needs no mail provider. The onboarding screen carries the sign-in as
+   its fourth step ("Sign the front page"): the reader leaves an email after tuning the feed, the
+   credential claims the anonymous reader that made the picks, and a cookie-less or forged-cookie RPC
    writer gets an orphan identity so unauthenticated traffic can never poison the shared
    `singleton` reader or the cross-reader counts. Rejected: Better Auth would install a second
    owner of identity beside `ReaderId`, with its own user/session tables competing with the
