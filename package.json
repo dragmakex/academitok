@@ -31,6 +31,7 @@
     "perf:check": "bun run build && bun run size",
     "db:backup": "sh scripts/db-backup.sh",
     "db:restore": "sh scripts/db-restore.sh",
+    "ingest:catalog": "bun run scripts/ingest-subfields.ts",
     "smoke:staging": "bun run scripts/smoke-staging.ts",
     "prepare": "effect-language-service patch",
     "postinstall": "bash scripts/install-git-hooks.sh",

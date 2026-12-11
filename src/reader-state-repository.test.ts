@@ -930,6 +930,38 @@ describe("ReaderStateRepository", () => {
     expect(tags.emptyTopic).toEqual([])
   })
 
+  it("counts pooled papers by tag without case sensitivity", async () => {
+    const dataDir = await mkdtemp(join(tmpdir(), "academitok-tag-count-"))
+    directories.push(dataDir)
+    const counts = await runWithDatabase(
+      dataDir,
+      Effect.gen(function*() {
+        const repository = yield* ReaderStateRepository
+        yield* repository.savePapers([
+          {
+            ...pooledPaper("sec-1", ["Computer Science"], 100),
+            tags: ["Cybersecurity", "Malware"],
+          },
+          {
+            ...pooledPaper("sec-2", ["Computer Science"], 90),
+            tags: ["cybersecurity", "Cryptography"],
+          },
+          {
+            ...pooledPaper("health-1", ["Health"], 80),
+            tags: ["Genomics"],
+          },
+        ])
+        return {
+          cyber: yield* repository.countTaggedPapers("Cybersecurity"),
+          empty: yield* repository.countTaggedPapers(" "),
+          missing: yield* repository.countTaggedPapers("Robotics"),
+        }
+      }),
+    )
+
+    expect(counts).toEqual({ cyber: 2, empty: 0, missing: 0 })
+  })
+
   it("tracks distinct guest views across cookie and ip subjects and expires them after 90 days", async () => {
     const dataDir = await mkdtemp(join(tmpdir(), "academitok-guest-views-"))
     directories.push(dataDir)

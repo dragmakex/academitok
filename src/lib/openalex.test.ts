@@ -6,7 +6,9 @@ import {
   fetchCatalogPage,
   indexToText,
   minAbstractWords,
+  topicSubfieldFetchers,
 } from "@/lib/openalex"
+import { cybersecurityTopicIds } from "@/lib/topic-subfields"
 import * as EffectArray from "effect/Array"
 import * as Effect from "effect/Effect"
 import * as Logger from "effect/Logger"
@@ -279,6 +281,104 @@ describe("OpenAlex abstract reconstruction", () => {
       true,
     ])
     expect(full.papers).toHaveLength(100)
+  })
+
+  it("queries OpenAlex core cybersecurity topics and guarantees the Cybersecurity tag", async () => {
+    const fetchMock = vi.fn((_url: string) =>
+      Promise.resolve(
+        new Response(JSON.stringify({
+          results: [
+            upstreamWork("W-sec-1", {
+              title: "Zero-day exploit detection with static analysis",
+              keywords: [
+                { display_name: "Malware" },
+                { display_name: "Intrusion Detection" },
+              ],
+              primary_topic: {
+                subfield: {
+                  id: "https://openalex.org/subfields/1705",
+                  display_name: "Computer Networks and Communications",
+                },
+                field: { id: "https://openalex.org/fields/17" },
+              },
+            }),
+            upstreamWork("W-sec-2", {
+              title: "Post-quantum cryptography benchmark",
+              keywords: [
+                { display_name: "cybersecurity" },
+                { display_name: "Cryptography" },
+              ],
+              primary_topic: {
+                subfield: {
+                  id: "https://openalex.org/subfields/1705",
+                  display_name: "Computer Networks and Communications",
+                },
+                field: { id: "https://openalex.org/fields/17" },
+              },
+            }),
+          ],
+        })),
+      )
+    )
+    vi.stubGlobal("fetch", fetchMock)
+
+    const page = await topicSubfieldFetchers.cybersecurity(
+      "acclaimed",
+      1,
+      Date.UTC(2026, 11, 11),
+    )
+
+    const requestedUrl = new URL(String(fetchMock.mock.calls[0]?.[0] ?? ""))
+    expect(requestedUrl.searchParams.get("filter")).toContain(
+      `primary_topic.id:${cybersecurityTopicIds.join("|")}`,
+    )
+    expect(page.papers).toHaveLength(2)
+    expect(page.papers[0]?.topics).toEqual(["Computer Science"])
+    expect(page.papers[0]?.tags[0]).toBe("Cybersecurity")
+    expect(page.papers[0]?.tags).toContain("Malware")
+    // Case-variant already present is kept once without duplication.
+    expect(
+      page.papers[1]?.tags.filter((tag) =>
+        tag.toLowerCase() === "cybersecurity"
+      ),
+    )
+      .toHaveLength(1)
+  })
+
+  it("exposes per-subfield fetchers across other broad topics", async () => {
+    const fetchMock = vi.fn((_url: string) =>
+      Promise.resolve(
+        new Response(JSON.stringify({
+          results: [
+            upstreamWork("W-onc-1", {
+              title: "Targeted immunotherapy responses in solid tumors",
+              keywords: [{ display_name: "Immunotherapy" }],
+              primary_topic: {
+                subfield: {
+                  id: "https://openalex.org/subfields/2730",
+                  display_name: "Oncology",
+                },
+                field: { id: "https://openalex.org/fields/27" },
+              },
+            }),
+          ],
+        })),
+      )
+    )
+    vi.stubGlobal("fetch", fetchMock)
+
+    const page = await topicSubfieldFetchers.oncology(
+      "acclaimed",
+      1,
+      Date.UTC(2026, 11, 11),
+    )
+
+    const requestedUrl = new URL(String(fetchMock.mock.calls[0]?.[0] ?? ""))
+    expect(requestedUrl.searchParams.get("filter")).toContain(
+      "primary_topic.subfield.id:2730|1306",
+    )
+    expect(page.papers[0]?.topics).toEqual(["Health"])
+    expect(page.papers[0]?.tags).toContain("Oncology")
   })
 
   it("prints only what the source returned, linked to the work itself", async () => {

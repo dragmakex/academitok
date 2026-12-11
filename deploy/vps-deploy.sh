@@ -126,6 +126,10 @@ else
   exit 1
 fi
 
+echo "[deploy] Ensuring balanced sub-field papers are populated across all 27 topics..."
+docker compose --env-file "${ENV_FILE}" exec -T app bun run .output/scripts/ingest-subfields.mjs \
+  || echo "[deploy] Warning: catalog sub-field warmup skipped (OpenAlex unreachable or rate-limited)."
+
 echo ""
 echo "✅ Deploy succeeded."
 docker compose --env-file "${ENV_FILE}" ps

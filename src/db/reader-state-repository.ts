@@ -151,6 +151,8 @@ type SharedOperations = {
     topics: ReadonlyArray<Topic>,
     limit?: number,
   ) => Promise<ReadonlyArray<string>>
+  /** Counts pooled papers carrying the given tag (case-insensitive). */
+  readonly countTaggedPapers: (tag: string) => Promise<number>
   /** Distinct paper ids scrolled by any of the given guest subjects within the retention window. */
   readonly guestViewedPaperIds: (
     subjects: ReadonlyArray<string>,
@@ -666,6 +668,7 @@ function makeStorage<
     candidatePapers: pool.candidates,
     relatedPapers: pool.related,
     topicTags: pool.topicTags,
+    countTaggedPapers: pool.countTagged,
     guestViewedPaperIds: async (subjects) => {
       if (subjects.length === 0) {
         return []
@@ -1037,6 +1040,7 @@ function makeRepositoryService(storage: StateStorage) {
       candidatePapers: forAll(storage.candidatePapers),
       relatedPapers: forAll(storage.relatedPapers),
       topicTags: forAll(storage.topicTags),
+      countTaggedPapers: forAll(storage.countTaggedPapers),
       guestViewedPaperIds: forAll(storage.guestViewedPaperIds),
       recordGuestViews: forAll(storage.recordGuestViews),
       catalogStreams: forAll(storage.catalogStreams)(),

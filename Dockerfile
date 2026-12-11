@@ -24,7 +24,8 @@ CMD ["bun", "run", "dev"]
 FROM base AS builder
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
-RUN bun run build
+RUN bun run build \
+  && bun build --target=bun scripts/ingest-subfields.ts --outfile .output/scripts/ingest-subfields.mjs
 
 # Production stage: minimal non-root runtime serving Nitro's self-contained .output
 FROM base AS production

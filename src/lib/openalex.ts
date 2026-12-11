@@ -8,6 +8,7 @@ import {
 import { sanitizeTags } from "@/features/papers/labels"
 import { subfieldTag, topicFilter, topicsOf } from "@/lib/openalex-taxonomy"
 import { createSourceGuard } from "@/lib/source-guard"
+import { type TopicSubfield, topicSubfields } from "@/lib/topic-subfields"
 import * as Context from "effect/Context"
 import * as Effect from "effect/Effect"
 import * as Fiber from "effect/Fiber"
@@ -422,19 +423,40 @@ export type CatalogPage = {
 }
 
 /**
- * Fetches one bounded OpenAlex page while serializing requests to the host and
- * holding the retry schedule and circuit breaker from `sourceGuard`.
- * @param topic - Requested topic, or `All` for every field.
- * @param order - Which stream of the topic to walk.
+ * Ensures a paper carries a specific required tag without duplicating case
+ * variants or exceeding the per-paper tag cap.
+ * @param paper - Mapped paper.
+ * @param requiredTag - Specific non-topic tag to guarantee.
+ * @returns Paper with `requiredTag` included in its tags.
+ */
+function withRequiredTag(paper: Paper, requiredTag: string): Paper {
+  const key = requiredTag.toLowerCase()
+  if (paper.tags.some((tag) => tag.toLowerCase() === key)) {
+    return paper
+  }
+  return {
+    ...paper,
+    tags: [requiredTag, ...paper.tags].slice(0, maxSourceTags),
+  }
+}
+
+/**
+ * Fetches one bounded OpenAlex page for an arbitrary filter clause while
+ * serializing requests to the host and holding the retry schedule and circuit
+ * breaker from `sourceGuard`.
+ * @param extraFilter - Optional OpenAlex taxonomy filter clause.
+ * @param order - Which stream order to walk.
  * @param page - One-based page number.
  * @param now - Boundary-supplied current time.
+ * @param requiredTag - Optional specific tag guaranteed on every mapped paper.
  * @returns The page's papers and whether the stream ends with it.
  */
-async function requestOpenAlexPage(
-  topic: TopicFilter,
+async function requestOpenAlexFilterPage(
+  extraFilter: string | undefined,
   order: CatalogOrder,
   page: number,
   now: number,
+  requiredTag?: string,
 ): Promise<CatalogPage> {
   const { since, until } = streamDays(order, now)
   const params = new URLSearchParams({
@@ -443,7 +465,7 @@ async function requestOpenAlexPage(
       printableWorks,
       `to_publication_date:${until}`,
       ...(since === undefined ? [] : [`from_publication_date:${since}`]),
-      ...(topic === "All" ? [] : [topicFilter(topic)]),
+      ...(extraFilter === undefined ? [] : [extraFilter]),
     ]
       .join(","),
     page: String(page),
@@ -481,14 +503,80 @@ async function requestOpenAlexPage(
   )
   const response = await request
   const works = (await response.json() as OpenAlexResponse).results ?? []
+  const mapped = works
+    .map(mapWorkToPaper)
+    .filter((paper) => paper !== null)
+    .map((paper) =>
+      requiredTag === undefined ? paper : withRequiredTag(paper, requiredTag)
+    )
 
   return {
-    papers: collapseTitleDuplicates(
-      works.map(mapWorkToPaper).filter((paper) => paper !== null),
-    ),
+    papers: collapseTitleDuplicates(mapped),
     exhausted: works.length < pageSize || page >= lastPage,
   }
 }
+
+/**
+ * Fetches one bounded OpenAlex page for a navigation topic.
+ * @param topic - Requested topic, or `All` for every field.
+ * @param order - Which stream of the topic to walk.
+ * @param page - One-based page number.
+ * @param now - Boundary-supplied current time.
+ * @returns The page's papers and whether the stream ends with it.
+ */
+function requestOpenAlexPage(
+  topic: TopicFilter,
+  order: CatalogOrder,
+  page: number,
+  now: number,
+): Promise<CatalogPage> {
+  return requestOpenAlexFilterPage(
+    topic === "All" ? undefined : topicFilter(topic),
+    order,
+    page,
+    now,
+  )
+}
+
+/**
+ * Fetches one page of papers for a curated sub-field from OpenAlex,
+ * guaranteeing the sub-field's specific tag on every returned paper.
+ * @param entry - Sub-field definition from `topicSubfields`.
+ * @param order - Stream order (`acclaimed`, `rising`, `newest`, `most-cited`).
+ * @param page - One-based page number; 1 is the head.
+ * @param now - Boundary-supplied current time.
+ * @returns The page's papers and whether the stream ends with it.
+ */
+export function fetchTopicSubfieldPage(
+  entry: TopicSubfield,
+  order: CatalogOrder,
+  page: number,
+  now: number,
+): Promise<CatalogPage> {
+  return requestOpenAlexFilterPage(entry.filter, order, page, now, entry.tag)
+}
+
+/** Fetcher function signature for a single curated sub-field. */
+export type TopicSubfieldFetcher = (
+  order: CatalogOrder,
+  page: number,
+  now: number,
+) => Promise<CatalogPage>
+
+/**
+ * Named OpenAlex page fetchers for every curated sub-field across all 27
+ * broad topics, keyed by sub-field id (e.g. `topicSubfieldFetchers.cybersecurity`,
+ * `topicSubfieldFetchers.oncology`, `topicSubfieldFetchers.cosmology`).
+ */
+export const topicSubfieldFetchers: Readonly<
+  Record<string, TopicSubfieldFetcher>
+> = Object.fromEntries(
+  topicSubfields.map((entry) => [
+    entry.id,
+    (order: CatalogOrder, page: number, now: number) =>
+      fetchTopicSubfieldPage(entry, order, page, now),
+  ]),
+)
 
 /** Requests already on the wire, so concurrent readers share one fetch. */
 const pagesInFlight = new Map<string, Promise<CatalogPage>>()

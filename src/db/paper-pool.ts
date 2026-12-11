@@ -456,6 +456,28 @@ export function makePaperPool<
     },
 
     /**
+     * Counts pooled papers carrying the given tag (case-insensitive).
+     * @param tag - Specific tag label to count.
+     * @returns Number of matching papers currently stored in the pool.
+     */
+    countTagged: async (tag: string): Promise<number> => {
+      const normalized = tag.trim().toLowerCase()
+      if (normalized.length === 0) {
+        return 0
+      }
+      const [row] = await db
+        .select({ total: sql<number>`count(*)::int` })
+        .from(papersTable)
+        .where(
+          sql`EXISTS (
+            SELECT 1 FROM jsonb_array_elements_text(${papersTable.tags}) AS kept(tag)
+            WHERE lower(btrim(kept.tag)) = ${normalized}
+          )`,
+        )
+      return row?.total ?? 0
+    },
+
+    /**
      * Reads how far the catalog has read every stream: at most one row per
      * topic and order, so a hundred rows at the outside.
      * @returns Every stream the catalog has fetched from.
