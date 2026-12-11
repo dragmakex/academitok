@@ -11,7 +11,7 @@
 
 import { FeedQuery, frontPageQuery } from "@/api/paper-schema"
 import type { accountsTable, loginTokensTable } from "@/db/schema"
-import { maxLinksPerHour } from "@/lib/magic-link"
+import { maxCodeAttempts, maxLinksPerHour } from "@/lib/magic-link"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 import { randomUUID } from "node:crypto"
@@ -49,12 +49,20 @@ export type RequestLinkInput = {
   readonly email: string
   readonly readerId: string
   readonly tokenHash: string
+  readonly codeHash: string
   readonly now: Date
   readonly expiresAt: Date
 }
 
 export type ConsumeLinkInput = {
   readonly tokenHash: string
+  readonly readerId: string
+  readonly now: Date
+}
+
+export type ConsumeCodeInput = {
+  readonly email: string
+  readonly codeHash: string
   readonly readerId: string
   readonly now: Date
 }
@@ -73,6 +81,15 @@ export interface AccountsRepository {
    */
   readonly consumeLink: (
     input: ConsumeLinkInput,
+  ) => Promise<SessionInfo | null>
+  /**
+   * Spends a 6-digit sign-in code and claims the current reader for its
+   * account. Failed attempts are counted per active token.
+   * @param input - Address, code digest, current reader, current time.
+   * @returns The address now signed in, or null when invalid, spent or locked.
+   */
+  readonly consumeCode: (
+    input: ConsumeCodeInput,
   ) => Promise<SessionInfo | null>
   /**
    * Reads the account a reader belongs to.
@@ -216,12 +233,13 @@ export const makeAccountsRepository = (
       }
       await store.query(
         `INSERT INTO login_tokens
-           (id, email, token_hash, reader_id, created_at, expires_at)
-         VALUES ($1, $2, $3, $4, $5, $6)`,
+           (id, email, token_hash, code_hash, reader_id, created_at, expires_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
         [
           randomUUID(),
           input.email,
           input.tokenHash,
+          input.codeHash,
           input.readerId,
           input.now,
           input.expiresAt,
@@ -242,6 +260,39 @@ export const makeAccountsRepository = (
       )
       const email = spent[0]?.email
       if (typeof email !== "string") {
+        return null
+      }
+      return claimReader(email, input.readerId, input.now)
+    },
+
+    consumeCode: async (input) => {
+      const spent = await store.query<SpentTokenRow>(
+        `UPDATE login_tokens
+            SET consumed_at = $3
+          WHERE id = (
+            SELECT id FROM login_tokens
+             WHERE email = $1
+               AND code_hash = $2
+               AND consumed_at IS NULL
+               AND expires_at > $3
+               AND code_attempts < $4
+             ORDER BY created_at DESC
+             LIMIT 1
+          )
+          RETURNING email`,
+        [input.email, input.codeHash, input.now, maxCodeAttempts],
+      )
+      const email = spent[0]?.email
+      if (typeof email !== "string") {
+        await store.query(
+          `UPDATE login_tokens
+              SET code_attempts = code_attempts + 1
+            WHERE email = $1
+              AND consumed_at IS NULL
+              AND expires_at > $2
+              AND code_attempts < $3`,
+          [input.email, input.now, maxCodeAttempts],
+        )
         return null
       }
       return claimReader(email, input.readerId, input.now)

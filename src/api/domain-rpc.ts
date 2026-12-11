@@ -11,6 +11,7 @@ import {
   SignInRequestInput,
   SignInRequestResult,
   SignInRequired,
+  VerifySignInCodeInput,
 } from "./auth-schema"
 import {
   FeedPage,
@@ -84,6 +85,10 @@ export class AuthRpc extends RpcGroup
     Rpc.make("verifySignIn", {
       success: SessionInfo,
       payload: { token: Schema.String },
+    }),
+    Rpc.make("verifySignInCode", {
+      success: SessionInfo,
+      payload: { input: VerifySignInCodeInput },
     }),
   )
   .prefix("auth_")

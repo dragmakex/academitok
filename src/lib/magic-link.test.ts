@@ -1,10 +1,13 @@
 // @vitest-environment node
 
 import {
+  codeHash,
   isTokenLive,
   magicLinkTtlMs,
   newLinkToken,
+  newSignInCode,
   normaliseEmail,
+  normaliseSignInCode,
   signInUrl,
   tokenHash,
 } from "@/lib/magic-link"
@@ -21,6 +24,35 @@ describe("magic link tokens", () => {
     for (const token of tokens) {
       expect(token).toMatch(/^[A-Za-z0-9_-]+$/)
     }
+  })
+
+  it("mints random zero-padded 6-digit numeric codes", () => {
+    const codes = new Set<string>()
+    for (let index = 0; index < 32; index += 1) {
+      const code = newSignInCode()
+      expect(code).toMatch(/^\d{6}$/)
+      codes.add(code)
+    }
+    expect(codes.size).toBeGreaterThan(20)
+  })
+
+  it("normalises typed 6-digit codes and rejects anything else", () => {
+    expect(normaliseSignInCode("042819")).toBe("042819")
+    expect(normaliseSignInCode(" 042 819 ")).toBe("042819")
+    expect(normaliseSignInCode("042-819")).toBe("042819")
+    expect(normaliseSignInCode("12345")).toBeNull()
+    expect(normaliseSignInCode("1234567")).toBeNull()
+    expect(normaliseSignInCode("12345a")).toBeNull()
+    expect(normaliseSignInCode("")).toBeNull()
+  })
+
+  it("hashes 6-digit codes bound to the email address", () => {
+    const digest = codeHash("reader@example.edu", "042819")
+    expect(digest).toMatch(/^[0-9a-f]{64}$/)
+    expect(digest).not.toContain("042819")
+    expect(digest).toBe(codeHash("reader@example.edu", "042819"))
+    expect(digest).not.toBe(codeHash("other@example.edu", "042819"))
+    expect(digest).not.toBe(codeHash("reader@example.edu", "042818"))
   })
 
   it("stores a digest that does not reveal the token", () => {

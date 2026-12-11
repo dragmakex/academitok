@@ -401,6 +401,18 @@ export const migrations: ReadonlyArray<Migration> = [
       CREATE INDEX guest_views_seen_at_idx ON guest_views (seen_at);
     `,
   },
+  // Each sign-in mail also carries a 6-digit code alongside the magic link.
+  // Only the code's SHA-256 digest (bound to the email) is stored, and failed
+  // guesses are counted per issued token to prevent brute-forcing.
+  {
+    id: "0012",
+    sql: `
+      ALTER TABLE login_tokens ADD COLUMN code_hash text;
+      ALTER TABLE login_tokens ADD COLUMN code_attempts integer NOT NULL DEFAULT 0;
+      CREATE INDEX login_tokens_email_code_idx
+        ON login_tokens (email, code_hash);
+    `,
+  },
 ]
 
 const createLedgerSql = `

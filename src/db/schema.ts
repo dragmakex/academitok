@@ -167,11 +167,13 @@ export const accountReadersTable = pgTable("account_readers", {
     .notNull(),
 })
 
-/** One emailed sign-in link. Only the token digest is stored. */
+/** One emailed sign-in link and 6-digit code. Only digests are stored. */
 export const loginTokensTable = pgTable("login_tokens", {
   id: text("id").primaryKey(),
   email: text("email").notNull(),
   tokenHash: text("token_hash").notNull().unique(),
+  codeHash: text("code_hash"),
+  codeAttempts: integer("code_attempts").notNull().default(0),
   readerId: text("reader_id").notNull(),
   createdAt: timestamp("created_at", {
     mode: "date",

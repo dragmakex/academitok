@@ -379,6 +379,7 @@ describe("papers application", () => {
             email: "ada@example.org",
             readerId: defaultReaderId,
             tokenHash: "gate-token",
+            codeHash: "gate-code",
             now,
             expiresAt: new Date(now.getTime() + 60_000),
           })
@@ -454,6 +455,7 @@ describe("papers application", () => {
             email: "ada@example.org",
             readerId: defaultReaderId,
             tokenHash: "deck-token",
+            codeHash: "deck-code",
             now,
             expiresAt: new Date(now.getTime() + 60_000),
           })
@@ -644,6 +646,7 @@ describe("papers application", () => {
             email: "member@example.org",
             readerId: readerA,
             tokenHash: "guest-unlock-token",
+            codeHash: "guest-unlock-code",
             now,
             expiresAt: new Date(now.getTime() + 60_000),
           })

@@ -2,7 +2,14 @@
 
 import { makeAccountsRepository } from "@/db/account-repository"
 import { ReaderStateRepository } from "@/db/reader-state-repository"
-import { magicLinkTtlMs, newLinkToken, tokenHash } from "@/lib/magic-link"
+import {
+  codeHash,
+  magicLinkTtlMs,
+  maxCodeAttempts,
+  newLinkToken,
+  newSignInCode,
+  tokenHash,
+} from "@/lib/magic-link"
 import { ReaderId } from "@/lib/reader-id"
 import * as ConfigProvider from "effect/ConfigProvider"
 import * as Effect from "effect/Effect"
@@ -68,17 +75,20 @@ const requestLink = (
     .gen(function*() {
       const store = yield* accounts
       const now = options.now ?? new Date()
+      const targetEmail = options.email ?? email
       const token = newLinkToken()
+      const code = newSignInCode()
       const recorded = yield* Effect.promise(() =>
         store.requestLink({
-          email: options.email ?? email,
+          email: targetEmail,
           readerId,
           tokenHash: tokenHash(token),
+          codeHash: codeHash(targetEmail, code),
           now,
           expiresAt: new Date(now.getTime() + magicLinkTtlMs),
         })
       )
-      return { recorded, token, now }
+      return { recorded, token, code, now }
     })
     .pipe((effect) => runAs(dataDir, readerId, effect))
 
@@ -96,6 +106,27 @@ const consume = (
           tokenHash: tokenHash(token),
           readerId,
           now: now ?? new Date(),
+        })
+      )
+    })
+    .pipe((effect) => runAs(dataDir, readerId, effect))
+
+const consumeCode = (
+  dataDir: string,
+  readerId: string,
+  code: string,
+  options: { email?: string; now?: Date } = {},
+) =>
+  Effect
+    .gen(function*() {
+      const store = yield* accounts
+      const targetEmail = options.email ?? email
+      return yield* Effect.promise(() =>
+        store.consumeCode({
+          email: targetEmail,
+          codeHash: codeHash(targetEmail, code),
+          readerId,
+          now: options.now ?? new Date(),
         })
       )
     })
@@ -222,6 +253,56 @@ describe("accounts repository", () => {
     // where its clippings went; the request boundary does that resolution.
     expect(await canonicalReaderId(dataDir, secondReader)).toBe(canonicalReader)
     expect(await saved(dataDir, canonicalReader)).toEqual(["paper-shared"])
+  })
+
+  it("signs a reader in with the 6-digit code and spends the paired link", async () => {
+    const dataDir = await temporaryDirectory()
+    const { code, token } = await requestLink(dataDir, canonicalReader)
+
+    expect(await consumeCode(dataDir, canonicalReader, code)).toEqual({ email })
+    expect(await session(dataDir, canonicalReader)).toEqual({ email })
+    // Spending the code consumes the same single-use row, so neither code nor link works again.
+    expect(await consumeCode(dataDir, secondReader, code)).toBeNull()
+    expect(await consume(dataDir, secondReader, token)).toBeNull()
+  })
+
+  it("invalidates the 6-digit code once the paired magic link is spent", async () => {
+    const dataDir = await temporaryDirectory()
+    const { code, token } = await requestLink(dataDir, canonicalReader)
+
+    expect(await consume(dataDir, canonicalReader, token)).toEqual({ email })
+    expect(await consumeCode(dataDir, secondReader, code)).toBeNull()
+  })
+
+  it("locks a 6-digit code after too many wrong guesses while keeping the link usable", async () => {
+    const dataDir = await temporaryDirectory()
+    const { code, token } = await requestLink(dataDir, canonicalReader)
+    const wrong = code === "000000" ? "000001" : "000000"
+
+    for (let attempt = 0; attempt < maxCodeAttempts; attempt += 1) {
+      expect(await consumeCode(dataDir, canonicalReader, wrong)).toBeNull()
+    }
+    // Even the right code is rejected once the attempt ceiling is reached.
+    expect(await consumeCode(dataDir, canonicalReader, code)).toBeNull()
+    expect(await session(dataDir, canonicalReader)).toEqual({ email: null })
+
+    // The 256-bit magic link from the same mail still works.
+    expect(await consume(dataDir, canonicalReader, token)).toEqual({ email })
+  })
+
+  it("refuses a 6-digit code for the wrong email address or after expiry", async () => {
+    const dataDir = await temporaryDirectory()
+    const { code } = await requestLink(dataDir, canonicalReader)
+    expect(
+      await consumeCode(dataDir, canonicalReader, code, {
+        email: "other@example.edu",
+      }),
+    )
+      .toBeNull()
+
+    const past = new Date(Date.now() - 2 * magicLinkTtlMs)
+    const expired = await requestLink(dataDir, secondReader, { now: past })
+    expect(await consumeCode(dataDir, secondReader, expired.code)).toBeNull()
   })
 })
 

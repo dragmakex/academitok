@@ -88,6 +88,7 @@ const loadFeed = async () => {
         email: `${readerId}@example.org`,
         readerId,
         tokenHash,
+        codeHash: `code-${readerId}`,
         now,
         expiresAt: new Date(now.getTime() + 60_000),
       })

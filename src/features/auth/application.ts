@@ -6,12 +6,19 @@
  * and a second device folds into the same account.
  */
 
-import type { SessionInfo, SignInRequestResult } from "@/api/auth-schema"
+import type {
+  SessionInfo,
+  SignInRequestResult,
+  VerifySignInCodeInput,
+} from "@/api/auth-schema"
 import { ReaderStateRepository } from "@/db/reader-state-repository"
 import {
+  codeHash,
   magicLinkTtlMs,
   newLinkToken,
+  newSignInCode,
   normaliseEmail,
+  normaliseSignInCode,
   tokenHash,
 } from "@/lib/magic-link"
 import { type Mailer, MailerLive } from "@/lib/mailer"
@@ -96,12 +103,14 @@ export const requestSignInLink = (
     const repository = yield* ReaderStateRepository
     const readerId = yield* ReaderId
     const token = newLinkToken()
+    const code = newSignInCode()
     const now = new Date()
     const recorded = yield* Effect.promise(() =>
       repository.accounts.requestLink({
         email,
         readerId,
         tokenHash: tokenHash(token),
+        codeHash: codeHash(email, code),
         now,
         expiresAt: new Date(now.getTime() + magicLinkTtlMs),
       })
@@ -113,7 +122,7 @@ export const requestSignInLink = (
     }
 
     const mail = yield* Mail
-    yield* mail.sendMagicLink(email, token, origin).pipe(
+    yield* mail.sendMagicLink(email, token, code, origin).pipe(
       Effect.catch(() =>
         Effect.logWarning(`sign-in mail to ${email} could not be sent`)
       ),
@@ -135,6 +144,33 @@ export const verifySignInLink = (
     const session = yield* Effect.promise(() =>
       repository.accounts.consumeLink({
         tokenHash: tokenHash(token),
+        readerId,
+        now: new Date(),
+      })
+    )
+    return { email: session?.email ?? null }
+  })
+
+/**
+ * Spends a 6-digit sign-in code and claims the current reader.
+ * @param input - Email address and 6-digit code typed by the reader.
+ * @returns The address now signed in, or null when invalid, spent or expired.
+ */
+export const verifySignInCode = (
+  input: VerifySignInCodeInput,
+): Effect.Effect<SessionInfo, never, ReaderStateRepository | ReaderId> =>
+  Effect.gen(function*() {
+    const email = normaliseEmail(input.email)
+    const code = normaliseSignInCode(input.code)
+    if (email === null || code === null) {
+      return { email: null }
+    }
+    const repository = yield* ReaderStateRepository
+    const readerId = yield* ReaderId
+    const session = yield* Effect.promise(() =>
+      repository.accounts.consumeCode({
+        email,
+        codeHash: codeHash(email, code),
         readerId,
         now: new Date(),
       })

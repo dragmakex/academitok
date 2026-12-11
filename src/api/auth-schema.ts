@@ -17,6 +17,13 @@ export const SignInRequestResult = Schema.Struct({
 })
 export type SignInRequestResult = typeof SignInRequestResult.Type
 
+/** Address and 6-digit code typed by a reader to sign in on this device. */
+export const VerifySignInCodeInput = Schema.Struct({
+  email: Schema.String,
+  code: Schema.String,
+})
+export type VerifySignInCodeInput = typeof VerifySignInCodeInput.Type
+
 /** The account a reader is signed in to, if any. */
 export const SessionInfo = Schema.Struct({
   email: Schema.NullOr(Schema.String),

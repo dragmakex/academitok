@@ -1,4 +1,7 @@
-import type { SignInRequestInput } from "@/api/auth-schema"
+import type {
+  SignInRequestInput,
+  VerifySignInCodeInput,
+} from "@/api/auth-schema"
 import type {
   FeedRequest,
   OnboardProfileInput,
@@ -11,6 +14,7 @@ import type {
 import {
   readSession,
   requestSignInLink,
+  verifySignInCode,
   verifySignInLink,
 } from "@/features/auth/application"
 import {
@@ -46,4 +50,6 @@ export const createPaperRpcHandlers = Effect.succeed({
     requestSignInLink(input),
   auth_session: () => readSession,
   auth_verifySignIn: ({ token }: { token: string }) => verifySignInLink(token),
+  auth_verifySignInCode: ({ input }: { input: VerifySignInCodeInput }) =>
+    verifySignInCode(input),
 })
