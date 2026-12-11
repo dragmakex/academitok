@@ -35,13 +35,6 @@ const feedItem = (
   again: false,
 })
 
-const reaction = (
-  paperId: string,
-  readerId: string,
-  kind: string,
-  active = true,
-) => ({ paperId, readerId, kind, active })
-
 const ids = (items: ReadonlyArray<FeedItem>) =>
   items.map((item) => item.paper.id)
 
@@ -55,7 +48,7 @@ describe("trending lead", () => {
         feedItem("fresh", 1, 400, 2026),
       ],
       new Set(["classic", "fresh"]),
-      [],
+      new Map(),
       2026,
     )
 
@@ -72,7 +65,7 @@ describe("trending lead", () => {
         feedItem("feed-b", 7),
       ],
       new Set(["uncited"]),
-      [],
+      new Map(),
       2026,
     )
     const page = buildFeedPage(edition.rest, {
@@ -92,10 +85,7 @@ describe("trending lead", () => {
         feedItem("uncited-but-saved", 1),
       ],
       new Set(["a-quiet", "b-read"]),
-      [
-        reaction("b-read", "reader-1", "like"),
-        reaction("uncited-but-saved", "reader-2", "bookmark"),
-      ],
+      new Map([["b-read", 10], ["uncited-but-saved", 7]]),
       2026,
     )
 
@@ -107,50 +97,6 @@ describe("trending lead", () => {
     expect(ids(edition.rest)).toEqual(["feed-a"])
   })
 
-  it("counts a reader once per kind and ignores an undone like", () => {
-    const undone = splitTrending(
-      [feedItem("feed-a", 9), feedItem("undone", 1)],
-      new Set(),
-      [
-        // Newest first: the undo is the reader's current word on the paper.
-        reaction("undone", "reader-1", "like", false),
-        reaction("undone", "reader-1", "like"),
-      ],
-      2026,
-    )
-    const repeatedOpens = splitTrending(
-      [feedItem("a-liked", 1), feedItem("b-opened", 1)],
-      new Set(),
-      [
-        reaction("a-liked", "reader-1", "like"),
-        reaction("b-opened", "reader-2", "open-site"),
-        reaction("b-opened", "reader-2", "open-site"),
-        reaction("b-opened", "reader-2", "open-site"),
-        reaction("b-opened", "reader-2", "open-site"),
-        reaction("b-opened", "reader-2", "open-site"),
-      ],
-      2026,
-    )
-
-    expect(undone.lead).toEqual([])
-    expect(ids(repeatedOpens.lead)).toEqual(["a-liked", "b-opened"])
-  })
-
-  it("does not let hides or views put a paper in the lead", () => {
-    const edition = splitTrending(
-      [feedItem("feed-a", 9), feedItem("hidden-by-many", 1)],
-      new Set(),
-      [
-        reaction("hidden-by-many", "reader-1", "hide"),
-        reaction("hidden-by-many", "reader-2", "view"),
-      ],
-      2026,
-    )
-
-    expect(edition.lead).toEqual([])
-    expect(ids(edition.rest)).toEqual(["feed-a", "hidden-by-many"])
-  })
-
   it("orders equal lead papers the same way on every request", () => {
     const items = [
       feedItem("b", 1, 7),
@@ -159,9 +105,11 @@ describe("trending lead", () => {
     ]
     const rising = new Set(["a", "b", "c"])
 
-    expect(ids(splitTrending(items, rising, [], 2026).lead))
+    expect(ids(splitTrending(items, rising, new Map(), 2026).lead))
       .toEqual(["a", "b", "c"])
-    expect(ids(splitTrending([...items].reverse(), rising, [], 2026).lead))
+    expect(
+      ids(splitTrending([...items].reverse(), rising, new Map(), 2026).lead),
+    )
       .toEqual(["a", "b", "c"])
   })
 })

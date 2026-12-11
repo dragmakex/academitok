@@ -9,12 +9,14 @@ import {
   type TopicFilter,
 } from "@/api/paper-schema"
 import type { ReaderStateRepository } from "@/db/reader-state-repository"
+import type { CatalogRefresh } from "@/features/papers/catalog-refresh"
 import type { CatalogOrder } from "@/lib/openalex"
 import { topicsOf, topicSources } from "@/lib/openalex-taxonomy"
 import type { ReaderId } from "@/lib/reader-id"
 import { PGlite } from "@electric-sql/pglite"
 import * as EffectArray from "effect/Array"
 import * as ConfigProvider from "effect/ConfigProvider"
+import * as Deferred from "effect/Deferred"
 import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
 import { mkdtemp, rm } from "node:fs/promises"
@@ -25,7 +27,11 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 const day = 86_400_000
 const directories: Array<string> = []
 
-type FeedEffect<A> = Effect.Effect<A, never, ReaderStateRepository | ReaderId>
+type FeedEffect<A> = Effect.Effect<
+  A,
+  never,
+  ReaderStateRepository | ReaderId | CatalogRefresh
+>
 
 /**
  * Loads a fresh module graph, so each test starts with an idle request queue
@@ -35,10 +41,11 @@ type FeedEffect<A> = Effect.Effect<A, never, ReaderStateRepository | ReaderId>
  */
 const loadFeed = async () => {
   vi.resetModules()
-  const [application, db, reader] = await Promise.all([
+  const [application, db, reader, refresh] = await Promise.all([
     import("@/features/papers/application"),
     import("@/db/reader-state-repository"),
     import("@/lib/reader-id"),
+    import("@/features/papers/catalog-refresh"),
   ])
   const dataDir = await mkdtemp(join(tmpdir(), "academitok-feed-"))
   directories.push(dataDir)
@@ -48,6 +55,7 @@ const loadFeed = async () => {
       effect.pipe(
         Effect.provide([
           db.ReaderStateRepository.layer,
+          refresh.CatalogRefresh.layer,
           Layer.succeed(reader.ReaderId, "reader-under-test"),
         ]),
         Effect.provide(
@@ -95,6 +103,7 @@ const loadFeed = async () => {
           cursor,
           sessionId,
         })
+        yield* (yield* refresh.CatalogRefresh).drain
         pages.push(page)
         cursor = page.nextCursor
         if (cursor === null) {
@@ -104,7 +113,7 @@ const loadFeed = async () => {
       return pages
     })
 
-  return { application, as, dataDir, db, onboard, readPages, run }
+  return { application, as, dataDir, db, onboard, readPages, refresh, run }
 }
 
 type Call = {
@@ -456,7 +465,7 @@ describe("topic supply", () => {
       12,
     )
     // Landing reads the one page that covers every field; each later page
-    // waits for two more streams at most.
+    // starts up to two nonessential top-ups without waiting for them.
     expect(calls[0]).toEqual({ topic: "All", order: "acclaimed", page: 1 })
     expect(callsPerPage[0]).toBe(1)
     expect(Math.max(...callsPerPage)).toBeLessThanOrEqual(2)
@@ -464,7 +473,8 @@ describe("topic supply", () => {
 
   it("reads a stream's first page again after a day, so new work arrives", async () => {
     const calls = fakeSource()
-    const { application, db, onboard, readPages, run } = await loadFeed()
+    const { application, db, onboard, readPages, refresh, run } =
+      await loadFeed()
     const query = {
       ...frontPageQuery,
       topics: ["Ecology"],
@@ -486,6 +496,7 @@ describe("topic supply", () => {
         cursor: second?.nextCursor ?? null,
         sessionId: "daily",
       })
+      yield* (yield* refresh.CatalogRefresh).drain
       return {
         reread: calls.slice(fresh),
         streams: yield* repository.catalogStreams,
@@ -941,5 +952,126 @@ describe("seen papers", () => {
     for (const marked of ["physics-0", "physics-1", "physics-2"]) {
       expect(ids(page), marked).not.toContain(marked)
     }
+  })
+})
+
+describe("background catalog supply", () => {
+  it("returns a pooled continuation before a stalled top-up and stores its result later", async () => {
+    const { application, db, onboard, refresh, run } = await loadFeed()
+    const started = await Effect.runPromise(Deferred.make<void>())
+    const release = await Effect.runPromise(Deferred.make<void>())
+    vi.stubGlobal("fetch", async () => {
+      await Effect.runPromise(Deferred.succeed(started, undefined))
+      await Effect.runPromise(Deferred.await(release))
+      return new Response(JSON.stringify({ results: [] }))
+    })
+    const query = { ...frontPageQuery, topics: ["Physics" as const] }
+    await run(
+      Effect
+        .gen(function*() {
+          const repository = yield* db.ReaderStateRepository
+          yield* onboard
+          yield* repository.savePapers(
+            EffectArray.makeBy(
+              40,
+              (index) => pooled(`ready-${index}`, "Physics"),
+            ),
+          )
+          for (const order of ["acclaimed", "rising"] as const) {
+            yield* repository
+              .saveCatalogStream({
+                topic: "Physics",
+                order,
+                pages: 1,
+                exhausted: false,
+                headFetchedAt: new Date(),
+              })
+          }
+          const landing = yield* application
+            .getPaperFeedSnapshot({
+              query,
+              cursor: null,
+              sessionId: "background",
+            })
+          const continuation = yield* application
+            .getPaperFeedSnapshot({
+              query,
+              cursor: landing.nextCursor,
+              sessionId: "background",
+            })
+          expect(continuation.items).toHaveLength(10)
+          expect(ids(continuation).some((id) => ids(landing).includes(id)))
+            .toBe(false)
+          // The response above completed while the source is still blocked.
+          yield* Deferred.await(started)
+          yield* Deferred.succeed(release, undefined)
+          yield* (yield* refresh.CatalogRefresh).drain
+          expect(
+            (yield* repository.catalogStreams).some((stream) =>
+              stream.topic === "Physics" && stream
+                  .order === "rising" && stream
+                  .pages === 2 && stream
+                .exhausted
+            ),
+          )
+            .toBe(true)
+        })
+        .pipe(Effect.ensuring(Deferred.succeed(release, undefined))),
+    )
+  })
+})
+
+describe("personalised candidate supply", () => {
+  it("finds an engaged-author paper below the popularity window, without changing explicit orders", async () => {
+    fakeSource({ depth: 0 })
+    const { application, db, onboard, run } = await loadFeed()
+    const pages = await run(Effect.gen(function*() {
+      const repository = yield* db.ReaderStateRepository
+      yield* onboard
+      const distinctive = {
+        authors: ["Engaged Group"],
+        abstract: "quantum lattice entanglement tomography ".repeat(12),
+        venue: "Distinctive Journal",
+      }
+      yield* repository.savePapers([
+        ...EffectArray.makeBy(
+          205,
+          (index) =>
+            pooled(`popular-${index}`, "Physics", { citations: 5_000 }),
+        ),
+        pooled("liked-history", "Physics", distinctive),
+        pooled("taste-target", "Physics", {
+          ...distinctive,
+          citations: 0,
+          publishedOn: isoDay(700),
+        }),
+      ])
+      for (
+        const order of ["acclaimed", "rising", "newest", "most-cited"] as const
+      ) {
+        yield* repository.saveCatalogStream({
+          topic: "Physics",
+          order,
+          pages: 1,
+          exhausted: true,
+          headFetchedAt: new Date(),
+        })
+      }
+      yield* repository.react({ paperId: "liked-history", kind: "like" })
+      const result: Array<FeedSnapshot> = []
+      for (const sort of ["recommended", "citations", "latest"] as const) {
+        result.push(
+          yield* application.getPaperFeedSnapshot({
+            query: { ...frontPageQuery, topics: ["Physics"], sort },
+            cursor: null,
+            sessionId: `taste-${sort}`,
+          }),
+        )
+      }
+      return result
+    }))
+    expect(ids(pages[0] ?? { items: [] })).toContain("taste-target")
+    expect(ids(pages[1] ?? { items: [] })).not.toContain("taste-target")
+    expect(ids(pages[2] ?? { items: [] })).not.toContain("taste-target")
   })
 })

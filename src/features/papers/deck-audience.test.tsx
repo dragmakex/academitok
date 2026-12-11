@@ -3,6 +3,7 @@
 import { type FeedRequest, frontPageQuery } from "@/api/paper-schema"
 import { ReaderStateRepository } from "@/db/reader-state-repository"
 import { getPaperFeedSnapshot } from "@/features/papers/application"
+import { CatalogRefresh } from "@/features/papers/catalog-refresh"
 import { ReaderId } from "@/lib/reader-id"
 import * as ConfigProvider from "effect/ConfigProvider"
 import * as Effect from "effect/Effect"
@@ -21,12 +22,17 @@ const readerC = "9d4e5f60-7b88-4c99-8d1e-3f2a4b5c6d77"
 const runAs = <A,>(
   dataDir: string,
   readerId: string,
-  effect: Effect.Effect<A, never, ReaderStateRepository | ReaderId>,
+  effect: Effect.Effect<
+    A,
+    never,
+    ReaderStateRepository | ReaderId | CatalogRefresh
+  >,
 ) =>
   Effect.runPromise(
     effect.pipe(
       Effect.provide([
         ReaderStateRepository.layer,
+        CatalogRefresh.layer,
         Layer.succeed(ReaderId, readerId),
       ]),
       Effect.provide(

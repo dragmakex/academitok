@@ -4,6 +4,7 @@ import { type FeedRequest, frontPageQuery } from "@/api/paper-schema"
 import { curatedPapers } from "@/data/papers"
 import { ReaderStateRepository } from "@/db/reader-state-repository"
 import { getPaperFeedSnapshot } from "@/features/papers/application"
+import { CatalogRefresh } from "@/features/papers/catalog-refresh"
 import { defaultReaderId, ReaderId } from "@/lib/reader-id"
 import * as ConfigProvider from "effect/ConfigProvider"
 import * as Effect from "effect/Effect"
@@ -23,12 +24,17 @@ const requestFor = (sessionId: string): FeedRequest => ({
 
 const runFeed = <A,>(
   dataDir: string,
-  effect: Effect.Effect<A, never, ReaderStateRepository | ReaderId>,
+  effect: Effect.Effect<
+    A,
+    never,
+    ReaderStateRepository | ReaderId | CatalogRefresh
+  >,
 ) =>
   Effect.runPromise(
     effect.pipe(
       Effect.provide([
         ReaderStateRepository.layer,
+        CatalogRefresh.layer,
         Layer.succeed(ReaderId, defaultReaderId),
       ]),
       Effect.provide(

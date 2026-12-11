@@ -10,6 +10,7 @@ import {
   buildFeedItems,
   buildFeedPage,
   decodeFeedCursor,
+  deriveReaderTaste,
   encodeFeedCursor,
   everyPaper,
   followedTopics,
@@ -107,6 +108,89 @@ const feedItem = (
 
 const ids = (items: ReadonlyArray<FeedItem>) =>
   items.map((item) => item.paper.id)
+
+describe("personalised retrieval taste", () => {
+  it("learns bounded positive content and meaningful authors", () => {
+    const liked = paperFixture(
+      "liked",
+      "quantum quantum lattice lattice spectroscopy alpha beta gamma delta epsilon zeta eta theta",
+      {
+        authors: [
+          unknownAuthors,
+          ...EffectArray.makeBy(12, (index) => `Researcher ${index}`),
+        ],
+      },
+    )
+    const skipped = paperFixture("skipped", "background background background")
+    const taste = deriveReaderTaste(
+      {
+        profile: null,
+        reactions: [did(liked.id, "like"), did(skipped.id, "view")],
+      },
+      [liked, skipped],
+      now,
+    )
+    expect(taste.terms).toContain("quantum")
+    expect(taste.terms).toContain("lattice")
+    expect(taste.terms).not.toContain("background")
+    expect(taste.terms.length).toBeLessThanOrEqual(8)
+    expect(taste.authors.length).toBeLessThanOrEqual(8)
+    expect(taste.authors).not.toContain(unknownAuthors)
+    expect(taste.authors).toContain("Researcher 0")
+  })
+
+  it.each(["view", "hide", "onboard-reject"] as const)(
+    "%s alone cannot become positive taste",
+    (kind) => {
+      const paper = paperFixture("negative", "quantum lattice")
+      expect(
+        deriveReaderTaste({ profile: null, reactions: [did(paper.id, kind)] }, [
+          paper,
+        ], now),
+      )
+        .toEqual({ terms: [], authors: [] })
+    },
+  )
+
+  it("subtracts negative evidence instead of learning its exclusive terms", () => {
+    const liked = paperFixture("liked", "shared quantum lattice")
+    const hidden = paperFixture("hidden", "shared pollution pollution")
+    const taste = deriveReaderTaste(
+      {
+        profile: null,
+        reactions: [did(liked.id, "like"), did(hidden.id, "hide")],
+      },
+      [liked, hidden],
+      now,
+    )
+    expect(taste.terms).toContain("quantum")
+    expect(taste.terms).not.toContain("pollution")
+    expect(taste.authors).toEqual(liked.authors)
+  })
+
+  it("uses the existing punctuation-safe tokenizer and ignores absent history", () => {
+    const paper = paperFixture(
+      "punctuation",
+      "Quantum's (lattice): 'spectroscopy' & recovery!",
+    )
+    const state = { profile: null, reactions: [did(paper.id, "like")] }
+    expect(deriveReaderTaste(state, [paper], now).terms).toEqual([
+      "lattice",
+      "quantum",
+      "recovery",
+      "s",
+      "spectroscopy",
+    ])
+    expect(deriveReaderTaste(state, [], now)).toEqual({
+      terms: [],
+      authors: [],
+    })
+    expect(deriveReaderTaste(stranger, [paper], now)).toEqual({
+      terms: [],
+      authors: [],
+    })
+  })
+})
 
 describe("value model", () => {
   it.each(["like", "bookmark"] as const)(

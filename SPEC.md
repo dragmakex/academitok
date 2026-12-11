@@ -429,11 +429,12 @@ topic to find what they have not seen.
   4,096 asked for most recently) unless that instant has moved. Storing a paper is the only thing
   that changes one, so a paper in memory is always the stored one, with a second server writing
   to the same database included.
-- **Who waits.** The first page of an edition waits on the source only for what it cannot do
-  without: a page it could not otherwise fill, or the head of the edition's own stream when that
-  was never read. Every later page, which the client asks for four slides ahead, may wait for two
-  upstream pages. A cold pool is therefore filled by its first readers, two streams a page, and
-  never by one reader waiting for 29 topics.
+- **Who waits.** A page waits on the source only for indispensable supply: a page it could not
+  otherwise fill, or the head of the edition's own stream when that was never read. A supplied
+  continuation returns from the pool and starts up to two nonessential top-ups in the server
+  runtime's scope. At most two run across requests, duplicate streams coalesce, and shutdown
+  interrupts them before the database closes. A failed top-up leaves the pool unchanged and a
+  later page can request it again. The first page starts no nonessential top-ups.
 - Polite usage: `mailto` in the OpenAlex query, `api_key` when `OPENALEX_API_KEY` is set (without
   one every request shares a small daily budget with the whole network address), one concurrent
   request per host, exponential backoff (1s → 8s, 3 tries), hard 10s timeout, circuit-break a
@@ -474,8 +475,8 @@ served. Deterministic, no training infrastructure. Where it departs from X, it s
 
 ```mermaid
 flowchart LR
-  A[hydrate\naction sequence] --> B[source\nfollowed topics deep\nevery topic wide]
-  B --> C[filter\nhidden, read ≤ 14d,\nserved, off-topic]
+  A[hydrate\naction sequence] --> B[source\nfollowed topics deep\nevery topic wide\ncontent and authors]
+  B --> C[filter\nhidden, marked, retained views,\nserved, off-topic]
   C --> D[score\nΣ weight × predicted action\n× author diversity\n× out-of-network]
   D --> E[select\nMMR, 2 per topic,\n1 per author, 1 explores]
   E --> F[page of 10\n+ session remembers]
@@ -503,6 +504,13 @@ flowchart LR
    whose recency window starts after the From year (or any windowed stream, when only To is set)
    cannot supply those years, so the deck reads the all-time `most-cited` stream in its place.
    Old years therefore fill only as deep as that stream has been read.
+   Recommended ordering also retrieves up to 200 extra papers by learned content or engaged
+   authors, independently of citation windows. The bounded action sequence yields at most eight
+   positive TF-IDF terms and eight author names; evidence is centred on the neutral prior so
+   skips and hides cannot create positive taste. Content requires two learned terms together,
+   using a simple-language full-text index over titles and abstracts; author matching uses the
+   stored names. Both sources obey the same deck, date, seen and explicit exclusion filters.
+   Latest and Most cited never use this source. These are retrieval hints, not a trained model.
 2. **Score** — X predicts a probability per action with a transformer and sums them with fixed
    weights. There is no trained model here, so the prediction is an estimate from the reader's own
    record: what they did with the papers of their history, averaged by how alike each is to the
@@ -627,6 +635,17 @@ carries no readouts: the numbers below are for whoever maintains the ranker.
 | Duplicate rate per page                     | 0          |
 | Cold-feed failure rate                      | < 0.5%     |
 
+`evaluateReplay` (`src/features/papers/replay.ts`) evaluates first positive engagements against
+strictly earlier events, grouping equal timestamps before training, and reports hit-rate@10,
+MRR@10 and nDCG@10 beside citation popularity. Timestamped profile edits are replayed too;
+unknown, unavailable, repeated and unsampled targets are counted explicitly. It uses a fixed
+known corpus, not historical metadata or production candidate retrieval. Logged feedback remains
+exposure-biased: this is not a causal or counterfactual quality estimate.
+
+`bun run scripts/bench-feed.ts --replay` exercises that evaluator on labelled synthetic data;
+it is smoke evidence only. Default timing runs accept `--crowd N` and `--concurrency N` to vary
+site history and simultaneous sessions; PostgreSQL runs use an empty `--database-url` database.
+
 ### 8.5 Trending
 
 `/trending` is the reading deck, not a list: the same one-clipping-per-viewport deck, rail,
@@ -641,10 +660,12 @@ trend(p) = log10(1 + citations(p) / yearsInPrint(p))   // yearsInPrint = max(1, 
 
 - **Lead** — the papers the pool holds from the `rising` stream: the most-cited works of the last
   twelve months, for the chosen topics or, unfiltered, for every topic (the best of each, so the
-  edition spans every field instead of the one field that is cited most), plus every pooled
-  paper a reader liked, saved or opened in the last seven days. Ranked by `trend`, ties by paper
-  id. The stream is supplied like any other (§7): its head is read again each day and it is read
-  deeper as a reader works through it, so the lead does not run out either.
+  edition spans every field instead of the one field that is cited most), plus a bounded supply
+  of pooled papers readers liked, saved or opened in the last seven days. SQL aggregates the
+  newest reaction per reader and kind, applies deck and seen filters, and admits the best 20
+  additional heated papers per primary topic by `trend`, ties by paper id. Already sourced
+  candidates retain their heat even below that bound. Only these candidates are hydrated and
+  scored, rather than every paper anyone touched. The stream is supplied like any other (§7).
 - **Reader heat** — like, save and source-open, priced on the engagement ladder (10 / 7 / 2.8). A
   reader counts once per kind and only their newest reaction of that kind speaks, so an undone
   like is silent and five opens are one. Hides and impressions do not count, and the cookie-less
@@ -652,10 +673,10 @@ trend(p) = log10(1 + citations(p) / yearsInPrint(p))   // yearsInPrint = max(1, 
 - **Then the feed** — every other candidate in recommended order. Lead and feed are scored on
   different scales and are never ranked against each other: a page is filled from the lead, and
   only what the lead cannot fill comes from the feed.
-- **Same rules as the front page** — hidden papers never appear, papers read in the last 14 days
-  are held back, a page holds at most two papers per primary topic and one per author, and one
-  slot per page explores. The lead is therefore spread over the first pages rather than printed
-  as a strict top-N, and a filter narrows lead and feed alike.
+- **Same rules as the front page** — hidden and marked papers never appear, papers with retained
+  impressions are held back (90 days), and a page holds at most two papers per primary topic
+  and one per author. One slot per page explores. The lead is spread over the first pages rather
+  than printed as a strict top-N, and a filter narrows lead and feed alike.
 - **Fallback** — with nothing rising in the pool, reader activity alone leads and the rest is the
   feed.
 - The order is the only readout. No rank, score, velocity or reader count is printed.

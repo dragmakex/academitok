@@ -21,6 +21,8 @@ import {
 } from "@/api/paper-schema"
 import type { CatalogStream } from "@/db/paper-pool"
 import { ReaderStateRepository } from "@/db/reader-state-repository"
+import { CatalogRefresh } from "@/features/papers/catalog-refresh"
+import type { ReaderTaste } from "@/features/papers/recommendation"
 import { type CatalogOrder, fetchCatalogPage, streamDays } from "@/lib/openalex"
 import { ReaderId } from "@/lib/reader-id"
 import * as Effect from "effect/Effect"
@@ -31,10 +33,7 @@ export const feedPageSize = 10
 /** Unseen papers of a topic below which its stream is read deeper: three pages. */
 const lowWater = feedPageSize * 3
 
-/**
- * Upstream requests a continuation page waits for. Each takes about a second,
- * and the reader is still four slides from needing the page.
- */
+/** Nonessential upstream top-ups scheduled per page, bounded again by the runtime. */
 const continuationBudget = 2
 
 /** A stream's first page is read again after a day, so new work keeps arriving. */
@@ -326,8 +325,8 @@ const readDeeper = (fetch: Fetch, now: number) => {
  * The first page of an edition waits on the source only for what it cannot
  * do without: a page it could not otherwise fill, or the head of the edition's
  * own stream when that was never read (a "most cited" page must not be
- * whatever else the pool happens to hold). Every later page, which the reader
- * is still slides away from, tops up what has run thin.
+ * whatever else the pool happens to hold). Nonessential top-ups run in the
+ * server runtime's scope and never delay a page already supplied by the pool.
  * @param request - Deck and the reader it is for.
  * @param request.query - Requested deck: topics (none is every topic) less
  * the excluded ones, source keywords (none is every paper), years and order.
@@ -337,7 +336,8 @@ const readDeeper = (fetch: Fetch, now: number) => {
  * @param request.excluded - Papers left out by id: what this session has
  * already served and what the reader has marked. What the reader was shown
  * the pool leaves out by itself.
- * @param request.landing - Whether this is the first page of an edition.
+ * @param request.taste - Optional learned content and authors for recommended retrieval.
+ * @param request.landing - First page: only indispensable upstream work is started.
  * @param request.now - Current time.
  * @returns The candidates, which of them are rising, whether the source was
  * asked for more, and whether the pool holds anything for the request at all.
@@ -346,6 +346,7 @@ export const sourceCandidates = (request: {
   readonly query: FeedQuery
   readonly followed: ReadonlyArray<Topic>
   readonly excluded: ReadonlyArray<string>
+  readonly taste: ReaderTaste | undefined
   readonly landing: boolean
   readonly now: number
 }) =>
@@ -398,15 +399,30 @@ export const sourceCandidates = (request: {
           && ownStream(first.topic)
           && first.order === reads[0]?.order)
       )
-      const arrived = yield* Effect.forEach(
-        wanted.slice(
-          0,
-          request.landing ? (essential ? 1 : 0) : continuationBudget,
-        ),
-        (fetch) => readDeeper(fetch, request.now),
-        { concurrency: "unbounded" },
-      )
-      const fetched = arrived.includes(true)
+      // Only indispensable supply blocks a response, on landing or on a deep
+      // page whose pool is dry. Other work outlives the request, not the server.
+      const fetched = essential && first !== undefined
+        ? yield* readDeeper(first, request.now)
+        : false
+      const refresh = yield* CatalogRefresh
+      if (!request.landing) {
+        for (
+          const fetch of wanted.slice(
+            essential ? 1 : 0,
+            (essential ? 1 : 0) + continuationBudget,
+          )
+        ) {
+          yield* refresh.start(
+            keyOf(fetch),
+            readDeeper(fetch, request.now)
+              .pipe(
+                Effect
+                  .provideService(ReaderStateRepository, repository),
+                Effect.asVoid,
+              ),
+          )
+        }
+      }
       const windows = fetched ? yield* readPool(readerId) : pooled
 
       const papers = new Map<string, Paper>()
@@ -417,6 +433,20 @@ export const sourceCandidates = (request: {
           if (read.order === "rising") {
             rising.add(paper.id)
           }
+        }
+      }
+      if (query.sort === "recommended" && request.taste !== undefined) {
+        for (
+          const paper of yield* repository.relatedPapers({
+            taste: request.taste,
+            filter: query,
+            excluded: request.excluded,
+            reader: readerId,
+            until: new Date(request.now).toISOString().slice(0, 10),
+            limit: 200,
+          })
+        ) {
+          papers.set(paper.id, paper)
         }
       }
 

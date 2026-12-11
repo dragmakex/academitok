@@ -10,7 +10,9 @@ import type { CatalogOrder } from "@/lib/openalex"
 import { sql } from "drizzle-orm"
 import {
   boolean,
+  customType,
   date,
+  index,
   integer,
   jsonb,
   pgTable,
@@ -19,10 +21,17 @@ import {
   timestamp,
 } from "drizzle-orm/pg-core"
 
+const tsvector = customType<{ data: string }>({ dataType: () => "tsvector" })
+
 export const papersTable = pgTable("papers", {
   id: text("id").primaryKey(),
   title: text("title").notNull(),
   abstract: text("abstract").notNull(),
+  searchVector: tsvector("search_vector")
+    .generatedAlwaysAs(
+      sql`to_tsvector('simple'::regconfig, title || ' ' || abstract)`,
+    )
+    .notNull(),
   summary: text("summary").notNull(),
   year: integer("year").notNull(),
   /** Publication day; null for a row stored before the catalog kept it. */
@@ -49,7 +58,10 @@ export const papersTable = pgTable("papers", {
     withTimezone: true,
   })
     .notNull(),
-})
+}, (table) => [
+  index("papers_search_vector_idx").using("gin", table.searchVector),
+  index("papers_authors_idx").using("gin", table.authors),
+])
 
 /** How far the catalog has read each stream of each topic (SPEC §7). */
 export const catalogStreamsTable = pgTable(

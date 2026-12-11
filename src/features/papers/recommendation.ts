@@ -169,6 +169,8 @@ type Document = {
   readonly words: Int32Array
   /** Each word's share of the abstract: its occurrences over the length. */
   readonly shares: Float64Array
+  /** Spellings aligned with word ids, reused when retrieving by content. */
+  readonly terms: ReadonlyArray<string>
 }
 
 // An abstract is read once per paper, however many rankings score it: the
@@ -192,6 +194,7 @@ function documentOf(paper: Paper): Document {
   }
   const spelled = [...counts.keys()].sort()
   const document = {
+    terms: spelled,
     words: Int32Array.from(spelled, (token) => {
       const word = vocabulary.get(token) ?? vocabulary.size
       vocabulary.set(token, word)
@@ -815,6 +818,85 @@ export function followedTopics(
   now: number,
 ): ReadonlyArray<Topic> {
   return followedFrom(state, actionSequence(state, history, now))
+}
+
+/** Bounded positive retrieval hints, never a replacement for ranking. */
+export type ReaderTaste = {
+  readonly terms: ReadonlyArray<string>
+  readonly authors: ReadonlyArray<string>
+}
+
+/**
+ * Keeps the strongest positive retrieval hints with deterministic ties.
+ * @param values - Centred evidence per hint.
+ * @returns At most eight positive hints.
+ */
+function strongestTasteSignals(
+  values: ReadonlyMap<string, number>,
+): ReadonlyArray<string> {
+  return [...values]
+    .filter(([, value]) => value > 0)
+    .sort(([left, a], [right, b]) => b - a || left.localeCompare(right))
+    .slice(0, 8)
+    .map(([name]) => name)
+}
+
+/**
+ * Derives a Rocchio-style taste from the ranker's bounded action sequence.
+ * Values are centred on the neutral prior, so skips cannot invent taste.
+ * @param state - Reader events, newest first.
+ * @param history - Metadata for the action sequence, not the entire pool.
+ * @param now - Current time in milliseconds.
+ * @returns At most eight positive content terms and eight engaged authors.
+ */
+export function deriveReaderTaste(
+  state: ReaderState,
+  history: ReadonlyArray<Paper>,
+  now: number,
+): ReaderTaste {
+  const sequence = actionSequence(state, history, now)
+  if (!sequence.some(({ value }) => value > priorValue)) {
+    return { terms: [], authors: [] }
+  }
+  const idf = inverseDocumentFrequencies(sequence.map(({ paper }) => paper))
+  const content = new Map<number, number>()
+  const spellings = new Map<number, string>()
+  const authors = new Map<string, number>()
+  for (const { paper, value, weight } of sequence) {
+    const centred = weight * (value - priorValue)
+    const document = documentOf(paper)
+    for (let index = 0; index < document.words.length; index += 1) {
+      spellings.set(document.words[index], document.terms[index])
+    }
+    const vector = abstractVector(paper, idf)
+    for (let index = 0; index < vector.words.length; index += 1) {
+      const word = vector.words[index]
+      content.set(
+        word,
+        (content.get(word) ?? 0) + centred * vector.weights[index],
+      )
+    }
+    for (const author of new Set(paper.authors)) {
+      if (
+        author !== unknownAuthors
+        && author.trim() !== ""
+        && (value >= engagedValue || centred < 0)
+      ) {
+        authors.set(author, (authors.get(author) ?? 0) + centred)
+      }
+    }
+  }
+  const namedContent = new Map<string, number>()
+  for (const [word, value] of content) {
+    const spelling = spellings.get(word)
+    if (spelling !== undefined) {
+      namedContent.set(spelling, value)
+    }
+  }
+  return {
+    terms: strongestTasteSignals(namedContent),
+    authors: strongestTasteSignals(authors),
+  }
 }
 
 /**

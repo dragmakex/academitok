@@ -272,6 +272,21 @@ export const migrations: ReadonlyArray<Migration> = [
         ON reactions (reader_id, paper_id, kind, created_at);
     `,
   },
+  {
+    id: "0007",
+    sql: `
+      ALTER TABLE papers ADD COLUMN search_vector tsvector
+        GENERATED ALWAYS AS (
+          to_tsvector('simple'::regconfig, title || ' ' || abstract)
+        ) STORED NOT NULL;
+      CREATE INDEX papers_search_vector_idx ON papers USING gin (search_vector);
+      CREATE INDEX papers_authors_idx ON papers USING gin (authors);
+    `,
+  },
+  {
+    id: "0008",
+    sql: `CREATE INDEX reactions_created_idx ON reactions (created_at);`,
+  },
 ]
 
 const createLedgerSql = `

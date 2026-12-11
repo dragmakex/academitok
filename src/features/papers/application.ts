@@ -13,10 +13,13 @@ import {
 import { curatedPapers } from "@/data/papers"
 import { ReaderStateRepository } from "@/db/reader-state-repository"
 import { feedPageSize, sourceCandidates } from "@/features/papers/catalog"
+import { CatalogRefresh } from "@/features/papers/catalog-refresh"
+import { engagementWeights } from "@/features/papers/engagement"
 import {
   buildFeedItems,
   buildFeedPage,
   decodeFeedCursor,
+  deriveReaderTaste,
   encodeFeedCursor,
   everyPaper,
   followedTopics,
@@ -155,6 +158,9 @@ export const getPaperFeedSnapshot = (request: FeedRequest) =>
         query: request.query,
         followed: followedTopics(state, history, now),
         excluded: [...markedPaperIds(state), ...served],
+        taste: sort === "recommended"
+          ? deriveReaderTaste(state, history, now)
+          : undefined,
         landing: request.cursor === null,
         now,
       })
@@ -167,12 +173,23 @@ export const getPaperFeedSnapshot = (request: FeedRequest) =>
       // The trending edition is the reader's own feed led by what is being
       // picked up: by the literature (the rising stream) and by readers here.
       const today = new Date(now).toISOString().slice(0, 10)
-      const heat = sort === "trending"
-        ? yield* repository.reactionsSince(new Date(now - trendingHeatWindowMs))
-        : []
       const sourcedIds = new Set(papers.map((paper) => paper.id))
+      const heat = new Map((sort === "trending"
+        ? yield* repository.trendingHeat({
+          since: new Date(now - trendingHeatWindowMs),
+          until: today,
+          year: new Date(now).getUTCFullYear(),
+          reader: yield* ReaderId,
+          filter: request.query,
+          excluded: [...markedPaperIds(state), ...served],
+          sourced: [...sourcedIds],
+          perTopic: 20,
+          weights: engagementWeights,
+        })
+        : [])
+        .map(({ paperId, heat }) => [paperId, heat] as const))
       const heated = (yield* repository.papersByIds(
-        [...new Set(heat.map((reaction) => reaction.paperId))].filter((id) =>
+        [...heat.keys()].filter((id) =>
           !sourcedIds.has(id) && !keptOut.has(id)
         ),
       ))
@@ -459,4 +476,7 @@ export const trackPaperViews = (inputs: TrackPaperViewsInput) =>
     })
     .pipe(Effect.withSpan("impression.flush"))
 
-export const PapersApplicationLive = Layer.mergeAll(ReaderStateRepository.layer)
+export const PapersApplicationLive = Layer.mergeAll(
+  ReaderStateRepository.layer,
+  CatalogRefresh.layer,
+)

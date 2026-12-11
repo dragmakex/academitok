@@ -16,6 +16,7 @@ import {
   openingDeck,
   reactToPaper,
 } from "@/features/papers/application"
+import { CatalogRefresh } from "@/features/papers/catalog-refresh"
 import { recordReaderReaction } from "@/features/papers/reactions"
 import { encodeFeedCursor } from "@/features/papers/recommendation"
 import { defaultReaderId, ReaderId } from "@/lib/reader-id"
@@ -37,12 +38,17 @@ const requestFor = (sessionId: string): FeedRequest => ({
 
 const runFeed = <A>(
   dataDir: string,
-  effect: Effect.Effect<A, never, ReaderStateRepository | ReaderId>,
+  effect: Effect.Effect<
+    A,
+    never,
+    ReaderStateRepository | ReaderId | CatalogRefresh
+  >,
 ) =>
   Effect.runPromise(
     effect.pipe(
       Effect.provide([
         ReaderStateRepository.layer,
+        CatalogRefresh.layer,
         Layer.succeed(ReaderId, defaultReaderId),
       ]),
       Effect.provide(

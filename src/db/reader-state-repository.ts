@@ -12,6 +12,7 @@ import {
 import {
   type CatalogStream,
   makePaperPool,
+  type PoolRelated,
   type PoolWindow,
 } from "@/db/paper-pool"
 import {
@@ -21,6 +22,11 @@ import {
   readerProfilesTable,
   readerStateTable,
 } from "@/db/schema"
+import {
+  type HeatWindow,
+  makeTrendingHeat,
+  type PaperHeat,
+} from "@/db/trending-heat"
 import { minAbstractWords } from "@/lib/openalex"
 import { ReaderId } from "@/lib/reader-id"
 import { PGlite } from "@electric-sql/pglite"
@@ -72,14 +78,6 @@ type RepositoryDatabaseConfig =
     readonly kind: "postgres"
     readonly databaseUrl: string
   }
-
-/** One stored reaction, as cross-reader readouts consume it. */
-export type ReactionEvent = {
-  readonly paperId: string
-  readonly readerId: string
-  readonly kind: string
-  readonly active: boolean
-}
 
 /** The rows one reader's state is rebuilt from: a bounded slice of their record. */
 type StoredState = {
@@ -144,6 +142,9 @@ type SharedOperations = {
   readonly candidatePapers: (
     window: PoolWindow,
   ) => Promise<ReadonlyArray<Paper>>
+  readonly relatedPapers: (
+    request: PoolRelated,
+  ) => Promise<ReadonlyArray<Paper>>
   readonly saveCatalogStream: (stream: CatalogStream) => Promise<void>
   readonly savedByReaders: (paperId: string) => Promise<number>
   readonly openedByReaders: (paperId: string) => Promise<number>
@@ -157,10 +158,10 @@ type SharedOperations = {
     paperIds: ReadonlyArray<string>,
     readerId: string,
   ) => Promise<Record<string, number>>
-  /** Every identified reader's reactions since an instant, newest first. */
-  readonly reactionsSince: (
-    since: Date,
-  ) => Promise<ReadonlyArray<ReactionEvent>>
+  /** Weighted recent interest, bounded per topic before papers are hydrated. */
+  readonly trendingHeat: (
+    window: HeatWindow,
+  ) => Promise<ReadonlyArray<PaperHeat>>
 }
 
 type StateStorage = ReaderOperations & SharedOperations & {
@@ -645,6 +646,7 @@ function makeStorage<
     savePapers: pool.save,
     papersByIds: pool.byIds,
     candidatePapers: pool.candidates,
+    relatedPapers: pool.related,
     catalogStreams: pool.streams,
     saveCatalogStream: pool.saveStream,
     onboard: async (readerId, input) => {
@@ -914,17 +916,7 @@ function makeStorage<
     filedByOthers: (paperIds, readerId) =>
       othersOf("bookmark", paperIds, readerId),
     likedByOthers: (paperIds, readerId) => othersOf("like", paperIds, readerId),
-    reactionsSince: (since) =>
-      db
-        .select({
-          paperId: reactionsTable.paperId,
-          readerId: reactionsTable.readerId,
-          kind: reactionsTable.kind,
-          active: reactionsTable.active,
-        })
-        .from(reactionsTable)
-        .where(and(gte(reactionsTable.createdAt, since), identified))
-        .orderBy(desc(reactionsTable.createdAt)),
+    trendingHeat: makeTrendingHeat(db),
   }
 }
 
@@ -997,6 +989,7 @@ function makeRepositoryService(storage: StateStorage) {
       savePapers: forAll(storage.savePapers),
       papersByIds: forAll(storage.papersByIds),
       candidatePapers: forAll(storage.candidatePapers),
+      relatedPapers: forAll(storage.relatedPapers),
       catalogStreams: forAll(storage.catalogStreams)(),
       saveCatalogStream: forAll(storage.saveCatalogStream),
       savedByReaders: forAll(storage.savedByReaders),
@@ -1005,7 +998,7 @@ function makeRepositoryService(storage: StateStorage) {
       hiddenByReaders: forAll(storage.hiddenByReaders),
       filedByOthers: forAll(storage.filedByOthers),
       likedByOthers: forAll(storage.likedByOthers),
-      reactionsSince: forAll(storage.reactionsSince),
+      trendingHeat: forAll(storage.trendingHeat),
     } satisfies ReaderStateRepositoryShape,
   )
 }

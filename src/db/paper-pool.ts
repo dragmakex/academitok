@@ -7,9 +7,27 @@
 
 import type { Paper, Topic, TopicFilter } from "@/api/paper-schema"
 import { catalogStreamsTable, papersTable } from "@/db/schema"
+import type { DeckFilter, ReaderTaste } from "@/features/papers/recommendation"
 import type { CatalogOrder } from "@/lib/openalex"
-import { and, asc, desc, eq, gte, inArray, lte, not, sql } from "drizzle-orm"
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  getTableColumns,
+  gte,
+  inArray,
+  lte,
+  not,
+  or,
+  sql,
+} from "drizzle-orm"
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core"
+
+// Search vectors belong to the index, never the hydrated paper payload.
+const { searchVector: _searchVector, ...paperColumns } = getTableColumns(
+  papersTable,
+)
 
 /** Which end of a topic a window starts from: most cited, or newest. */
 export type PoolRanking = "citations" | "latest"
@@ -46,6 +64,17 @@ export type PoolWindow = {
    * the source dates ahead of today, or does not date at all, is offered.
    */
   readonly until: string
+}
+
+/** Extra personalised candidates, read independently of popularity windows. */
+export type PoolRelated = {
+  readonly taste: ReaderTaste
+  readonly filter: DeckFilter
+  readonly excluded: ReadonlyArray<string>
+  readonly reader?: string | undefined
+  readonly until: string
+  /** Total candidates, capped at 200. */
+  readonly limit: number
 }
 
 /** How far the catalog has read one stream of a topic. */
@@ -94,7 +123,7 @@ const among = (ids: ReadonlyArray<string>) =>
  * @param readerId - The reader.
  * @returns A condition on `papers.id`.
  */
-const unseenBy = (readerId: string) =>
+export const unseenBy = (readerId: string) =>
   sql`NOT EXISTS (
     SELECT 1 FROM impressions shown
     WHERE shown.reader_id = ${readerId} AND shown.paper_id = ${papersTable.id}
@@ -105,7 +134,9 @@ const unseenBy = (readerId: string) =>
  * @param row - Stored pool row.
  * @returns Paper metadata.
  */
-function storedPaper(row: typeof papersTable.$inferSelect): Paper {
+function storedPaper(
+  row: Omit<typeof papersTable.$inferSelect, "searchVector">,
+): Paper {
   return {
     id: row.id,
     title: row.title,
@@ -166,7 +197,7 @@ export function makePaperPool<
     const rows = stale.length === 0
       ? []
       : await db
-        .select()
+        .select(paperColumns)
         .from(papersTable)
         .where(among(stale))
     for (const row of rows) {
@@ -314,6 +345,71 @@ export function makePaperPool<
             }::jsonb) AS wanted(topic)`,
           )
           .crossJoinLateral(best),
+      )
+    },
+
+    /**
+     * Retrieves content pairs or engaged authors beyond popularity windows.
+     * @param request - Taste, deck membership, exclusions and total bound.
+     * @returns Only matching eligible papers; no taste performs no query.
+     */
+    related: async (request: PoolRelated): Promise<ReadonlyArray<Paper>> => {
+      const tokens = [...new Set(request.taste.terms)].slice(0, 8)
+      const authors = request.taste.authors.slice(0, 8)
+      const pairs = []
+      for (let left = 0; left < tokens.length; left += 1) {
+        for (let right = left + 1; right < tokens.length; right += 1) {
+          // plainto_tsquery treats punctuation as text, never query syntax.
+          pairs.push(sql`(${papersTable.searchVector} @@ (
+            plainto_tsquery('simple', ${tokens[left]}) &&
+            plainto_tsquery('simple', ${tokens[right]})
+          ))`)
+        }
+      }
+      const match = or(
+        ...pairs,
+        authors.length === 0 ? undefined : sql`${papersTable.authors} ?| ARRAY(
+          SELECT jsonb_array_elements_text(${JSON.stringify(authors)}::jsonb)
+        )`,
+      )
+      if (match === undefined || request.limit <= 0) {
+        return []
+      }
+      const { filter } = request
+      return papersOf(
+        await db
+          .select({ id: papersTable.id, fetchedAt: papersTable.fetchedAt })
+          .from(papersTable)
+          .where(and(
+            match,
+            lte(papersTable.publishedOn, request.until),
+            filter.topics.length === 0
+              ? undefined
+              : inArray(papersTable.primaryTopic, filter.topics),
+            filter.excludedTopics.length === 0
+              ? undefined
+              : not(inArray(papersTable.primaryTopic, filter.excludedTopics)),
+            filter.fromYear === null
+              ? undefined
+              : gte(papersTable.year, filter.fromYear),
+            filter.toYear === null
+              ? undefined
+              : lte(papersTable.year, filter.toYear),
+            request.excluded.length === 0
+              ? undefined
+              : not(among(request.excluded)),
+            request.reader === undefined ? undefined : unseenBy(request.reader),
+            filter.tags.length === 0 ? undefined : sql`EXISTS (
+            SELECT 1 FROM jsonb_array_elements_text(${papersTable.tags}) AS kept(tag)
+            WHERE lower(kept.tag) IN (
+              SELECT jsonb_array_elements_text(${
+              JSON.stringify(filter.tags.map((tag) => tag.toLowerCase()))
+            }::jsonb)
+            )
+          )`,
+          ))
+          .orderBy(desc(papersTable.citations), asc(papersTable.id))
+          .limit(Math.min(200, request.limit)),
       )
     },
 

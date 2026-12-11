@@ -10,6 +10,7 @@ import { PgliteLockError } from "@/db/reader-state-repository"
 import { savedPaperIds } from "@/features/papers/recommendation"
 import { defaultReaderId, ReaderId } from "@/lib/reader-id"
 import { PGlite } from "@electric-sql/pglite"
+import * as EffectArray from "effect/Array"
 import * as Cause from "effect/Cause"
 import * as ConfigProvider from "effect/ConfigProvider"
 import * as Effect from "effect/Effect"
@@ -1120,7 +1121,7 @@ describe("ReaderStateRepository", () => {
     expect(rebooted).toEqual([refiled])
   })
 
-  it("lists identified readers' recent reactions, newest first", async () => {
+  it("aggregates identified readers' recent standing reactions, once per kind", async () => {
     const dataDir = await mkdtemp(join(tmpdir(), "academitok-reactions-"))
     directories.push(dataDir)
     const readerA = "1f6c8e20-4b7d-4a93-8e15-7c2d9a0b3f64"
@@ -1130,6 +1131,10 @@ describe("ReaderStateRepository", () => {
       dataDir,
       Effect.gen(function*() {
         const repository = yield* ReaderStateRepository
+        yield* repository.savePapers([
+          pooledPaper("paper-1", ["AI"], 0),
+          pooledPaper("paper-2", ["AI"], 0),
+        ])
         const react = (
           readerId: string,
           paperId: string,
@@ -1149,23 +1154,109 @@ describe("ReaderStateRepository", () => {
         yield* Effect.sleep("2 millis")
         yield* react(readerA, "paper-1", "like")
 
+        const window = {
+          since: new Date(Date.now() - 60_000),
+          until: "2026-12-31",
+          year: 2026,
+          reader: "spectator",
+          filter: {
+            topics: [],
+            excludedTopics: [],
+            tags: [],
+            fromYear: null,
+            toYear: null,
+          },
+          excluded: [],
+          sourced: [],
+          perTopic: 20,
+          weights: { like: 10, bookmark: 7, openSite: 2.8 },
+        }
         return {
-          recent: yield* repository.reactionsSince(
-            new Date(Date.now() - 60_000),
-          ),
-          later: yield* repository.reactionsSince(
-            new Date(Date.now() + 60_000),
-          ),
+          recent: yield* repository.trendingHeat(window),
+          later: yield* repository.trendingHeat({
+            ...window,
+            since: new Date(Date.now() + 60_000),
+          }),
         }
       }),
     )
 
-    expect(listed.recent).toEqual([
-      { paperId: "paper-1", readerId: readerA, kind: "like", active: false },
-      { paperId: "paper-2", readerId: readerB, kind: "bookmark", active: true },
-      { paperId: "paper-1", readerId: readerA, kind: "like", active: true },
-    ])
+    expect(listed.recent).toEqual([{ paperId: "paper-2", heat: 7 }])
     expect(listed.later).toEqual([])
+  })
+
+  it("bounds heated candidates after deck and seen filters, retaining sourced heat", async () => {
+    const dataDir = await mkdtemp(join(tmpdir(), "academitok-heat-window-"))
+    directories.push(dataDir)
+    const result = await runWithDatabase(
+      dataDir,
+      Effect.gen(function*() {
+        const repository = yield* ReaderStateRepository
+        const papers = [
+          ...EffectArray.makeBy(24, (index) => ({
+            ...pooledPaper(`ai-${index}`, ["AI"], index),
+            tags: ["Signal"],
+          })),
+          {
+            ...pooledPaper("wrong-topic", ["Physics"], 9_999),
+            tags: ["Signal"],
+          },
+          pooledPaper("wrong-tag", ["AI"], 9_999),
+          {
+            ...pooledPaper("future", ["AI"], 9_999, "2027-01-01"),
+            tags: ["Signal"],
+          },
+          {
+            ...pooledPaper("old", ["AI"], 9_999, "2024-01-01"),
+            tags: ["Signal"],
+          },
+          { ...pooledPaper("guest-only", ["AI"], 9_999), tags: ["Signal"] },
+        ]
+        yield* repository.savePapers(papers)
+        for (const paper of papers) {
+          yield* Effect.provideService(
+            repository.react({ paperId: paper.id, kind: "like" }),
+            ReaderId,
+            paper.id === "guest-only" ? defaultReaderId : "engaged-reader",
+          )
+        }
+        yield* Effect.provideService(
+          repository.track([event("ai-22", "view")]),
+          ReaderId,
+          "spectator",
+        )
+        for (const kind of ["bookmark", "open-site", "open-site"] as const) {
+          yield* Effect.provideService(
+            repository.react({ paperId: "ai-21", kind }),
+            ReaderId,
+            "engaged-reader",
+          )
+        }
+        return yield* repository.trendingHeat({
+          since: new Date(Date.now() - 60_000),
+          until: "2026-12-31",
+          year: 2026,
+          reader: "spectator",
+          filter: {
+            topics: [],
+            excludedTopics: ["Physics"],
+            tags: ["signal"],
+            fromYear: 2025,
+            toYear: null,
+          },
+          excluded: ["ai-23"],
+          sourced: ["ai-0"],
+          perTopic: 2,
+          weights: { like: 10, bookmark: 7, openSite: 2.8 },
+        })
+      }),
+    )
+
+    expect(result).toEqual([
+      { paperId: "ai-0", heat: 10 },
+      { paperId: "ai-20", heat: 10 },
+      { paperId: "ai-21", heat: 19.8 },
+    ])
   })
 
   it("refuses a second live process on the same data directory", async () => {

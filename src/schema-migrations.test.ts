@@ -8,8 +8,10 @@ import {
   pgliteMigrationExecutor,
   runMigrations,
 } from "@/db/migrations"
+import { papersTable } from "@/db/schema"
 import { AllRoutes } from "@/routes/api/$"
 import { PGlite } from "@electric-sql/pglite"
+import { getTableConfig } from "drizzle-orm/pg-core"
 import * as ConfigProvider from "effect/ConfigProvider"
 import { HttpRouter } from "effect/http"
 import * as Layer from "effect/Layer"
@@ -244,6 +246,48 @@ describe("0003 redrawn topics", { timeout: 15_000 }, () => {
       expect(streams.rows.map((row) => row.topic)).toEqual(["All", "Astronomy"])
     } finally {
       await client.close()
+    }
+  })
+})
+
+describe("0007 personalised retrieval", { timeout: 15_000 }, () => {
+  it("backfills searchable text for existing papers and installs declared indexes", async () => {
+    const dataDir = await temporaryDirectory()
+    await boot(dataDir, migrations.filter(({ id }) => id < "0007"))
+    const seed = new PGlite(dataDir)
+    try {
+      await seed.exec(`
+        INSERT INTO papers (id, title, abstract, summary, year, venue, authors, topics,
+          citations, read_minutes, site, source, is_open_access, fetched_at)
+        VALUES ('existing', 'Quantum lattice', 'Entanglement measurements', '', 2025,
+          'Journal', '["Research Group"]', '["Physics"]', 0, 1, 'OpenAlex',
+          'openalex', true, now());
+      `)
+    } finally {
+      await seed.close()
+    }
+    const upgraded = await boot(
+      dataDir,
+      migrations.filter(({ id }) => id <= "0007"),
+    )
+    expect(upgraded.run).toEqual(applied(["0007"]))
+    const inspection = new PGlite(dataDir)
+    try {
+      const matched = await inspection.query<{ id: string }>(`
+        SELECT id FROM papers WHERE search_vector @@ plainto_tsquery('simple', 'lattice entanglement')
+          AND authors ?| ARRAY['Research Group']
+      `)
+      expect(matched.rows).toEqual([{ id: "existing" }])
+      const installed = await inspection.query<{ indexname: string }>(
+        "SELECT indexname FROM pg_indexes WHERE tablename = 'papers'",
+      )
+      expect(installed.rows.map(({ indexname }) => indexname)).toEqual(
+        expect.arrayContaining(
+          getTableConfig(papersTable).indexes.map(({ config }) => config.name),
+        ),
+      )
+    } finally {
+      await inspection.close()
     }
   })
 })

@@ -12,9 +12,11 @@
  *
  * Usage: `bun run scripts/bench-feed.ts [--golden out.json] [--iterations 30]
  * [--reader reader-heavy] [--deck "front page"] [--crowd 150]
- * [--concurrency 1] [--database-url postgres://…/an-empty-database]`.
+ * [--concurrency 1] [--replay] [--database-url postgres://…/an-empty-database]`.
  * `--crowd` is how many other readers the fixture holds (the golden file is
  * recorded at 150); `--concurrency` is how many sessions read at once.
+ * `--replay` instead runs a bounded synthetic held-out smoke evaluation, not
+ * a real-world quality measurement. It does not seed or time a database.
  *
  * Under Node: `bun build scripts/bench-feed.ts --target=node
  * --packages=external --outfile .cache/bench-feed.mjs`, then
@@ -25,6 +27,7 @@ import {
   type FeedQuery,
   type FeedRequest,
   frontPageQuery,
+  type Paper,
 } from "@/api/paper-schema"
 import { Topic } from "@/api/paper-schema"
 import {
@@ -32,12 +35,15 @@ import {
   postgresMigrationExecutor,
   runMigrations,
 } from "@/db/migrations"
-import { ReaderStateRepository } from "@/db/reader-state-repository"
+import type { ReaderStateRepository } from "@/db/reader-state-repository"
 import {
   getPaperFeedSnapshot,
   getSavedAudience,
   getSavedPapers,
+  PapersApplicationLive,
 } from "@/features/papers/application"
+import type { CatalogRefresh } from "@/features/papers/catalog-refresh"
+import { evaluateReplay, type ReplayEvent } from "@/features/papers/replay"
 import { ReaderId } from "@/lib/reader-id"
 import { PGlite } from "@electric-sql/pglite"
 import * as EffectArray from "effect/Array"
@@ -465,6 +471,99 @@ const allocatedBy = (node: HeapProfiler.SamplingHeapProfileNode): number =>
     node.selfSize,
   )
 
+if (process.argv.includes("--replay")) {
+  // Replay has its own event RNG and never changes the default golden fixture.
+  const replayRandom = random(20_261_211)
+  const corpus: ReadonlyArray<Paper> = seedPapers()
+    .filter((_, index) => index % 16 === 0)
+    .map((seedPaper) => ({
+      id: seedPaper.id,
+      title: seedPaper.title,
+      abstract: seedPaper.abstract,
+      summary: seedPaper.summary,
+      year: seedPaper.year,
+      publishedOn: seedPaper.published_on,
+      venue: seedPaper.venue,
+      establishedJournal: seedPaper.established_journal,
+      authors: seedPaper.authors,
+      topics: topics.filter((topic) => seedPaper.topics.includes(topic)),
+      tags: seedPaper.tags,
+      citations: seedPaper.citations,
+      readMinutes: seedPaper.read_minutes,
+      site: "OpenAlex",
+      source: "openalex",
+      externalUrl: seedPaper.external_url,
+      access: seedPaper.is_open_access ? "open" : "institution",
+    }))
+  const replayResults = []
+  for (let reader = 0; reader < 3; reader++) {
+    const preferredTopics = topics.slice(reader * 3, reader * 3 + 3)
+    const preferred = corpus.filter((paper) =>
+      paper.topics.some((topic) => preferredTopics.includes(topic))
+    )
+    const events: Array<ReplayEvent> = [{
+      type: "profile",
+      timestamp: now - 81 * day,
+      profile: {
+        name: `Synthetic ${reader}`,
+        institution: "Guest",
+        interests: preferredTopics,
+      },
+    }]
+    for (let index = 0; index < 160; index++) {
+      const pool = replayRandom() < 0.7 ? preferred : corpus
+      const paper = pool[Math.floor(replayRandom() * pool.length)]
+      if (paper === undefined) {
+        continue
+      }
+      const timestamp = now - 80 * day + index * 3_600_000
+      events.push({
+        type: "reaction",
+        reaction: { paperId: paper.id, kind: "view", active: true, timestamp },
+      })
+      const roll = replayRandom()
+      if (roll < 0.4) {
+        events.push({
+          type: "reaction",
+          reaction: {
+            paperId: paper.id,
+            kind: roll < 0.15
+              ? "like"
+              : roll < 0.3
+              ? "bookmark"
+              : "read-through",
+            active: true,
+            timestamp: timestamp + 1,
+            ...(roll >= 0.3 ? { dwellMs: 60_000 } : {}),
+          },
+        })
+      }
+    }
+    const result = evaluateReplay(corpus, events, 40)
+    replayResults.push({
+      reader: `synthetic-${reader}`,
+      counts: result.counts,
+      ranker: result.ranker,
+      citationPopularity: result.citationPopularity,
+      limitations: result.limitations,
+    })
+  }
+  console.log(JSON.stringify(
+    {
+      mode: "synthetic-replay-smoke-only",
+      warning:
+        "Seeded synthetic feedback is not evidence of real-world recommendation quality.",
+      corpusPapers: corpus.length,
+      cutoff: 10,
+      maxEvaluationsPerReader: 40,
+      results: replayResults,
+    },
+    null,
+    2,
+  ))
+  process.exit(0)
+}
+
 const seedOnly = argument("seed-only")
 // An empty Postgres database instead of a PGlite directory: what production runs.
 const databaseUrl = argument("database-url")
@@ -477,7 +576,7 @@ if (seedOnly !== undefined) {
 }
 
 const runtime = ManagedRuntime.make(
-  ReaderStateRepository.layer.pipe(
+  PapersApplicationLive.pipe(
     Layer.provide(
       ConfigProvider.layer(
         ConfigProvider.fromEnv({
@@ -492,7 +591,11 @@ const runtime = ManagedRuntime.make(
 
 const as = <A>(
   readerId: string,
-  effect: Effect.Effect<A, unknown, ReaderStateRepository | ReaderId>,
+  effect: Effect.Effect<
+    A,
+    unknown,
+    ReaderStateRepository | ReaderId | CatalogRefresh
+  >,
 ) => runtime.runPromise(Effect.provideService(effect, ReaderId, readerId))
 
 /**
