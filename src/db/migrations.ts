@@ -242,6 +242,12 @@ export const migrations: ReadonlyArray<Migration> = [
          'Chemistry', 'Health', 'Computer Science');
     `,
   },
+  // A read at the source is its own reaction, kept with the reader's other
+  // deliberate acts, and carries how long it lasted. Until now it was stored
+  // as an impression's dwell, where a slide left open for a minute could not
+  // be told from it. Stored impressions keep their dwell; from here on a
+  // dwell is time on the slide and nothing else.
+  { id: "0004", sql: "ALTER TABLE reactions ADD COLUMN dwell_ms integer" },
 ]
 
 const createLedgerSql = `

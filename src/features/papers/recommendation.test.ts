@@ -239,6 +239,36 @@ describe("value model", () => {
     expect(scoreAfter(12_000)).toBeGreaterThan(scoreAfter(800))
   })
 
+  it("ranks a read at the source above a like, and a slide left open below one", () => {
+    const candidates = [
+      paperFixture("like-idle", "fresh one", { topics: ["Physics"] }),
+      paperFixture("like-liked", "fresh two", { topics: ["Biology"] }),
+      paperFixture("like-read", "fresh three", { topics: ["Geology"] }),
+    ]
+    const scores = scoresFor(
+      [
+        did("idle", "view"),
+        did("idle", "dwell", { dwellMs: 5 * 60_000 }),
+        did("liked", "view"),
+        did("liked", "like"),
+        did("read", "view"),
+        did("read", "open-site"),
+        did("read", "read-through", { dwellMs: 5 * 60_000 }),
+      ],
+      candidates,
+      [
+        paperFixture("idle", "seen one", { topics: ["Physics"] }),
+        paperFixture("liked", "seen two", { topics: ["Biology"] }),
+        paperFixture("read", "seen three", { topics: ["Geology"] }),
+      ],
+    )
+
+    expect(scores.get("like-idle")).toBeLessThan(scores.get("like-liked") ?? 0)
+    expect(scores.get("like-read")).toBeGreaterThan(
+      scores.get("like-liked") ?? 0,
+    )
+  })
+
   it("lets a dismissal temper its topic, and several sink it, without a negative score", () => {
     const candidates = [
       paperFixture("neighbour", "fresh one"),

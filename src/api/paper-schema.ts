@@ -81,6 +81,7 @@ export const ReactionKind = Schema.Literals([
   "bookmark",
   "hide",
   "open-site",
+  "read-through",
   "onboard-keep",
   "onboard-reject",
 ])
@@ -282,7 +283,7 @@ export type ReactionResult = typeof ReactionResult.Type
 
 export const TrackPaperViewInput = Schema.Struct({
   paperId: PaperId,
-  kind: Schema.Literals(["view", "dwell"]),
+  kind: Schema.Literals(["view", "dwell", "read-through"]),
   dwellMs: Schema.Number.check(
     Schema.isInt(),
     Schema.isBetween({ minimum: 0, maximum: 3_600_000 }),

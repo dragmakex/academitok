@@ -1,4 +1,9 @@
-import { dwellSignal, engagementWeights } from "@/features/papers/engagement"
+import {
+  dwellSignal,
+  engagementWeights,
+  maxDwellSignal,
+  readThroughSignal,
+} from "@/features/papers/engagement"
 import { describe, expect, it } from "vitest"
 
 describe("engagement ladder", () => {
@@ -27,17 +32,31 @@ describe("engagement ladder", () => {
   })
 
   it("counts a long read at the source above a like, and on-page time below one", () => {
-    const awayRead = dwellSignal(5 * 60_000)
+    const awayRead = readThroughSignal(5 * 60_000)
     const longOnPage = dwellSignal(45_000)
     const glance = dwellSignal(9_000)
 
     expect(awayRead).toBeGreaterThan(engagementWeights.like)
-    expect(awayRead).toBeGreaterThan(dwellSignal(60_000))
-    expect(dwellSignal(5 * 60_000)).toBeGreaterThan(dwellSignal(90_000))
+    expect(awayRead).toBeGreaterThan(readThroughSignal(60_000))
+    expect(readThroughSignal(5 * 60_000)).toBeGreaterThan(
+      readThroughSignal(90_000),
+    )
     expect(longOnPage).toBeLessThan(engagementWeights.like)
     expect(longOnPage).toBeGreaterThan(engagementWeights.openSite)
     expect(glance).toBeGreaterThan(engagementWeights.skip)
     expect(glance).toBeLessThan(longOnPage)
+  })
+
+  it("never reads a slide left open as a read at the source", () => {
+    expect(dwellSignal(5 * 60_000)).toBe(maxDwellSignal)
+    expect(dwellSignal(60 * 60_000)).toBe(maxDwellSignal)
+    expect(maxDwellSignal).toBeLessThan(engagementWeights.like)
+  })
+
+  it("scores a bounce back from the source as nothing", () => {
+    expect(readThroughSignal(0)).toBe(0)
+    expect(readThroughSignal(59_999)).toBe(0)
+    expect(readThroughSignal(60_000)).toBe(engagementWeights.readThrough)
   })
 
   it("treats a sub-second swipe as a skip, not attention", () => {

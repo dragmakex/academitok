@@ -75,7 +75,9 @@ export function readingCompletion(
 }
 
 /**
- * Tracks an impression or dwell event.
+ * Tracks an impression, a dwell or a read at the source. A read is reported
+ * as a dwell event marked `at_source`, with no completion: its time was not
+ * spent on the abstract.
  * @param input - Persisted view event.
  * @param topics - Paper topics used for entropy metrics.
  * @param readMinutes - Estimated reading time shown on the clipping, when known.
@@ -98,6 +100,8 @@ export function trackPaperViewEvent(
           read_minutes: readMinutes ?? null,
           completion: readingCompletion(input.dwellMs, readMinutes),
         }
+        : input.kind === "read-through"
+        ? { dwell_ms: input.dwellMs, at_source: true }
         : {}),
     },
   )

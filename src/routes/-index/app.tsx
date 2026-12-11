@@ -182,9 +182,10 @@ function VisiblePaperSlide({
       }
     }
     /**
-     * Reads away time back as a dwell impression once the reader returns from
-     * the source: an open that is actually read outweighs a like (engagement
-     * ladder), while a bounce back in seconds does not count.
+     * Reports a read at the source once the reader returns from it: an open
+     * that is actually read outweighs a like (engagement ladder), while a
+     * bounce back in seconds does not count. It is its own event, never a
+     * dwell, so time on a slide is not mistaken for it.
      */
     const onReturn = () => {
       if (document.visibilityState !== "visible" || openedAt.current === null) {
@@ -198,7 +199,7 @@ function VisiblePaperSlide({
       trackView({
         event: {
           paperId: item.paper.id,
-          kind: "dwell",
+          kind: "read-through",
           dwellMs: awayMs,
           position: index,
           exploration: item.exploration,

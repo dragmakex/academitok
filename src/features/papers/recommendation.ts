@@ -24,7 +24,12 @@ import type {
   ReaderState,
   Topic,
 } from "@/api/paper-schema"
-import { dwellSignal, engagementWeights } from "@/features/papers/engagement"
+import {
+  dwellSignal,
+  engagementWeights,
+  maxDwellSignal,
+  readThroughSignal,
+} from "@/features/papers/engagement"
 
 /** Papers viewed inside this window are repeats (SPEC §8.1). */
 const repeatWindowMs = 14 * 86_400_000
@@ -479,6 +484,7 @@ function actionSequence(
   const active = activeState(state)
   const latest = new Map<string, number>()
   const dwell = new Map<string, number>()
+  const readThrough = new Map<string, number>()
   const opened = new Set<string>()
 
   for (const reaction of state.reactions) {
@@ -492,6 +498,13 @@ function actionSequence(
       dwell.set(
         reaction.paperId,
         (dwell.get(reaction.paperId) ?? 0) + dwellSignal(reaction.dwellMs ?? 0),
+      )
+    }
+    if (reaction.kind === "read-through") {
+      readThrough.set(
+        reaction.paperId,
+        (readThrough.get(reaction.paperId) ?? 0)
+          + readThroughSignal(reaction.dwellMs ?? 0),
       )
     }
     if (reaction.kind === "open-site") {
@@ -513,7 +526,11 @@ function actionSequence(
           ? engagementWeights.onboardKeep
           : 0)
         + (opened.has(paperId) ? engagementWeights.openSite : 0)
-        + Math.min(dwell.get(paperId) ?? 0, engagementWeights.readThrough * 2)
+        + Math.min(dwell.get(paperId) ?? 0, maxDwellSignal)
+        + Math.min(
+          readThrough.get(paperId) ?? 0,
+          engagementWeights.readThrough * 2,
+        )
     const ageDays = Math.max(1, (now - timestamp) / 86_400_000)
 
     return [{

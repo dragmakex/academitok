@@ -88,6 +88,8 @@ export const reactionsTable = pgTable("reactions", {
   paperId: text("paper_id").notNull(),
   kind: text("kind").$type<ReactionKind>().notNull(),
   active: boolean("active").notNull(),
+  /** Time spent at the source, for a `read-through`; null for every other kind. */
+  dwellMs: integer("dwell_ms"),
   createdAt: timestamp("created_at", {
     mode: "date",
     withTimezone: true,

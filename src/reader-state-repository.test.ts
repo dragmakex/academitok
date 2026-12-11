@@ -319,6 +319,37 @@ describe("ReaderStateRepository", () => {
     expect(sessions.fresh).toEqual([])
   })
 
+  it("keeps a read at the source as the reader's own act, with how long it lasted", async () => {
+    const dataDir = await mkdtemp(join(tmpdir(), "academitok-read-through-"))
+    directories.push(dataDir)
+
+    const state = await runWithDatabase(
+      dataDir,
+      Effect.gen(function*() {
+        const repository = yield* ReaderStateRepository
+        yield* repository.track({
+          paperId: "paper-1",
+          kind: "read-through",
+          dwellMs: 240_000,
+          position: 2,
+          exploration: false,
+        })
+        return yield* repository.load
+      }),
+    )
+
+    const events = state.reactions.filter(({ paperId }) =>
+      paperId === "paper-1"
+    )
+    expect(events).toEqual([
+      expect.objectContaining({
+        kind: "read-through",
+        active: true,
+        dwellMs: 240_000,
+      }),
+    ])
+  })
+
   it("keeps two readers' saves and feed sessions apart", async () => {
     const dataDir = await mkdtemp(join(tmpdir(), "academitok-readers-"))
     directories.push(dataDir)

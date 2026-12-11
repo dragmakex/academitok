@@ -83,7 +83,7 @@ type StoredState = {
   readonly reactions: ReadonlyArray<
     Pick<
       typeof reactionsTable.$inferSelect,
-      "paperId" | "kind" | "active" | "createdAt"
+      "paperId" | "kind" | "active" | "createdAt" | "dwellMs"
     >
   >
   readonly impressions: ReadonlyArray<
@@ -350,6 +350,7 @@ function stateRows(
       paperId: reaction.paperId,
       kind: reaction.kind,
       active: reaction.active,
+      dwellMs: reaction.dwellMs ?? null,
       createdAt: new Date(reaction.timestamp),
     })
   }
@@ -368,6 +369,7 @@ function storedStateToReaderState(stored: StoredState): ReaderState {
     kind: reaction.kind,
     active: reaction.active,
     timestamp: reaction.createdAt.getTime(),
+    ...(reaction.dwellMs === null ? {} : { dwellMs: reaction.dwellMs }),
   }))
   for (const impression of stored.impressions) {
     const seen = {
@@ -652,6 +654,7 @@ function makeStorage<
             kind: reactionsTable.kind,
             active: reactionsTable.active,
             createdAt: reactionsTable.createdAt,
+            dwellMs: reactionsTable.dwellMs,
           })
           .from(reactionsTable)
           .where(eq(reactionsTable.readerId, readerId))
@@ -745,6 +748,20 @@ function makeStorage<
       return active
     },
     track: async (readerId, input) => {
+      // A read at the source is the reader's own act, not a showing: it is
+      // kept with their reactions, which outlive the impression it followed.
+      if (input.kind === "read-through") {
+        await db.insert(reactionsTable).values({
+          id: randomUUID(),
+          readerId,
+          paperId: input.paperId,
+          kind: input.kind,
+          active: true,
+          dwellMs: input.dwellMs,
+          createdAt: new Date(),
+        })
+        return
+      }
       const impression = input.kind === "view"
         ? undefined
         : await db

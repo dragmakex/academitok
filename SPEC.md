@@ -349,14 +349,14 @@ erDiagram
 
 Drizzle (`src/db/schema.ts`):
 
-| Table             | Key columns                                                                                                                                                                                                                                                                                                                               | Note                                                        |
-| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| `papers`          | `id` (DOI or source id, PK), `title`, `abstract`, `summary`, `year`, `published_on`, `venue`, `established_journal`, `authors jsonb`, `topics jsonb`, `primary_topic` (generated: first topic), `tags jsonb`, `citations`, `read_minutes`, `site`, `source`, `external_url`, `is_open_access`, `allowed_institutions jsonb`, `fetched_at` | Local pool; feed writes it, `/saved` and permalinks read it |
-| `catalog_streams` | `topic`, `ordering` (PK together), `pages`, `exhausted`, `head_fetched_at`                                                                                                                                                                                                                                                                | How far each stream of each topic has been read (§7)        |
-| `impressions`     | `id`, `reader_id`, `paper_id`, `shown_at`, `dwell_ms`, `position`                                                                                                                                                                                                                                                                         | One row per slide that entered viewport ≥ 400ms             |
-| `reactions`       | `id`, `reader_id`, `paper_id`, `kind`, `active`, `created_at`                                                                                                                                                                                                                                                                             | Append-only; `active=false` = undo                          |
-| `reader_profiles` | `id`, `name`, `institution`, `beats jsonb`, `onboarded_at`                                                                                                                                                                                                                                                                                | Replaces profile-inside-blob                                |
-| `feed_sessions`   | `id`, `reader_id`, `seen_paper_ids jsonb`, `cursor`, `updated_at`                                                                                                                                                                                                                                                                         | The last 400 papers a session served                        |
+| Table             | Key columns                                                                                                                                                                                                                                                                                                                               | Note                                                                    |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| `papers`          | `id` (DOI or source id, PK), `title`, `abstract`, `summary`, `year`, `published_on`, `venue`, `established_journal`, `authors jsonb`, `topics jsonb`, `primary_topic` (generated: first topic), `tags jsonb`, `citations`, `read_minutes`, `site`, `source`, `external_url`, `is_open_access`, `allowed_institutions jsonb`, `fetched_at` | Local pool; feed writes it, `/saved` and permalinks read it             |
+| `catalog_streams` | `topic`, `ordering` (PK together), `pages`, `exhausted`, `head_fetched_at`                                                                                                                                                                                                                                                                | How far each stream of each topic has been read (§7)                    |
+| `impressions`     | `id`, `reader_id`, `paper_id`, `shown_at`, `dwell_ms`, `position`                                                                                                                                                                                                                                                                         | One row per slide that entered viewport ≥ 400ms                         |
+| `reactions`       | `id`, `reader_id`, `paper_id`, `kind`, `active`, `dwell_ms`, `created_at`                                                                                                                                                                                                                                                                 | Append-only; `active=false` = undo; `dwell_ms` only on a `read-through` |
+| `reader_profiles` | `id`, `name`, `institution`, `beats jsonb`, `onboarded_at`                                                                                                                                                                                                                                                                                | Replaces profile-inside-blob                                            |
+| `feed_sessions`   | `id`, `reader_id`, `seen_paper_ids jsonb`, `cursor`, `updated_at`                                                                                                                                                                                                                                                                         | The last 400 papers a session served                                    |
 
 Keep the existing JSON `reader_state` blob **only** as a migration source; P0 may continue writing
 it behind `ReaderStateRepository` until the tables land, but the feed API must speak in
@@ -530,8 +530,11 @@ The ladder (`src/features/papers/engagement.ts`) is X's weights
 | skip < 1.5s       | −0.3        | not-dwelled −0.02                         |
 | hide              | −2          | deliberately not X's −55.72, see below    |
 
-Dwell above 60s is reported as a dwell impression and is read as away time at the source. A
-dismissal replaces everything else the reader did with that paper.
+Time on a slide and time at the source are two events. A `dwell` is time the slide was visible and
+stops earning at 30s, so a slide left open is worth 3.7 however long it stays there. A
+`read-through` is sent only when the reader opened the source and came back after 60s or more; it
+is the away read above and is stored with the reader's reactions, which are kept, not with the
+impression, which is swept. A dismissal replaces everything else the reader did with that paper.
 
 **Departures from X, each deliberate.**
 
@@ -680,8 +683,9 @@ is full again is forgotten within one further interval.
 - Prefetch when queue ≤ 4. Deduplicate by `paper.id` on append — the client refuses duplicates even
   if the server errs.
 - Impression: `IntersectionObserver` at `threshold: 0.6`, arm at 400ms, flush dwell on exit.
-- Source journey: opening the paper records `open-site`; on return, away time ≥ 60s is recorded as
-  a dwell impression carrying that duration, which the ladder prices as a read-through.
+- Source journey: opening the paper records `open-site`; on return, away time ≥ 60s is sent as a
+  `read-through` event carrying that duration (never as a dwell), which the ladder prices above a
+  like.
   Re-entering the same slide does not create a second impression (one per session).
 - Optimistic reactions; rollback on failure with a toast, never a silent divergence.
 - No `useState` for server data, no `Effect.runPromise` in components, no `any`.

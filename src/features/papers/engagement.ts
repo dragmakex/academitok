@@ -39,28 +39,41 @@ const skipThresholdMs = 1_500
 /** Passive dwell stops accruing credit here. */
 const dwellCapMs = 30_000
 
-/** Away time after opening a source only counts from this point. */
+/** Time away at the source only counts as a read from this point. */
 const readThroughThresholdMs = 60_000
 
 /**
- * Scores one dwell impression. A minute away at the source is reported as a
- * dwell impression too, which is how the away-read is distinguished from
- * passive time on the page.
- * @param dwellMs - Measured visible or away time.
- * @returns Bounded dwell weight.
+ * Scores time spent on a slide. Credit stops at the cap, so a slide left open
+ * is worth what half a minute of attention is and never more: time on the
+ * slide cannot be told from a reader who walked away.
+ * @param dwellMs - Measured visible time.
+ * @returns A skip below the threshold, otherwise the bounded dwell weight.
  */
 export function dwellSignal(dwellMs: number): number {
   if (dwellMs < skipThresholdMs) {
     return engagementWeights.skip
   }
-  if (dwellMs >= readThroughThresholdMs) {
-    const extraMinutes = Math.min(
-      4,
-      (dwellMs - readThroughThresholdMs) / 60_000,
-    )
-    return engagementWeights.readThrough
-      + extraMinutes * engagementWeights.readThroughMinute
-  }
   return engagementWeights.dwell
     + engagementWeights.dwellSecond * Math.min(dwellCapMs, dwellMs) / 1_000
+}
+
+/** The most that time on one slide is worth, however often it was shown. */
+export const maxDwellSignal = dwellSignal(dwellCapMs)
+
+/**
+ * Scores a read at the source: the reader opened the paper, left for it and
+ * came back. A return inside a minute is a bounce and scores nothing.
+ * @param awayMs - Time between opening the source and returning.
+ * @returns The read-through weight, growing for four further minutes.
+ */
+export function readThroughSignal(awayMs: number): number {
+  if (awayMs < readThroughThresholdMs) {
+    return 0
+  }
+  const extraMinutes = Math.min(
+    4,
+    (awayMs - readThroughThresholdMs) / 60_000,
+  )
+  return engagementWeights.readThrough
+    + extraMinutes * engagementWeights.readThroughMinute
 }

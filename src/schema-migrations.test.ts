@@ -220,7 +220,11 @@ describe("0003 redrawn topics", { timeout: 15_000 }, () => {
     }
     await seed.close()
 
-    const migrated = await boot(dataDir, migrations)
+    // Only this migration: the ones appended after it are not its concern.
+    const migrated = await boot(
+      dataDir,
+      migrations.filter((migration) => migration.id <= "0003"),
+    )
     const client = new PGlite(dataDir)
     try {
       const papers = await client.query<{ id: string }>(
