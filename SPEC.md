@@ -133,7 +133,7 @@ none. `deploy/Caddyfile` keeps HSTS, `nosniff`, `X-Frame-Options`, `Referrer-Pol
 | `s` / rail bookmark                                 | save             | needs an account (§5.8); the bookmark prints blue; no notice            |
 | `h` / rail eye-slash                                | hide             | removes from feed, topic affinity penalty, Hidden notice with Undo (5s) |
 | `o` / the rail's "Read the paper" / swipe left      | open source      | new tab, `rel="noopener noreferrer"`, tracked; the sheet is no link     |
-| a tag pill on the sheet                             | narrow the deck  | a topic tag adds the topic, any other tag the keyword (§5.7)            |
+| a tag pill on the sheet                             | narrow the deck  | adds the specific tag to `tags`, never changing `topics` (§5.7)         |
 | `d` / nameplate menu                                | open desk drawer | focus trap, `Esc` closes                                                |
 | `?`                                                 | shortcut sheet   | focus trap, `Esc` closes, rows read the key table                       |
 
@@ -168,10 +168,10 @@ shown nothing.
 │ [≡]               AcademiTok               [▥]  │ desk opener · wordmark · saved papers
 ├─────────────────────────────────────────────────┤ heavy ink rule
 │  FOR YOU   TRENDING                   [FILTER·2] │ edition tabs · filter opener
-│  (AI ×) (LARGE LANGUAGE MODELS ×) CLEAR          │ only while narrowed (§5.7)
+│  (COMPUTER SCIENCE ×) (LARGE LANGUAGE MODELS ×) CLEAR │ only while narrowed (§5.7)
 ├─────────────────────────────────────────────────┤
 │  ┌───────────────────────────────────────────┐  │
-│  │ ARTIFICIAL INTELLIGENCE · 412 CIT · 6 MIN │  │ kicker, caps, 0.2em tracking
+│  │ COMPUTER SCIENCE · 412 CIT · 6 MIN        │  │ kicker, caps, 0.2em tracking
 │  │                                           │  │
 │  │ Scaling Sparse Mixture-of-Experts         │  │ display serif, ≤27ch, one screen
 │  │ Routing Without Token Collapse            │  │
@@ -180,7 +180,7 @@ shown nothing.
 │  │                                           │  │
 │  │ abstract, fitted to the height left       │  │ body, 1.45 leading
 │  │                                           │  │
-│  │ (HEALTH) (SPARSE ROUTING) (MOE)           │  │ tag pills, one line, never wraps
+│  │ (SPARSE ROUTING) (MOE) (AI)               │  │ tag pills, one line, never wraps
 │  └───────────────────────────────────────────┘  │ sheet: one centred column, 44rem
 │  ♥  ▢  ↑  ⊘  [↖]                       ⌃   ⌄    │ rail: like, save, share, hide, read; pager
 ├─────────────────────────────────────────────────┤ hairline under the rail
@@ -197,9 +197,10 @@ is here.
 - **Venue**: the journal or server the paper appeared in, printed by name under the byline
   (`Nature`, `arXiv`): no stamp, no standing claim. The pool still records whether the venue is in
   the CWTS core set (`established_journal`); the slide does not print it.
-- **Tags**: the topics the paper is filed under beyond the kicker, then up to ten keywords the
-  source assigned; ten tags in total, as pills clipped to one line so they never take height from the
-  abstract. In the deck each pill is a control that narrows the deck to its tag (§5.7).
+- **Tags**: up to ten specific, non-topic tags derived from the source's keywords and specific
+  primary subfield (never secondary broad topics and never any of the 27 broad topic names), as
+  pills clipped to one line so they never take height from the abstract. In the deck each pill is a
+  control that narrows the deck by tag (§5.7).
 - **Source link**: "Read the paper" in the rail and a swipe to the left are the only ways out. The sheet is
   read, not pressed: a tap on the abstract does nothing, a double tap likes. A clipping without a
   link that addresses the work prints no prompt, ignores the swipe and records no open.
@@ -314,11 +315,13 @@ of tags and a year range. A paper is in it when its primary topic is one of the 
 chosen: any) and none of the hidden ones, it carries one of the tags, compared without case (none
 chosen: any), and its year lies from the From year through the To year (either blank: open). The
 filter sheet edits a draft: Order (For you · Latest · Most cited, segmented; absent on trending,
-whose order is the edition), Topics (27 pills, any number), Hide topics (the same 27; choosing a
-topic in one list drops it from the other), From year and To year (four digits or blank; "Show
-papers" waits until both read as years in order), Tags (the ones picked up from papers), and
-reprints the deck once, on "Show papers". A tag pressed on a slide adds itself at once: a topic
-name as a topic (and no longer hidden), anything else as a keyword. The opener is a bare funnel at
+whose order is the edition), Topics (27 broad discipline pills, any number), Hide topics (the same
+27; choosing a topic in one list drops it from the other), From year and To year (four digits or
+blank; "Show papers" waits until both read as years in order), and Tags (specific non-topic tags
+that subdivide the chosen topics from the pool, merged with any tags picked from papers; up to ten
+selected at once), and reprints the deck once, on "Show papers". Topics and tags never overlap:
+`FeedTag` rejects every broad topic name, and a tag pressed on a slide only ever adds itself to
+`tags`, never changing `topics` or `excludedTopics`. The opener is a bare funnel at
 the trailing edge of the line under the nameplate: no word, no box, filled while anything narrows
 the deck. While it does, that line prints what narrows it as pills (order, topics, "No <topic>",
 tags, years as "2015-2020", "Since 2015", "Until 2015" or "2015"), each removing itself, plus
@@ -450,8 +453,11 @@ topic to find what they have not seen.
   the OpenAlex record that addresses the work. A bare host (`https://arxiv.org/`) is not a source
   and is skipped; the link is never invented.
 - Venue standing, tags and the publication day are read from the same record
-  (`primary_location.source`, `keywords`, `publication_date`). A pool window only ever holds dated
-  papers, so nothing dated ahead of today, or not dated at all, is offered.
+  (`primary_location.source`, `keywords`, `primary_topic.subfield`, `publication_date`). Paper tags
+  keep sanitized source keywords first plus the work's specific non-topic primary subfield when one
+  applies, up to ten distinct tags in total; broad navigation topic names are always excluded. A
+  pool window only ever holds dated papers, so nothing dated ahead of today, or not dated at all,
+  is offered.
 - A paper keeps six author names at most: the first five and the last, who in most fields leads
   the group. A work with no listed authors, or no venue, carries a placeholder to print
   (`unknownAuthors`, `unknownVenue`); the ranker never reads a placeholder as a shared author or
