@@ -34,8 +34,9 @@ export const topicSources: Readonly<Record<Topic, TopicSource>> = {
   Ecology: { subfields: [2303, 1105, 2302, 2309] },
   Economics: { fields: [20], subfields: [3303, 1803] },
   Education: { subfields: [3304] },
+  Energy: { fields: [21] },
   Engineering: {
-    fields: [22, 21],
+    fields: [22],
     subfields: [2305, 2311, 3313, 3311, 3307, 1502, 1507],
   },
   Environment: { subfields: [2310, 2312, 2308] },

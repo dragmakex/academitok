@@ -197,6 +197,7 @@ describe("0003 redrawn topics", { timeout: 15_000 }, () => {
     await paper("saved-law", "Political Science")
     await paper("seen-ecology", "Ecology")
     await paper("unread-astronomy", "Astronomy")
+    await paper("unread-engineering", "Engineering")
     await paper("curated-economics", "Economics", "curated")
     await seed.query(
       `INSERT INTO reactions (id, reader_id, paper_id, kind, active, created_at)

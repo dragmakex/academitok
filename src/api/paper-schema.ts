@@ -13,6 +13,7 @@ export const Topic = Schema.Literals([
   "Ecology",
   "Economics",
   "Education",
+  "Energy",
   "Engineering",
   "Environment",
   "Geology",
