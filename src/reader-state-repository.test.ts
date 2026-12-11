@@ -350,6 +350,66 @@ describe("ReaderStateRepository", () => {
     ])
   })
 
+  it("builds a reader's state from their newest showings and every mark that stands", async () => {
+    const dataDir = await mkdtemp(join(tmpdir(), "academitok-bounded-load-"))
+    directories.push(dataDir)
+
+    // First pass creates the tables the seed below writes into.
+    await runWithDatabase(dataDir, Effect.void)
+    const seeding = new PGlite(dataDir)
+    await seeding.exec(`
+      INSERT INTO impressions
+        (id, reader_id, paper_id, shown_at, dwell_ms, position, exploration)
+      SELECT 'shown-' || n, 'singleton', 'paper-' || n,
+        now() - n * interval '1 minute', NULL, 0, false
+      FROM generate_series(1, 600) AS n;
+      INSERT INTO reactions
+        (id, reader_id, paper_id, kind, active, created_at)
+      VALUES
+        ('liked-long-ago', 'singleton', 'old-favourite', 'like', true,
+          now() - interval '80 days'),
+        ('saved', 'singleton', 'shelf', 'bookmark', true,
+          now() - interval '3 days'),
+        ('unsaved', 'singleton', 'shelf', 'bookmark', false,
+          now() - interval '2 days'),
+        ('saved-again', 'singleton', 'shelf', 'bookmark', true,
+          now() - interval '1 day'),
+        ('liked', 'singleton', 'regret', 'like', true,
+          now() - interval '2 days'),
+        ('unliked', 'singleton', 'regret', 'like', false,
+          now() - interval '1 day');
+    `)
+    await seeding.close()
+
+    const state = await runWithDatabase(
+      dataDir,
+      Effect.gen(function*() {
+        const repository = yield* ReaderStateRepository
+        return yield* repository.load
+      }),
+    )
+    const shown = state
+      .reactions
+      .filter(({ kind }) => kind === "view")
+      .map(({ paperId }) => paperId)
+    const marks = state
+      .reactions
+      .filter(({ kind }) => kind !== "view")
+      .map(({ active, kind, paperId }) => ({ paperId, kind, active }))
+      .sort((left, right) => left.paperId.localeCompare(right.paperId))
+
+    // The showings are a bounded slice: the newest is there, the oldest not.
+    expect(shown).toContain("paper-1")
+    expect(shown).not.toContain("paper-600")
+    // A mark is not: however old or often toggled, it is there once, as it
+    // stands now.
+    expect(marks).toEqual([
+      { paperId: "old-favourite", kind: "like", active: true },
+      { paperId: "regret", kind: "like", active: false },
+      { paperId: "shelf", kind: "bookmark", active: true },
+    ])
+  })
+
   it("keeps two readers' saves and feed sessions apart", async () => {
     const dataDir = await mkdtemp(join(tmpdir(), "academitok-readers-"))
     directories.push(dataDir)

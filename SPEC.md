@@ -381,6 +381,10 @@ Retention: impressions 90 days, and with them a `read-through`, which carries ti
 other reaction forever; papers forever. The pool does not expire: it only grows, one stream page
 at a time (§7).
 
+A page reads a bounded slice of a reader's record, so its cost does not grow with their history:
+the newest 512 impressions, the newest 512 opens and reads at the source, and the newest state of
+every like, save, hide and onboarding pick.
+
 ## 7. Ingestion (`PaperCatalog` Effect service)
 
 - Sources: **OpenAlex** (primary, metadata + inverted abstract), **arXiv** (P2, atom feed),

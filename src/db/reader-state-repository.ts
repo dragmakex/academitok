@@ -34,6 +34,7 @@ import {
   isNull,
   lt,
   ne,
+  not,
   type SQL,
   sql,
 } from "drizzle-orm"
@@ -80,14 +81,14 @@ export type ReactionEvent = {
   readonly active: boolean
 }
 
+/** The rows one reader's state is rebuilt from: a bounded slice of their record. */
 type StoredState = {
   readonly profile: typeof readerProfilesTable.$inferSelect | undefined
-  readonly reactions: ReadonlyArray<
-    Pick<
-      typeof reactionsTable.$inferSelect,
-      "paperId" | "kind" | "active" | "createdAt" | "dwellMs"
-    >
-  >
+  /** The newest row of every like, save, hide and onboarding pick. */
+  readonly toggles: ReadonlyArray<StoredReaction>
+  /** The newest opens and reads at the source. */
+  readonly events: ReadonlyArray<StoredReaction>
+  /** The newest showings. */
   readonly impressions: ReadonlyArray<
     Pick<
       typeof impressionsTable.$inferSelect,
@@ -95,6 +96,12 @@ type StoredState = {
     >
   >
 }
+
+/** One stored reaction, as the state rebuild reads it. */
+type StoredReaction = Pick<
+  typeof reactionsTable.$inferSelect,
+  "paperId" | "kind" | "active" | "createdAt" | "dwellMs"
+>
 
 /** Storage calls made for the request's reader, whose id leads the arguments. */
 type ReaderOperations = {
@@ -208,6 +215,28 @@ const impressionTtlMs = 90 * 24 * 60 * 60 * 1000
  */
 export const impressionCutoff = (now: Date): Date =>
   new Date(now.getTime() - impressionTtlMs)
+
+/**
+ * Reactions that stand or are taken back: a like, a save, a hide, an
+ * onboarding pick. Only the newest row of each says anything, so one row per
+ * paper and kind is read back, however often it was toggled. Every other kind
+ * of reaction is an event and is read by recency.
+ */
+const toggleKinds = [
+  "like",
+  "bookmark",
+  "hide",
+  "onboard-keep",
+  "onboard-reject",
+] as const satisfies ReadonlyArray<ReactionKind>
+
+/**
+ * Newest impressions, and newest events, a reader's state is built from. The
+ * ranker reads the newest 256 papers of each sequence; a paper can be shown
+ * or opened more than once, so twice as many rows are fetched. A page's load
+ * therefore costs the same however long the reader's history is.
+ */
+const loadedRows = 512
 
 /**
  * Boot's teaser sweep (SPEC §7), run on every start and so not a migration.
@@ -365,17 +394,23 @@ function stateRows(
 
 /**
  * Reconstructs the ranker's reader state from normalized rows.
- * @param stored - Profile, reaction, and impression rows.
+ * @param stored - Profile, the newest state of each mark, and the newest
+ * events and impressions.
  * @returns Reader state for ranking, events newest first.
  */
 function storedStateToReaderState(stored: StoredState): ReaderState {
-  const reactions: Array<PaperReaction> = stored.reactions.map((reaction) => ({
-    paperId: reaction.paperId,
-    kind: reaction.kind,
-    active: reaction.active,
-    timestamp: reaction.createdAt.getTime(),
-    ...(reaction.dwellMs === null ? {} : { dwellMs: reaction.dwellMs }),
-  }))
+  const reactions: Array<PaperReaction> = []
+  for (const rows of [stored.toggles, stored.events]) {
+    for (const reaction of rows) {
+      reactions.push({
+        paperId: reaction.paperId,
+        kind: reaction.kind,
+        active: reaction.active,
+        timestamp: reaction.createdAt.getTime(),
+        ...(reaction.dwellMs === null ? {} : { dwellMs: reaction.dwellMs }),
+      })
+    }
+  }
   for (const impression of stored.impressions) {
     const seen = {
       paperId: impression.paperId,
@@ -621,7 +656,16 @@ function makeStorage<
       })
     },
     stored: async (readerId) => {
-      const [profile, reactions, impressions] = await Promise.all([
+      const reaction = {
+        paperId: reactionsTable.paperId,
+        kind: reactionsTable.kind,
+        active: reactionsTable.active,
+        createdAt: reactionsTable.createdAt,
+        dwellMs: reactionsTable.dwellMs,
+      }
+      const mine = eq(reactionsTable.readerId, readerId)
+      const isToggle = inArray(reactionsTable.kind, toggleKinds)
+      const [profile, toggles, events, impressions] = await Promise.all([
         db
           .select()
           .from(readerProfilesTable)
@@ -629,16 +673,25 @@ function makeStorage<
           .limit(1)
           .then(([row]) => row),
         db
-          .select({
-            paperId: reactionsTable.paperId,
-            kind: reactionsTable.kind,
-            active: reactionsTable.active,
-            createdAt: reactionsTable.createdAt,
-            dwellMs: reactionsTable.dwellMs,
-          })
+          .selectDistinctOn(
+            [reactionsTable.paperId, reactionsTable.kind],
+            reaction,
+          )
           .from(reactionsTable)
-          .where(eq(reactionsTable.readerId, readerId))
-          .orderBy(desc(reactionsTable.createdAt)),
+          .where(and(mine, isToggle))
+          .orderBy(
+            reactionsTable.paperId,
+            reactionsTable.kind,
+            desc(reactionsTable.createdAt),
+          ),
+        // Whatever is not a toggle is an event: a kind added later is read
+        // here by default, never silently left out.
+        db
+          .select(reaction)
+          .from(reactionsTable)
+          .where(and(mine, not(isToggle)))
+          .orderBy(desc(reactionsTable.createdAt))
+          .limit(loadedRows),
         db
           .select({
             paperId: impressionsTable.paperId,
@@ -647,9 +700,10 @@ function makeStorage<
           })
           .from(impressionsTable)
           .where(eq(impressionsTable.readerId, readerId))
-          .orderBy(desc(impressionsTable.shownAt)),
+          .orderBy(desc(impressionsTable.shownAt))
+          .limit(loadedRows),
       ])
-      return { profile, reactions, impressions }
+      return { profile, toggles, events, impressions }
     },
     legacyStateJson: () =>
       db
