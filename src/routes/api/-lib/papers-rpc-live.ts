@@ -4,6 +4,7 @@ import type {
   OnboardProfileInput,
   ReactToPaperInput,
   SaveProfileInput,
+  Topic,
   TrackPaperViewsInput,
 } from "@/api/paper-schema"
 import {
@@ -14,6 +15,7 @@ import {
 import {
   getRequestedFeedSnapshot,
   getSavedPapers,
+  getTopicTags,
   onboardReader,
   reactToPaper,
   saveReaderProfile,
@@ -32,6 +34,8 @@ export const createPaperRpcHandlers = Effect.succeed({
   papers_trackViews: ({ inputs }: { inputs: TrackPaperViewsInput }) =>
     trackPaperViews(inputs),
   papers_savedList: () => getSavedPapers,
+  papers_topicTags: ({ topics }: { topics: ReadonlyArray<Topic> }) =>
+    getTopicTags(topics),
   profile_onboard: ({ input }: { input: OnboardProfileInput }) =>
     onboardReader(input),
   auth_requestSignIn: ({ input }: { input: SignInRequestInput }) =>

@@ -336,6 +336,56 @@ export const migrations: ReadonlyArray<Migration> = [
     id: "0009",
     sql: `CREATE INDEX reactions_created_idx ON reactions (created_at);`,
   },
+  // Topics and tags are strictly separate filters. Strip any stored paper tag
+  // or remembered filter tag that names one of the 27 broad topics (or
+  // OpenAlex's "archeology" spelling) and remove case-variant duplicates while
+  // preserving first-seen order.
+  {
+    id: "0010",
+    sql: `
+      CREATE FUNCTION pg_temp.clean_specific_tags(labels jsonb)
+      RETURNS jsonb LANGUAGE sql AS $clean$
+        WITH trimmed AS (
+          SELECT btrim(value) AS tag,
+                 lower(btrim(value)) AS key,
+                 ordinality::int AS position
+          FROM jsonb_array_elements_text(labels) WITH ORDINALITY
+          WHERE btrim(value) <> ''
+            AND lower(btrim(value)) NOT IN (
+              'anthropology', 'archaeology', 'archeology', 'astronomy',
+              'biology', 'business', 'chemistry', 'climate',
+              'computer science', 'ecology', 'economics', 'education',
+              'energy', 'engineering', 'environment', 'geology', 'health',
+              'history', 'law', 'linguistics', 'mathematics', 'neuroscience',
+              'philosophy', 'physics', 'political science', 'psychology',
+              'religion', 'sociology'
+            )
+        ), first_seen AS (
+          SELECT DISTINCT ON (key) tag, position
+          FROM trimmed
+          ORDER BY key, position
+        )
+        SELECT coalesce(jsonb_agg(tag ORDER BY position), '[]'::jsonb)
+        FROM first_seen
+      $clean$;
+
+      UPDATE papers
+         SET tags = pg_temp.clean_specific_tags(tags)
+       WHERE jsonb_array_length(tags) > 0;
+
+      UPDATE accounts
+         SET deck_query = jsonb_set(
+           deck_query,
+           '{tags}',
+           pg_temp.clean_specific_tags(deck_query -> 'tags')
+         )
+       WHERE deck_query IS NOT NULL
+         AND jsonb_typeof(deck_query -> 'tags') = 'array'
+         AND jsonb_array_length(deck_query -> 'tags') > 0;
+
+      DROP FUNCTION pg_temp.clean_specific_tags(jsonb);
+    `,
+  },
 ]
 
 const createLedgerSql = `

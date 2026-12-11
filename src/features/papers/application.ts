@@ -15,6 +15,7 @@ import { ReaderStateRepository } from "@/db/reader-state-repository"
 import { feedPageSize, sourceCandidates } from "@/features/papers/catalog"
 import { CatalogRefresh } from "@/features/papers/catalog-refresh"
 import { engagementWeights } from "@/features/papers/engagement"
+import { sanitizeTags } from "@/features/papers/labels"
 import {
   buildFeedItems,
   buildFeedPage,
@@ -337,6 +338,55 @@ export const openingDeck = (edition: "for-you" | "trending") =>
       ? { ...deck, sort: "trending" as const }
       : deck
   })
+
+/** Specific tags offered per topic selection in the Filters sheet. */
+const maxTopicTags = 16
+
+/**
+ * Lists the most frequent specific tags that subdivide the given broad topics.
+ * Reads from the stored pool first and falls back to the frozen seed papers
+ * when the pool holds nothing for those topics yet.
+ * @param topics - Broad topics chosen in Filters.
+ * @returns Distinct specific tags, never overlapping any broad topic name.
+ */
+export const getTopicTags = (topics: ReadonlyArray<Topic>) =>
+  Effect
+    .gen(function*() {
+      if (topics.length === 0) {
+        return [] as ReadonlyArray<string>
+      }
+      const repository = yield* ReaderStateRepository
+      const pooled = yield* repository.topicTags(topics, maxTopicTags)
+      if (pooled.length > 0) {
+        return sanitizeTags(pooled, maxTopicTags)
+      }
+      const selected = new Set<string>(topics)
+      const counts = new Map<
+        string,
+        { readonly label: string; count: number }
+      >()
+      for (const paper of curatedPapers) {
+        if (!selected.has(paper.topics[0] ?? "")) {
+          continue
+        }
+        for (const tag of sanitizeTags(paper.tags)) {
+          const key = tag.toLowerCase()
+          const entry = counts.get(key)
+          if (entry !== undefined) {
+            entry.count += 1
+          } else {
+            counts.set(key, { label: tag, count: 1 })
+          }
+        }
+      }
+      return [...counts.values()]
+        .sort((left, right) =>
+          right.count - left.count || left.label.localeCompare(right.label)
+        )
+        .slice(0, maxTopicTags)
+        .map((entry) => entry.label)
+    })
+    .pipe(Effect.withSpan("papers.topicTags"))
 
 export const getSavedPapers = Effect
   .gen(function*() {

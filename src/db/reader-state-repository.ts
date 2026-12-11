@@ -7,6 +7,7 @@ import {
   type ReactToPaperInput,
   ReaderState,
   type SaveProfileInput,
+  type Topic,
   type TrackPaperViewInput,
 } from "@/api/paper-schema"
 import {
@@ -145,6 +146,10 @@ type SharedOperations = {
   readonly relatedPapers: (
     request: PoolRelated,
   ) => Promise<ReadonlyArray<Paper>>
+  readonly topicTags: (
+    topics: ReadonlyArray<Topic>,
+    limit?: number,
+  ) => Promise<ReadonlyArray<string>>
   readonly saveCatalogStream: (stream: CatalogStream) => Promise<void>
   readonly savedByReaders: (paperId: string) => Promise<number>
   readonly openedByReaders: (paperId: string) => Promise<number>
@@ -647,6 +652,7 @@ function makeStorage<
     papersByIds: pool.byIds,
     candidatePapers: pool.candidates,
     relatedPapers: pool.related,
+    topicTags: pool.topicTags,
     catalogStreams: pool.streams,
     saveCatalogStream: pool.saveStream,
     onboard: async (readerId, input) => {
@@ -990,6 +996,7 @@ function makeRepositoryService(storage: StateStorage) {
       papersByIds: forAll(storage.papersByIds),
       candidatePapers: forAll(storage.candidatePapers),
       relatedPapers: forAll(storage.relatedPapers),
+      topicTags: forAll(storage.topicTags),
       catalogStreams: forAll(storage.catalogStreams)(),
       saveCatalogStream: forAll(storage.saveCatalogStream),
       savedByReaders: forAll(storage.savedByReaders),

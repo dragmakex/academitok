@@ -881,6 +881,55 @@ describe("ReaderStateRepository", () => {
     })
   })
 
+  it("lists the most frequent specific tags for selected topics without broad topic overlap", async () => {
+    const dataDir = await mkdtemp(join(tmpdir(), "academitok-topic-tags-"))
+    directories.push(dataDir)
+    const tags = await runWithDatabase(
+      dataDir,
+      Effect.gen(function*() {
+        const repository = yield* ReaderStateRepository
+        yield* repository.savePapers([
+          {
+            ...pooledPaper("cs-1", ["Computer Science"], 100),
+            tags: [
+              "Computer Science",
+              "Economics",
+              "Large Language Models",
+              "Artificial Intelligence",
+            ],
+          },
+          {
+            ...pooledPaper("cs-2", ["Computer Science"], 90),
+            tags: ["large language models", "Robotics"],
+          },
+          {
+            ...pooledPaper("health-1", ["Health", "Physics"], 80),
+            tags: ["Health", "Economics", "Cancer Incidence", "Oncology"],
+          },
+        ])
+        return {
+          none: yield* repository.topicTags([]),
+          cs: yield* repository.topicTags(["Computer Science"]),
+          both: yield* repository.topicTags(["Computer Science", "Health"], 3),
+          emptyTopic: yield* repository.topicTags(["Astronomy"]),
+        }
+      }),
+    )
+
+    expect(tags.none).toEqual([])
+    expect(tags.cs).toEqual([
+      "Large Language Models",
+      "Artificial Intelligence",
+      "Robotics",
+    ])
+    expect(tags.both).toEqual([
+      "Large Language Models",
+      "Artificial Intelligence",
+      "Cancer Incidence",
+    ])
+    expect(tags.emptyTopic).toEqual([])
+  })
+
   it("offers the best papers of each topic a reader has not been shown", async () => {
     const dataDir = await mkdtemp(join(tmpdir(), "academitok-window-"))
     directories.push(dataDir)

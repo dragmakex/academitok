@@ -385,6 +385,70 @@ describe("0004 computing topics", { timeout: 15_000 }, () => {
   })
 })
 
+describe("0010 separate topic and tag boundaries", { timeout: 15_000 }, () => {
+  it("strips broad topic names and case duplicates from paper tags and remembered filters", async () => {
+    const dataDir = await temporaryDirectory()
+    await boot(dataDir, migrations.filter(({ id }) => id < "0010"))
+    const seed = new PGlite(dataDir)
+    const paper = (id: string, tags: ReadonlyArray<string>) =>
+      seed.query(
+        `INSERT INTO papers (id, title, abstract, year, venue, authors, topics,
+           tags, citations, site, source, is_open_access, fetched_at)
+         VALUES ($1, $1, '', 2024, '', '[]', '["Health"]'::jsonb,
+           $2::text::jsonb, 0, '', 'openalex', true, now())`,
+        [id, JSON.stringify(tags)],
+      )
+    await paper("mixed", [
+      "Economics",
+      " Cancer Incidence ",
+      "cancer incidence",
+      "Health",
+      "Archeology",
+      "Oncology",
+      "",
+    ])
+    await paper("only-topics", ["Economics", "Computer Science"])
+    await paper("clean", ["Generative AI", "Accounting"])
+    await seed.query(
+      `INSERT INTO accounts (id, email, reader_id, created_at, deck_query)
+       VALUES ('a', 'reader@example.com', 'r', now(), $1::text::jsonb)`,
+      [JSON.stringify({
+        topics: ["Health"],
+        excludedTopics: [],
+        tags: ["Economics", "Cancer Incidence", "cancer incidence", "Oncology"],
+        fromYear: null,
+        toYear: null,
+        sort: "recommended",
+      })],
+    )
+    await seed.close()
+
+    const migrated = await boot(
+      dataDir,
+      migrations.filter(({ id }) => id <= "0010"),
+    )
+    const client = new PGlite(dataDir)
+    try {
+      const papers = await client.query<{ id: string; tags: Array<string> }>(
+        "SELECT id, tags FROM papers ORDER BY id",
+      )
+      const account = await client.query<{ tags: Array<string> }>(
+        "SELECT deck_query -> 'tags' AS tags FROM accounts",
+      )
+
+      expect(migrated.run).toEqual(applied(["0010"]))
+      expect(papers.rows).toEqual([
+        { id: "clean", tags: ["Generative AI", "Accounting"] },
+        { id: "mixed", tags: ["Cancer Incidence", "Oncology"] },
+        { id: "only-topics", tags: [] },
+      ])
+      expect(account.rows[0]?.tags).toEqual(["Cancer Incidence", "Oncology"])
+    } finally {
+      await client.close()
+    }
+  })
+})
+
 describe("/api/ready", () => {
   it("does not answer OK when boot's migration fails", async () => {
     const dataDir = await temporaryDirectory()

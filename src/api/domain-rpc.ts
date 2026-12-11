@@ -16,6 +16,8 @@ import {
   FeedPage,
   FeedRequest,
   FeedSnapshot,
+  FeedTag,
+  FeedTopics,
   OnboardingResult,
   OnboardProfileInput,
   ReactionResult,
@@ -45,6 +47,10 @@ export class PapersRpc extends RpcGroup
     }),
     Rpc.make("savedList", {
       success: FeedPage,
+    }),
+    Rpc.make("topicTags", {
+      success: Schema.Array(FeedTag),
+      payload: { topics: FeedTopics },
     }),
   )
   .prefix("papers_")

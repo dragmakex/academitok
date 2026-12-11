@@ -13,6 +13,7 @@ import {
   getPaperFeedSnapshot,
   getRequestedFeedSnapshot,
   getSavedPapers,
+  getTopicTags,
   openingDeck,
   reactToPaper,
 } from "@/features/papers/application"
@@ -516,6 +517,54 @@ describe("papers application", () => {
     expect(known?.title).toBe(curated.title)
     expect(fromPool?.title).toBe("Pooled Only")
     expect(missing).toBeNull()
+  })
+
+  it("returns specific tags for selected topics from the pool or falls back to curated seed papers", async () => {
+    const dataDir = await mkdtemp(join(tmpdir(), "academitok-topic-tags-app-"))
+    directories.push(dataDir)
+    const curated = curatedPapers[0]
+    if (curated === undefined) {
+      throw new Error("missing curated paper fixture")
+    }
+
+    const result = await runFeed(
+      dataDir,
+      Effect.gen(function*() {
+        const repository = yield* ReaderStateRepository
+        const emptySelection = yield* getTopicTags([])
+        // Cold pool falls back to curated papers filed under Computer Science.
+        const fromSeed = yield* getTopicTags(["Computer Science"])
+        const emptyTopic = yield* getTopicTags(["Archaeology"])
+
+        yield* repository.savePapers([
+          {
+            ...curated,
+            id: "pool-health-1",
+            topics: ["Health", "Economics"],
+            tags: ["Health", "Cancer Incidence", "Oncology"],
+          },
+          {
+            ...curated,
+            id: "pool-health-2",
+            topics: ["Health"],
+            tags: ["cancer incidence", "Epidemiology"],
+          },
+        ])
+        const fromPool = yield* getTopicTags(["Health"])
+
+        return { emptySelection, fromSeed, emptyTopic, fromPool }
+      }),
+    )
+
+    expect(result.emptySelection).toEqual([])
+    expect(result.fromSeed).toContain("large language models")
+    expect(result.fromSeed).not.toContain("Computer Science")
+    expect(result.emptyTopic).toEqual([])
+    expect(result.fromPool).toEqual([
+      "Cancer Incidence",
+      "Epidemiology",
+      "Oncology",
+    ])
   })
 
   it("toggles desk reactions but keeps open-site as an append-only signal", () => {

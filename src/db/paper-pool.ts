@@ -5,7 +5,12 @@
  * fetches deeper only when what lies below runs thin.
  */
 
-import type { Paper, Topic, TopicFilter } from "@/api/paper-schema"
+import {
+  type Paper,
+  type Topic,
+  type TopicFilter,
+  topicNameKeys,
+} from "@/api/paper-schema"
 import { catalogStreamsTable, papersTable } from "@/db/schema"
 import type { DeckFilter, ReaderTaste } from "@/features/papers/recommendation"
 import type { CatalogOrder } from "@/lib/openalex"
@@ -411,6 +416,43 @@ export function makePaperPool<
           .orderBy(desc(papersTable.citations), asc(papersTable.id))
           .limit(Math.min(200, request.limit)),
       )
+    },
+
+    /**
+     * Reads the most frequent specific tags carried by pooled papers filed
+     * under the requested primary topics. Broad topic names are always excluded
+     * so topic and tag filters never overlap.
+     * @param topics - Primary topics to divide into specific tags.
+     * @param limit - Maximum number of tags to return.
+     * @returns Specific tags ordered by frequency, then alphabetically.
+     */
+    topicTags: async (
+      topics: ReadonlyArray<Topic>,
+      limit = 16,
+    ): Promise<ReadonlyArray<string>> => {
+      if (topics.length === 0 || limit <= 0) {
+        return []
+      }
+      const rows = await db
+        .select({ tag: sql<string>`min(btrim(kept.tag))` })
+        .from(papersTable)
+        .innerJoin(
+          sql`LATERAL jsonb_array_elements_text(${papersTable.tags}) AS kept(tag)`,
+          sql`true`,
+        )
+        .where(and(
+          inArray(papersTable.primaryTopic, topics),
+          sql`btrim(kept.tag) <> ''`,
+          sql`lower(btrim(kept.tag)) NOT IN (
+            SELECT jsonb_array_elements_text(${
+            JSON.stringify(topicNameKeys)
+          }::jsonb)
+          )`,
+        ))
+        .groupBy(sql`lower(btrim(kept.tag))`)
+        .orderBy(desc(sql`count(*)`), asc(sql`lower(btrim(kept.tag))`))
+        .limit(limit)
+      return rows.map((row) => row.tag)
     },
 
     /**
