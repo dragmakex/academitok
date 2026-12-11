@@ -89,8 +89,8 @@ const among = (ids: ReadonlyArray<string>) =>
  * of theirs on record. It is one index probe per paper read, so a showing
  * never travels to the application and back. What the reader has marked is
  * not looked up here: the caller holds that list and names it in `excluded`.
- * A second probe, through the reader's reactions, cost more to plan on every
- * read than the read itself cost to run.
+ * A second probe, through the reader's reactions, was measured: it multiplied
+ * the time to plan every read by five.
  * @param readerId - The reader.
  * @returns A condition on `papers.id`.
  */

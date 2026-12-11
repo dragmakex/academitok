@@ -98,3 +98,31 @@ press "Continue" (or Escape) first, or every Keep click lands on the dialog.
   in `/tmp` on a spare port is enough to run `scripts/bench-feed.ts --database-url …` against the
   storage production uses. Bun cannot count allocations; build the script for Node
   (`bun build --target=node --packages=external`) and it samples them with V8's heap profiler.
+- 2026-12-11: `EXPLAIN (ANALYZE)` reads the clock twice per row per node, so a node rescanned
+  hundreds of times looks several times dearer than it is. `EXPLAIN (ANALYZE, TIMING OFF)` still
+  reports Planning Time and Execution Time; to apportion a statement's cost, run variants of it
+  uninstrumented, round-robin, and compare medians.
+- 2026-12-11: PGlite plans a statement on every execution. A pool read with a nested
+  `NOT EXISTS` over `reactions` took about 0.3 ms to plan against 0.06 ms without it, four times
+  a page. Ids the application already holds cost almost nothing to plan as one JSON list. For
+  the reader's impressions a per-row `NOT EXISTS` probe beat a hashed `NOT IN (SELECT …)` for
+  every reader measured.
+- 2026-12-11: A base-against-head benchmark needs no second worktree:
+  `git archive <sha> | tar -x -C /tmp/x`, link this checkout's `node_modules` into it, and run
+  `scripts/bench-feed.ts` there (12 s). With `--golden` on both sides it is a byte-level check
+  that a query change serves the same feed. A Postgres 14 cluster made with `--locale=C` writes
+  the same golden file as PGlite.
+- 2026-12-11: `validate`'s coverage figure is taken over 148 statements in all, so its 99% says
+  nothing about the ranker, the repository or the catalog; what covers a change there is the
+  tests written for it.
+- 2026-12-11: Drizzle 0.45's `inArray` takes a `ReadonlyArray`, `notInArray` a mutable array
+  only; `not(inArray(column, values))` avoids the copy.
+- 2026-12-11: oxlint here wants a helper that captures nothing at module scope
+  (`unicorn/consistent-function-scoping`), and a function with a doc block to document every
+  parameter and its return (`jsdoc/require-param`); the test files' module-level helpers carry
+  no doc block.
+- 2026-12-11: `vi.useFakeTimers({ toFake: ["Date"] })` with `vi.setSystemTime` moves the
+  repository's clock while PGlite keeps working, so retention can be tested in one runtime
+  without ageing rows through SQL.
+- 2026-12-11: Booting against Postgres prints nine NOTICEs (`column … already exists,
+  skipping`) through postgres.js's default `onnotice`: the boot DDL re-adding base columns.
