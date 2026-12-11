@@ -69,8 +69,8 @@ const kernelShares = { topics: 0.4, content: 0.4, byline: 0.2 } as const
 const vectorTerms = 24
 
 /**
- * Papers outside the topics a reader chose keep this share of their score, as
- * X discounts posts from accounts the viewer does not follow.
+ * Papers outside the topics a reader follows keep this share of their score,
+ * as X discounts posts from accounts the viewer does not follow.
  */
 const outOfNetworkFactor = 0.75
 
@@ -726,21 +726,18 @@ function evidenceFor(
 }
 
 /**
- * Names the topics a reader follows: the ones they chose, then the ones their
- * engagement points to. The feed sources extra candidates from these, as X
- * sources in-network posts from the accounts a viewer follows.
- * @param state - Reader state, events newest first.
- * @param history - Metadata of the papers the reader acted on.
- * @param now - Current time.
+ * Names the topics a reader follows, given their impressions: the ones they
+ * chose, then the ones their engagement points to.
+ * @param state - Reader state.
+ * @param sequence - The reader's impressions.
  * @returns At most three topics, strongest first.
  */
-export function followedTopics(
+function followedFrom(
   state: ReaderState,
-  history: ReadonlyArray<Paper>,
-  now: number,
+  sequence: ReadonlyArray<Impression>,
 ): ReadonlyArray<Topic> {
   const strength = new Map<Topic, number>()
-  for (const impression of actionSequence(state, history, now)) {
+  for (const impression of sequence) {
     const [topic] = impression.paper.topics
     if (impression.value >= engagedValue && topic !== undefined) {
       strength.set(
@@ -755,6 +752,24 @@ export function followedTopics(
 
   return [...new Set([...(state.profile?.interests ?? []), ...learned])]
     .slice(0, followedTopicCount)
+}
+
+/**
+ * Names the topics a reader follows: the ones they chose, then the ones their
+ * engagement points to. The feed sources extra candidates from these, as X
+ * sources in-network posts from the accounts a viewer follows, and the ranker
+ * discounts what lies outside them.
+ * @param state - Reader state, events newest first.
+ * @param history - Metadata of the papers the reader acted on.
+ * @param now - Current time.
+ * @returns At most three topics, strongest first.
+ */
+export function followedTopics(
+  state: ReaderState,
+  history: ReadonlyArray<Paper>,
+  now: number,
+): ReadonlyArray<Topic> {
+  return followedFrom(state, actionSequence(state, history, now))
 }
 
 /**
@@ -810,7 +825,8 @@ function diversifyAuthors(
  * its standing. A prediction below zero is squeezed into
  * `(0, negativeScoreCeiling)` in order, so every score is positive and a
  * multiplier can only lower it (X's `offset_score`). Papers outside the topics
- * the reader chose are then discounted, and repeated authors attenuated.
+ * the reader follows are then discounted, and repeated authors attenuated. A
+ * reader who follows nothing yet is discounted nowhere.
  * @param state - Reader state, events newest first.
  * @param papers - Candidate papers.
  * @param filter - The deck's topics and keywords; papers outside it are dropped.
@@ -830,9 +846,10 @@ export function buildFeedItems(
   now: number = Date.now(),
 ): ReadonlyArray<FeedItem> {
   const institution: Institution = state.profile?.institution ?? "Guest"
-  const chosen = new Set(state.profile?.interests ?? [])
   const active = activeState(state)
   const sequence = actionSequence(state, history, now)
+  // The same topics the feed sources deeper: one definition of in-network.
+  const followed: ReadonlySet<Topic> = new Set(followedFrom(state, sequence))
   const idf = inverseDocumentFrequencies([
     ...papers,
     ...sequence.map((impression) => impression.paper),
@@ -859,8 +876,8 @@ export function buildFeedItems(
           / -engagementWeights.hide
           * negativeScoreCeiling
         : predicted + negativeScoreCeiling
-      const inNetwork = chosen.size === 0
-        || paper.topics.some((topic) => chosen.has(topic))
+      const inNetwork = followed.size === 0
+        || paper.topics.some((topic) => followed.has(topic))
 
       return {
         paper,

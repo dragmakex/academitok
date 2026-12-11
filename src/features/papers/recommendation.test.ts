@@ -314,6 +314,27 @@ describe("value model", () => {
     expect(scores.get("filed-under")).toBeCloseTo(scores.get("chosen") ?? 0)
   })
 
+  it("discounts papers outside the topics a reader's engagement points to", () => {
+    const liked = paperFixture("liked", "quantum lattice", {
+      topics: ["Physics"],
+    })
+    const outside = paperFixture("outside", "basalt strata", {
+      topics: ["Geology"],
+    })
+    // Nothing links the two papers, so only the discount can part the scores.
+    const forStranger = scoresFor([], [outside], [])
+    const forPhysicist = scoresFor(
+      [did("liked", "view"), did("liked", "like")],
+      [outside],
+      [liked],
+    )
+
+    expect(
+      (forPhysicist.get("outside") ?? 0) / (forStranger.get("outside") ?? 1),
+    )
+      .toBeCloseTo(0.75)
+  })
+
   it("attenuates an author's later papers so one group cannot hold the top", () => {
     const prolific = { authors: ["Prolific Author", "A Colleague"] }
     const ranked = ids(buildFeedItems(
