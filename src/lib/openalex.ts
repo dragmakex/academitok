@@ -43,7 +43,7 @@ const workFields = [
   .join(",")
 
 /** Works the feed can print: English research papers that carry an abstract. */
-const printableWorks =
+export const printableWorks =
   "is_paratext:false,language:en,has_abstract:true,type:article|preprint"
 
 /**
