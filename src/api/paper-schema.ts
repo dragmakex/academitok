@@ -161,6 +161,62 @@ export type FeedPage = typeof FeedPage.Type
 export const FeedOrigin = Schema.Literals(["pool", "live", "seed"])
 export type FeedOrigin = typeof FeedOrigin.Type
 
+/** A source keyword a reader narrows the deck to, compared without case. */
+export const FeedTag = Schema.NonEmptyString.check(Schema.isMaxLength(120))
+export type FeedTag = typeof FeedTag.Type
+
+/** A publication year a deck can start or end at. */
+export const FeedYear = Schema.Number.check(
+  Schema.isInt(),
+  Schema.isBetween({ minimum: 1000, maximum: 9999 }),
+)
+export type FeedYear = typeof FeedYear.Type
+
+const FeedTopics = Schema.Array(Topic).check(
+  Schema.isMaxLength(Topic.literals.length),
+  Schema.isUnique(),
+)
+
+/**
+ * One deck: which papers it holds and in what order. A paper is in the deck
+ * when its primary topic is one of `topics` (none chosen: any topic) and none
+ * of `excludedTopics`, it carries one of `tags` (none chosen: any keyword),
+ * and it was published from `fromYear` through `toYear` (null: unbounded).
+ */
+export const FeedQuery = Schema
+  .Struct({
+    topics: FeedTopics,
+    excludedTopics: FeedTopics,
+    tags: Schema.Array(FeedTag).check(
+      Schema.isMaxLength(10),
+      Schema.isUnique(),
+    ),
+    fromYear: Schema.NullOr(FeedYear),
+    toYear: Schema.NullOr(FeedYear),
+    sort: FeedSort,
+  })
+  .check(
+    Schema.makeFilter<{
+      readonly fromYear: number | null
+      readonly toYear: number | null
+    }>(
+      ({ fromYear, toYear }) =>
+        fromYear === null || toYear === null || fromYear <= toYear,
+      { expected: "a year range that does not end before it starts" },
+    ),
+  )
+export type FeedQuery = typeof FeedQuery.Type
+
+/** The front page's deck: every topic, every keyword, ranked for the reader. */
+export const frontPageQuery: FeedQuery = {
+  topics: [],
+  excludedTopics: [],
+  tags: [],
+  fromYear: null,
+  toYear: null,
+  sort: "recommended",
+}
+
 export const FeedSnapshot = Schema.Struct({
   origin: FeedOrigin,
   /** True when the page was served from a shared `edition`, not ranked. */
@@ -170,42 +226,13 @@ export const FeedSnapshot = Schema.Struct({
   /** Other readers who liked each clipping on the page, by paper id. */
   alsoLikedBy: Schema.Record(Schema.String, Schema.Number),
   profile: Schema.NullOr(ReaderProfile),
-  /** Topics the page is narrowed to; none is every topic. */
-  selectedTopics: Schema.Array(Topic),
-  /** Source keywords the page is narrowed to; none is every paper. */
-  selectedTags: Schema.Array(Schema.String),
-  selectedSort: FeedSort,
+  /** The deck the page belongs to, as it was asked for. */
+  query: FeedQuery,
   items: Schema.Array(FeedItem),
   nextCursor: Schema.NullOr(FeedCursor),
   exploration: Schema.Number,
 })
 export type FeedSnapshot = typeof FeedSnapshot.Type
-
-/** A source keyword a reader narrows the deck to, compared without case. */
-export const FeedTag = Schema.NonEmptyString.check(Schema.isMaxLength(120))
-export type FeedTag = typeof FeedTag.Type
-
-/**
- * One deck: which papers it holds and in what order. A paper is in the deck
- * when its primary topic is one of `topics` (none chosen: any topic) and it
- * carries one of `tags` (none chosen: any keyword).
- */
-export const FeedQuery = Schema.Struct({
-  topics: Schema.Array(Topic).check(
-    Schema.isMaxLength(Topic.literals.length),
-    Schema.isUnique(),
-  ),
-  tags: Schema.Array(FeedTag).check(Schema.isMaxLength(10), Schema.isUnique()),
-  sort: FeedSort,
-})
-export type FeedQuery = typeof FeedQuery.Type
-
-/** The front page's deck: every topic, every keyword, ranked for the reader. */
-export const frontPageQuery: FeedQuery = {
-  topics: [],
-  tags: [],
-  sort: "recommended",
-}
 
 /** Paper ids pinned for a shared edition; one page at most. */
 export const EditionIds = Schema.Array(Schema.String).check(

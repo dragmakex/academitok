@@ -361,7 +361,7 @@ describe("feed filters and orders", () => {
     expect(ids(buildFeedItems(
       stranger,
       papers,
-      { topics: ["Health"], tags: [] },
+      { ...everyPaper, topics: ["Health"] },
       "recommended",
     )))
       .toEqual(["health-first"])
@@ -392,7 +392,11 @@ describe("feed filters and orders", () => {
       ids(buildFeedItems(
         stranger,
         papers,
-        { topics, tags: ["LARGE language models", "Clinical Trials"] },
+        {
+          ...everyPaper,
+          topics,
+          tags: ["LARGE language models", "Clinical Trials"],
+        },
         "citations",
       ))
 
@@ -403,10 +407,38 @@ describe("feed filters and orders", () => {
     expect(ids(buildFeedItems(
       stranger,
       papers,
-      { topics: ["AI", "Physics"], tags: [] },
+      { ...everyPaper, topics: ["AI", "Physics"] },
       "citations",
     )))
       .toHaveLength(3)
+  })
+
+  it("leaves out papers filed under a hidden topic or outside the years", () => {
+    const papers = [
+      paperFixture("ai-2019", "one", { topics: ["AI"], year: 2019 }),
+      paperFixture("ai-2022", "two", { topics: ["AI"], year: 2022 }),
+      paperFixture("physics-2020", "three", {
+        topics: ["Physics", "AI"],
+        year: 2020,
+      }),
+      paperFixture("health-2025", "four", { topics: ["Health"], year: 2025 }),
+    ]
+    const deck = (filter: Partial<typeof everyPaper>) =>
+      new Set(ids(buildFeedItems(
+        stranger,
+        papers,
+        { ...everyPaper, ...filter },
+        "citations",
+      )))
+
+    expect(deck({ excludedTopics: ["Physics"] }))
+      .toEqual(new Set(["ai-2019", "ai-2022", "health-2025"]))
+    expect(deck({ fromYear: 2020, toYear: 2022 }))
+      .toEqual(new Set(["ai-2022", "physics-2020"]))
+    expect(deck({ fromYear: 2022 }))
+      .toEqual(new Set(["ai-2022", "health-2025"]))
+    expect(deck({ toYear: 2019 })).toEqual(new Set(["ai-2019"]))
+    expect(deck({ topics: ["AI"], excludedTopics: ["AI"] })).toEqual(new Set())
   })
 
   it("honours the latest and most-cited orders through a page", () => {

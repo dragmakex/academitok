@@ -296,11 +296,7 @@ export const onboardReaderAtom = runtime.fn<OnboardProfileInput>()(
     // Print the edition the reader onboarded on, not always the front page.
     const current = get(dashboardSnapshotAtom)
     const query = current._tag === "Success"
-      ? {
-        topics: current.value.selectedTopics,
-        tags: current.value.selectedTags,
-        sort: current.value.selectedSort,
-      }
+      ? current.value.query
       : frontPageQuery
     const snapshot = yield* api.snapshot({ query, cursor: null })
     replaceDashboardSnapshot(get, snapshot)

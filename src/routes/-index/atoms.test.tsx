@@ -1,4 +1,8 @@
-import type { FeedItem, FeedSnapshot } from "@/api/paper-schema"
+import {
+  type FeedItem,
+  type FeedSnapshot,
+  frontPageQuery,
+} from "@/api/paper-schema"
 import { curatedPapers } from "@/data/papers"
 import { Notice } from "@/design-system/components/Notice"
 import { reactionFailureNotice } from "@/lib/feed-analytics"
@@ -63,9 +67,7 @@ test("the edition a page was rendered with is kept, not fetched over", async () 
     alsoKeptBy: {},
     alsoLikedBy: {},
     profile: { name: "Guest Reader", institution: "Guest", interests: [] },
-    selectedTopics: [],
-    selectedTags: [],
-    selectedSort: "trending",
+    query: { ...frontPageQuery, sort: "trending" },
     items: [],
     nextCursor: null,
     exploration: 0,
@@ -84,7 +86,7 @@ test("the edition a page was rendered with is kept, not fetched over", async () 
 
   // Fetching on mount would replace the trending deck with the front page.
   expect(rpc.snapshots).toBe(0)
-  expect(shown._tag === "Success" ? shown.value.selectedSort : shown._tag)
+  expect(shown._tag === "Success" ? shown.value.query.sort : shown._tag)
     .toBe("trending")
 })
 

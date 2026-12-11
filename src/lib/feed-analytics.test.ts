@@ -1,6 +1,6 @@
 // @vitest-environment node
 
-import type { FeedSnapshot } from "@/api/paper-schema"
+import { type FeedSnapshot, frontPageQuery } from "@/api/paper-schema"
 import { curatedPapers } from "@/data/papers"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import {
@@ -44,9 +44,7 @@ const snapshotWith = (
   alsoKeptBy: {},
   alsoLikedBy: {},
   profile: null,
-  selectedTopics: [],
-  selectedTags: [],
-  selectedSort: "recommended",
+  query: frontPageQuery,
   items: papers.map((paper) => ({
     paper,
     score: 0,

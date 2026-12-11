@@ -493,11 +493,9 @@ export function App() {
   const endSwipeCoach = useCallback(() => setSwipeCoach(false), [])
   const touch = useMedia(media.coarse)
   const [origin, setOrigin] = useState("")
-  const [query, setQuery] = useState<FeedQuery>({
-    topics: snapshot?.selectedTopics ?? frontPageQuery.topics,
-    tags: snapshot?.selectedTags ?? frontPageQuery.tags,
-    sort: snapshot?.selectedSort ?? frontPageQuery.sort,
-  })
+  const [query, setQuery] = useState<FeedQuery>(
+    snapshot?.query ?? frontPageQuery,
+  )
   const trending = query.sort === "trending"
   const menu: MastheadMenu = {
     open: drawerOpen,
@@ -786,7 +784,13 @@ export function App() {
   const narrowTo = (tag: string) => {
     if (isTopic(tag)) {
       if (!query.topics.includes(tag)) {
-        changeQuery({ ...query, topics: [...query.topics, tag] })
+        changeQuery({
+          ...query,
+          topics: [...query.topics, tag],
+          excludedTopics: query.excludedTopics.filter((hidden) =>
+            hidden !== tag
+          ),
+        })
       }
       return
     }
@@ -816,6 +820,17 @@ export function App() {
           topics: query.topics.filter((chosen) => chosen !== topic),
         }),
     })),
+    ...query.excludedTopics.map((topic) => ({
+      key: `excluded:${topic}`,
+      label: `No ${topic}`,
+      onRemove: () =>
+        changeQuery({
+          ...query,
+          excludedTopics: query.excludedTopics.filter((hidden) =>
+            hidden !== topic
+          ),
+        }),
+    })),
     ...query.tags.map((tag) => ({
       key: `tag:${tag}`,
       label: tag,
@@ -825,6 +840,17 @@ export function App() {
           tags: query.tags.filter((chosen) => chosen !== tag),
         }),
     })),
+    ...(query.fromYear === null && query.toYear === null ? [] : [{
+      key: "years",
+      label: query.toYear === null
+        ? `Since ${query.fromYear}`
+        : query.fromYear === null
+        ? `Until ${query.toYear}`
+        : query.fromYear === query.toYear
+        ? `${query.fromYear}`
+        : `${query.fromYear}–${query.toYear}`,
+      onRemove: () => changeQuery({ ...query, fromYear: null, toYear: null }),
+    }]),
   ]
   const unfiltered: FeedQuery = {
     ...frontPageQuery,
@@ -940,13 +966,9 @@ export function App() {
           // reader had scrolled the last one.
           <FeedDeck
             ref={deckRef}
-            deckKey={deck === undefined ? deckState : [
-              deckState,
-              deck.selectedSort,
-              ...deck.selectedTopics,
-              ...deck.selectedTags,
-            ]
-              .join("\n")}
+            deckKey={deck === undefined
+              ? deckState
+              : `${deckState}\n${JSON.stringify(deck.query)}`}
             announcement={deck === undefined ? undefined : announcement}
             menu={menu}
             nav={nav}

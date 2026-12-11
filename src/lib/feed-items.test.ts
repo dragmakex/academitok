@@ -1,4 +1,4 @@
-import type { FeedItem } from "@/api/paper-schema"
+import { type FeedItem, frontPageQuery } from "@/api/paper-schema"
 import { curatedPapers } from "@/data/papers"
 import { appendPaperPage, removeItemAt, restoreItem } from "@/lib/feed-items"
 import { describe, expect, it } from "vitest"
@@ -60,9 +60,7 @@ describe("appendPaperPage", () => {
       a: 3,
     } as Record<string, number>,
     profile: null,
-    selectedTopics: [],
-    selectedTags: [],
-    selectedSort: "recommended",
+    query: frontPageQuery,
     stats: {
       total: 0,
       openAccess: 0,

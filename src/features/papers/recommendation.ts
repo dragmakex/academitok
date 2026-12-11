@@ -365,29 +365,41 @@ export function holdsReaction(
   return (kind === "like" ? active.liked : active.bookmarked).has(paperId)
 }
 
-/** What one deck holds: its topics and source keywords, none meaning any. */
-export type DeckFilter = Pick<FeedQuery, "topics" | "tags">
+/** What one deck holds: everything a `FeedQuery` asks for but its order. */
+export type DeckFilter = Omit<FeedQuery, "sort">
 
 /** A deck of every paper, as a shared edition or the saved shelf is ranked. */
-export const everyPaper: DeckFilter = { topics: [], tags: [] }
+export const everyPaper: DeckFilter = {
+  topics: [],
+  excludedTopics: [],
+  tags: [],
+  fromYear: null,
+  toYear: null,
+}
 
 /**
  * Builds a deck's membership test once, so the keywords are folded to lower
  * case once rather than per paper.
- * @param filter - The deck's topics and keywords.
+ * @param filter - The deck's topics, keywords and years.
  * @returns Whether a paper belongs: its primary topic is one of the topics
- * (none: any) and one of its keywords matches one of the tags without case
- * (none: any).
+ * (none: any) and not an excluded one, one of its keywords matches one of the
+ * tags without case (none: any), and its year lies in the deck's years.
  */
 export function deckMembership(
   filter: DeckFilter,
 ): (paper: Paper) => boolean {
   const topics: ReadonlySet<string> = new Set(filter.topics)
+  const excluded: ReadonlySet<string> = new Set(filter.excludedTopics)
   const tags = new Set(filter.tags.map((tag) => tag.toLowerCase()))
+  const from = filter.fromYear ?? -Infinity
+  const to = filter.toYear ?? Infinity
   return (paper) =>
     (topics.size === 0 || topics.has(paper.topics[0] ?? ""))
+    && !excluded.has(paper.topics[0] ?? "")
     && (tags.size === 0
       || paper.tags.some((tag) => tags.has(tag.toLowerCase())))
+    && paper.year >= from
+    && paper.year <= to
 }
 
 /**

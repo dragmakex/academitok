@@ -156,9 +156,12 @@ export function trackFeedPageEvent(
     item_count: ids.length,
     duplicate_count: ids.length - new Set(ids).size,
     exploration_count: snapshot.exploration,
-    topics: snapshot.selectedTopics,
-    tags: snapshot.selectedTags,
-    sort: snapshot.selectedSort,
+    topics: snapshot.query.topics,
+    excluded_topics: snapshot.query.excludedTopics,
+    tags: snapshot.query.tags,
+    from_year: snapshot.query.fromYear,
+    to_year: snapshot.query.toYear,
+    sort: snapshot.query.sort,
     cold_start: snapshot.profile === null,
   })
 }

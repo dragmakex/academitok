@@ -103,13 +103,8 @@ export const getPaperFeedSnapshot = (request: FeedRequest) =>
       const { sort, tags, topics } = request.query
       const history = yield* knownPapers(sequencePaperIds(state))
 
-      // What every page says about the reader it was built for.
-      const reader = {
-        profile: state.profile,
-        selectedTopics: topics,
-        selectedTags: tags,
-        selectedSort: sort,
-      }
+      // What every page says about the reader and deck it was built for.
+      const reader = { profile: state.profile, query: request.query }
 
       // A shared edition is served as it was shared: no sourcing, no paging.
       if (request.edition !== undefined) {
@@ -150,9 +145,7 @@ export const getPaperFeedSnapshot = (request: FeedRequest) =>
       ])
 
       const sourced = yield* sourceCandidates({
-        topics,
-        tags,
-        sort,
+        query: request.query,
         followed: followedTopics(state, history, now),
         excluded: [...excluded],
         landing: request.cursor === null,

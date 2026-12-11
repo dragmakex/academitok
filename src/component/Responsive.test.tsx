@@ -1,4 +1,4 @@
-import { Topic } from "@/api/paper-schema"
+import { frontPageQuery, Topic } from "@/api/paper-schema"
 import { DeckNav } from "@/design-system/components/DeckNav"
 import { FeedDeck } from "@/design-system/components/FeedDeck"
 import { IconButton } from "@/design-system/components/IconButton"
@@ -259,6 +259,7 @@ for (const trending of [false, true]) {
       <FilterSheet
         open
         query={{
+          ...frontPageQuery,
           topics: ["AI"],
           tags,
           sort: trending ? "trending" : "recommended",
@@ -334,8 +335,7 @@ for (const trending of [false, true]) {
       await clear.click()
       await show.click()
       expect(onApply).toHaveBeenLastCalledWith({
-        topics: [],
-        tags: [],
+        ...frontPageQuery,
         sort: trending ? "trending" : "recommended",
       })
     }
@@ -352,7 +352,7 @@ test("filter labels and pinned actions survive 200 percent reader text", async (
   await render(
     <FilterSheet
       open
-      query={{ topics: [], tags, sort: "recommended" }}
+      query={{ ...frontPageQuery, tags }}
       trending={false}
       onApply={noop}
       onClose={noop}

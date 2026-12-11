@@ -96,26 +96,76 @@ export type Candidates = {
 }
 
 /**
+ * Names the streams a deck reads, main stream first. A stream that holds only
+ * recent work cannot supply years before its window, so a deck asking for
+ * them reads the all-time most-cited stream in its place.
+ * @param query - Requested deck.
+ * @param now - Current time.
+ * @returns The streams to read, each once.
+ */
+function ordersFor(
+  query: FeedQuery,
+  now: number,
+): ReadonlyArray<CatalogOrder> {
+  const orders = streamsBySort[query.sort]
+  if (query.fromYear === null && query.toYear === null) {
+    return orders
+  }
+  const start = query.fromYear === null ? "" : `${query.fromYear}-01-01`
+  return [
+    ...new Set(orders.map((order) => {
+      const { since } = streamDays(order, now)
+      return since === undefined || start >= since ? order : "most-cited"
+    })),
+  ]
+}
+
+/**
+ * Names the publication days one read covers: the stream's own window,
+ * narrowed to the deck's years.
+ * @param order - The stream read.
+ * @param query - Requested deck.
+ * @param now - Current time.
+ * @returns First day, when bounded, and last day.
+ */
+function daysFor(order: CatalogOrder, query: FeedQuery, now: number) {
+  const stream = streamDays(order, now)
+  const start = query.fromYear === null ? undefined : `${query.fromYear}-01-01`
+  const end = query.toYear === null ? undefined : `${query.toYear}-12-31`
+  return {
+    since: stream.since === undefined
+        || (start !== undefined && start > stream.since)
+      ? start
+      : stream.since,
+    until: end !== undefined && end < stream.until ? end : stream.until,
+  }
+}
+
+/**
  * Lays out the pool queries of one request. Selected topics are read deep, in
  * one query per order. A keyword deck without topics reads every topic deep:
  * its windows count tagged papers only, and those may sit in any field. The
  * unfiltered feed reads every topic, the followed ones deeper, so no field is
- * left out and no field can crowd the rest out of the candidates.
- * @param deck - Requested topics and keywords.
- * @param sort - Requested edition order.
+ * left out and no field can crowd the rest out of the candidates. Excluded
+ * topics are never read, so they are never fetched either.
+ * @param query - Requested deck.
  * @param followed - Topics the reader follows.
+ * @param now - Current time.
  * @returns The queries to run.
  */
 function readsFor(
-  deck: Pick<FeedQuery, "topics" | "tags">,
-  sort: FeedSort,
+  query: FeedQuery,
   followed: ReadonlyArray<Topic>,
+  now: number,
 ): ReadonlyArray<Read> {
-  const orders = streamsBySort[sort]
-  if (deck.topics.length > 0 || deck.tags.length > 0) {
-    const topics = deck.topics.length > 0
-      ? deck.topics
-      : [...Topic.literals, ""] as const
+  const orders = ordersFor(query, now)
+  const excluded: ReadonlySet<string> = new Set(query.excludedTopics)
+  const kept = (topic: Topic | "") => !excluded.has(topic)
+  if (query.topics.length > 0 || query.tags.length > 0) {
+    const wanted: ReadonlyArray<Topic | ""> = query.topics.length > 0
+      ? query.topics
+      : [...Topic.literals, ""]
+    const topics = wanted.filter(kept)
     return orders.map((order) => ({ order, topics, perTopic: topicWindow }))
   }
 
@@ -124,8 +174,8 @@ function readsFor(
     "",
   ] as const
   return orders.flatMap((order) => [
-    { order, topics: followed, perTopic: followedWindow },
-    { order, topics: others, perTopic: spreadWindow },
+    { order, topics: followed.filter(kept), perTopic: followedWindow },
+    { order, topics: others.filter(kept), perTopic: spreadWindow },
   ])
 }
 
@@ -277,11 +327,11 @@ const readDeeper = (fetch: Fetch, now: number) => {
  * own stream when that was never read (a "most cited" page must not be
  * whatever else the pool happens to hold). Every later page, which the reader
  * is still slides away from, tops up what has run thin.
- * @param request - Deck, edition order and the reader it is for.
- * @param request.topics - Requested topics; none is every topic.
- * @param request.tags - Requested source keywords; none is every paper. The
- * pool is asked for tagged papers only, so a window is that many of them.
- * @param request.sort - Requested edition order.
+ * @param request - Deck and the reader it is for.
+ * @param request.query - Requested deck: topics (none is every topic) less
+ * the excluded ones, source keywords (none is every paper), years and order.
+ * The pool is asked for tagged papers of those years only, so a window is
+ * that many of them.
  * @param request.followed - Topics the reader follows.
  * @param request.excluded - Papers the reader must not be offered.
  * @param request.landing - Whether this is the first page of an edition.
@@ -290,9 +340,7 @@ const readDeeper = (fetch: Fetch, now: number) => {
  * asked for more, and whether the pool holds anything for the request at all.
  */
 export const sourceCandidates = (request: {
-  readonly topics: ReadonlyArray<Topic>
-  readonly tags: ReadonlyArray<string>
-  readonly sort: FeedSort
+  readonly query: FeedQuery
   readonly followed: ReadonlyArray<Topic>
   readonly excluded: ReadonlyArray<string>
   readonly landing: boolean
@@ -301,7 +349,8 @@ export const sourceCandidates = (request: {
   Effect
     .gen(function*() {
       const repository = yield* ReaderStateRepository
-      const reads = readsFor(request, request.sort, request.followed)
+      const { query } = request
+      const reads = readsFor(query, request.followed, request.now)
       /**
        * Reads the request's windows from the pool.
        * @param excluded - Papers to leave out.
@@ -317,18 +366,18 @@ export const sourceCandidates = (request: {
           (read) =>
             repository.candidatePapers({
               topics: read.topics,
-              tags: request.tags,
+              tags: query.tags,
               perTopic: perTopic ?? read.perTopic,
               ranking: read.order === "newest" ? "latest" : "citations",
               excluded,
-              ...streamDays(read.order, request.now),
+              ...daysFor(read.order, query, request.now),
             }),
           { concurrency: "unbounded" },
         )
 
       const pooled = yield* readPool(request.excluded)
       const wanted = wantedPages(
-        request.topics,
+        query.topics,
         reads,
         pooled,
         yield* repository.catalogStreams,
@@ -337,8 +386,8 @@ export const sourceCandidates = (request: {
       // The deck's own main stream: the unfiltered head, or a chosen topic's.
       const ownStream = (topic: TopicFilter) =>
         topic === "All"
-          ? request.topics.length === 0
-          : request.topics.includes(topic)
+          ? query.topics.length === 0
+          : query.topics.includes(topic)
       const [first] = wanted
       const essential = first !== undefined && (
         new Set(pooled.flat().map((paper) => paper.id)).size < feedPageSize
@@ -380,9 +429,12 @@ export const sourceCandidates = (request: {
     .pipe(
       Effect.withSpan("feed.source", {
         attributes: {
-          topics: request.topics.join(","),
-          tags: request.tags.join(","),
-          sort: request.sort,
+          topics: request.query.topics.join(","),
+          excludedTopics: request.query.excludedTopics.join(","),
+          tags: request.query.tags.join(","),
+          fromYear: request.query.fromYear ?? "",
+          toYear: request.query.toYear ?? "",
+          sort: request.query.sort,
         },
       }),
     )

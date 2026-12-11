@@ -1,6 +1,7 @@
 import {
   FeedPage,
   FeedRequest,
+  frontPageQuery,
   OnboardProfileInput,
   Paper,
   TrackPaperViewInput,
@@ -86,7 +87,7 @@ describe("paper feed contracts", () => {
 
   it("pins at most ten edition ids on a feed request", () => {
     const request = {
-      query: { topics: [], tags: [], sort: "recommended" as const },
+      query: frontPageQuery,
       cursor: null,
     }
     expect(decodeFeedRequest({ ...request, edition: ["paper-1", "paper-2"] }))

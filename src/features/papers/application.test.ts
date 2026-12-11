@@ -1,7 +1,11 @@
 // @vitest-environment node
 
 import { SignInRequired } from "@/api/auth-schema"
-import type { FeedRequest, ReactToPaperInput } from "@/api/paper-schema"
+import {
+  type FeedRequest,
+  frontPageQuery,
+  type ReactToPaperInput,
+} from "@/api/paper-schema"
 import { curatedPapers } from "@/data/papers"
 import { ReaderStateRepository } from "@/db/reader-state-repository"
 import {
@@ -23,7 +27,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 const directories: Array<string> = []
 
 const requestFor = (sessionId: string): FeedRequest => ({
-  query: { topics: [], tags: [], sort: "recommended" },
+  query: frontPageQuery,
   cursor: null,
   sessionId,
 })
@@ -254,7 +258,7 @@ describe("papers application", () => {
             skipped: true,
           })
           const page = yield* getPaperFeedSnapshot({
-            query: { topics: [], tags: [], sort: "recommended" },
+            query: frontPageQuery,
             cursor: null,
             sessionId: "edition-a",
             edition: [...ids, "missing-paper"],

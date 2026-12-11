@@ -3,6 +3,7 @@
 import {
   type FeedQuery,
   type FeedSnapshot,
+  frontPageQuery,
   type Paper,
   Topic,
   type TopicFilter,
@@ -279,9 +280,8 @@ describe("topic supply", () => {
     const calls = fakeSource()
     const { application, onboard, run } = await loadFeed()
     const query = {
+      ...frontPageQuery,
       topics: ["Anthropology"],
-      tags: [],
-      sort: "recommended",
     } as const
 
     const [first, again] = await run(Effect.gen(function*() {
@@ -325,7 +325,7 @@ describe("topic supply", () => {
         read.push([
           topic,
           yield* readPages(
-            { topics: [topic], tags: [], sort: "recommended" },
+            { ...frontPageQuery, topics: [topic] },
             `s-${topic}`,
             3,
           ),
@@ -360,7 +360,7 @@ describe("topic supply", () => {
     const pages = await run(Effect.gen(function*() {
       yield* onboard
       return yield* readPages(
-        { topics: ["Philosophy"], tags: [], sort: "recommended" },
+        { ...frontPageQuery, topics: ["Philosophy"] },
         "deep",
         35,
       )
@@ -394,12 +394,12 @@ describe("topic supply", () => {
       yield* onboard
       return [
         yield* readPages(
-          { topics: ["Geology"], tags: [], sort: "latest" },
+          { ...frontPageQuery, topics: ["Geology"], sort: "latest" },
           "latest",
           2,
         ),
         yield* readPages(
-          { topics: ["Geology"], tags: [], sort: "citations" },
+          { ...frontPageQuery, topics: ["Geology"], sort: "citations" },
           "cited",
           2,
         ),
@@ -426,7 +426,7 @@ describe("topic supply", () => {
   }, async () => {
     const calls = fakeSource()
     const { application, onboard, run } = await loadFeed()
-    const query = { topics: [], tags: [], sort: "recommended" } as const
+    const query = frontPageQuery
 
     const { pages, callsPerPage } = await run(Effect.gen(function*() {
       yield* onboard
@@ -467,9 +467,8 @@ describe("topic supply", () => {
     const calls = fakeSource()
     const { application, db, onboard, readPages, run } = await loadFeed()
     const query = {
+      ...frontPageQuery,
       topics: ["Ecology"],
-      tags: [],
-      sort: "recommended",
     } as const
 
     const heads = await run(Effect.gen(function*() {
@@ -516,9 +515,8 @@ describe("topic supply", () => {
     fakeSource({ down: () => down })
     const { application, onboard, readPages, run } = await loadFeed()
     const query = {
+      ...frontPageQuery,
       topics: ["History"],
-      tags: [],
-      sort: "recommended",
     } as const
 
     const pages = await run(Effect.gen(function*() {
@@ -556,7 +554,7 @@ describe("narrowed decks", () => {
     const pages = await run(Effect.gen(function*() {
       yield* onboard
       return yield* readPages(
-        { topics: ["Geology", "History"], tags: [], sort: "recommended" },
+        { ...frontPageQuery, topics: ["Geology", "History"] },
         "pair",
         3,
       )
@@ -567,7 +565,7 @@ describe("narrowed decks", () => {
     expect(new Set(served).size).toBe(30)
     expect(new Set(pages.flatMap(primaryTopics)))
       .toEqual(new Set(["Geology", "History"]))
-    expect(pages[0]?.selectedTopics).toEqual(["Geology", "History"])
+    expect(pages[0]?.query.topics).toEqual(["Geology", "History"])
     expect(new Set(calls.map((call) => call.topic)))
       .toEqual(new Set(["Geology", "History"]))
   })
@@ -581,7 +579,7 @@ describe("narrowed decks", () => {
     const pages = await run(Effect.gen(function*() {
       yield* onboard
       return yield* readPages(
-        { topics: [], tags: ["rare finding"], sort: "recommended" },
+        { ...frontPageQuery, tags: ["rare finding"] },
         "tagged",
         3,
       )
@@ -593,9 +591,66 @@ describe("narrowed decks", () => {
     expect(served.every((item) => item.paper.tags.includes(rareTag)))
       .toBe(true)
     expect(new Set(pages.flatMap(primaryTopics)).size).toBeGreaterThan(2)
-    expect(pages[0]?.selectedTags).toEqual(["rare finding"])
+    expect(pages[0]?.query.tags).toEqual(["rare finding"])
     expect(pages.at(-1)?.nextCursor).not.toBeNull()
   })
+
+  it("never serves nor fetches a hidden topic", {
+    timeout: 60_000,
+  }, async () => {
+    const calls = fakeSource()
+    const { onboard, readPages, run } = await loadFeed()
+    const hidden: ReadonlyArray<Topic> = ["AI", "Physics"]
+
+    const pages = await run(Effect.gen(function*() {
+      yield* onboard
+      return yield* readPages(
+        { ...frontPageQuery, excludedTopics: hidden },
+        "hidden",
+        3,
+      )
+    }))
+
+    expect(pages.every((page) => page.items.length === 10)).toBe(true)
+    expect(
+      pages.flatMap(primaryTopics).some((topic) =>
+        hidden.some((excluded) => excluded === topic)
+      ),
+    )
+      .toBe(false)
+    expect(
+      calls.some((call) => hidden.some((excluded) => excluded === call.topic)),
+    )
+      .toBe(false)
+  })
+
+  it(
+    "serves only the chosen years, read from the all-time stream when they are old",
+    {
+      timeout: 60_000,
+    },
+    async () => {
+      const calls = fakeSource()
+      const { onboard, readPages, run } = await loadFeed()
+      // Inside the fake most-cited stream, years before any recent window.
+      const year = Number(isoDay(4_050).slice(0, 4))
+
+      const pages = await run(Effect.gen(function*() {
+        yield* onboard
+        return yield* readPages(
+          { ...frontPageQuery, fromYear: year, toYear: year },
+          "years",
+          2,
+        )
+      }))
+      const served = pages.flatMap((page) => page.items)
+
+      expect(served.length).toBeGreaterThan(0)
+      expect(served.every((item) => item.paper.year === year)).toBe(true)
+      expect(new Set(calls.map((call) => call.order)))
+        .toEqual(new Set(["most-cited"]))
+    },
+  )
 })
 
 describe("trending edition", () => {
@@ -612,7 +667,7 @@ describe("trending edition", () => {
   const regulars = feedTopics.slice(0, 14).map((topic, index) =>
     pooled(`regular-${index}`, topic, { citations: index })
   )
-  const trending = { topics: [], tags: [], sort: "trending" } as const
+  const trending = { ...frontPageQuery, sort: "trending" } as const
 
   it(
     "opens on what is being picked up across every topic, then pages into the reader's own feed",
@@ -639,7 +694,7 @@ describe("trending edition", () => {
 
         return {
           front: yield* application.getPaperFeedSnapshot({
-            query: { topics: [], tags: [], sort: "recommended" },
+            query: frontPageQuery,
             cursor: null,
           }),
           pages: yield* readPages(trending, "trending", 4),
@@ -656,7 +711,7 @@ describe("trending edition", () => {
         "regular-0",
       ])
       expect(served).not.toContain("wire-1")
-      expect(first?.selectedSort).toBe("trending")
+      expect(first?.query.sort).toBe("trending")
       // On the front page the same papers are ranked for the reader, not led.
       expect(ids(result.front).slice(0, 3)).not.toEqual([
         "wire-2",
@@ -697,7 +752,7 @@ describe("trending edition", () => {
         ),
       ])
       return yield* application.getPaperFeedSnapshot({
-        query: { topics: ["Astronomy"], tags: [], sort: "trending" },
+        query: { ...frontPageQuery, topics: ["Astronomy"], sort: "trending" },
         cursor: null,
         sessionId: "astro",
       })
@@ -756,7 +811,7 @@ describe("personal feed", () => {
     ]
     const front = (sessionId: string) =>
       application.getPaperFeedSnapshot({
-        query: { topics: [], tags: [], sort: "recommended" },
+        query: frontPageQuery,
         cursor: null,
         sessionId,
       })

@@ -1,6 +1,6 @@
 // @vitest-environment node
 
-import type { FeedRequest } from "@/api/paper-schema"
+import { type FeedRequest, frontPageQuery } from "@/api/paper-schema"
 import { curatedPapers } from "@/data/papers"
 import { ReaderStateRepository } from "@/db/reader-state-repository"
 import { getPaperFeedSnapshot } from "@/features/papers/application"
@@ -16,7 +16,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 const directories: Array<string> = []
 
 const requestFor = (sessionId: string): FeedRequest => ({
-  query: { topics: [], tags: [], sort: "recommended" },
+  query: frontPageQuery,
   cursor: null,
   sessionId,
 })

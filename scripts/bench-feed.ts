@@ -19,7 +19,11 @@
  * `node --expose-gc .cache/bench-feed.mjs`.
  */
 
-import type { FeedQuery, FeedRequest } from "@/api/paper-schema"
+import {
+  type FeedQuery,
+  type FeedRequest,
+  frontPageQuery,
+} from "@/api/paper-schema"
 import { Topic } from "@/api/paper-schema"
 import {
   pgliteMigrationExecutor,
@@ -423,9 +427,7 @@ const seed = async (target: string) => {
 }
 
 const deck = (query: Partial<FeedQuery>): FeedQuery => ({
-  topics: [],
-  tags: [],
-  sort: "recommended",
+  ...frontPageQuery,
   ...query,
 })
 
