@@ -13,8 +13,10 @@ type TopicSource = {
  * when a reader opens a topic, and which topic a work belongs to when it
  * arrives through any other stream. A subfield entry outranks its field's, so
  * "Artificial Intelligence" (1702) is AI although its field (17) is Computer
- * Science. Subfields with no home here (music, literature, visual arts) carry
- * no topic and appear only in the unfiltered feed.
+ * Science. Subfields with no home here, listed in `unfiledSubfields`, carry
+ * no topic and appear only in the unfiltered feed. `openalex-subfields.json`
+ * is a snapshot of all 252 subfields; its test holds every one of them to a
+ * topic or to that list.
  *
  * A subfield's first two digits are its field, which is how a field's stream
  * knows which of its subfields another topic has claimed.
@@ -50,6 +52,19 @@ export const topicSources: Readonly<Record<Topic, TopicSource>> = {
     subfields: [3312, 3300, 3305, 3315, 3317, 3318, 3319, 3322],
   },
 }
+
+/**
+ * Subfields deliberately left without a topic, about 5% of OpenAlex's works:
+ * the arts and the general humanities, which no topic here stands for.
+ */
+export const unfiledSubfields: ReadonlyArray<number> = [
+  1200, // General Arts and Humanities
+  1206, // Conservation
+  1208, // Literature and Literary Theory
+  1209, // Museology
+  1210, // Music
+  1213, // Visual Arts and Performing Arts
+]
 
 const topicBySubfield = new Map<number, Topic>()
 const topicByField = new Map<number, Topic>()
