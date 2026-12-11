@@ -1,9 +1,13 @@
-import { EditionIds, frontPageQuery } from "@/api/paper-schema"
-import { getPaperFeedSnapshot } from "@/features/papers/application"
+import { EditionIds } from "@/api/paper-schema"
+import {
+  getPaperFeedSnapshot,
+  openingDeck,
+} from "@/features/papers/application"
 import { HydrationBoundary } from "@/lib/atom-hydration"
 import { dehydrate } from "@/lib/atom-utils"
 import { createFileRoute } from "@tanstack/react-router"
 import { createServerFn } from "@tanstack/react-start"
+import * as Effect from "effect/Effect"
 import { AsyncResult } from "effect/reactivity"
 import * as Schema from "effect/Schema"
 import { App } from "./-index/app"
@@ -45,11 +49,15 @@ const getPaperFeed = createServerFn({ method: "GET" })
   .handler(async ({ data }) => {
     const snapshot = await serverRuntime.runPromise(
       withRequestReader(
-        getPaperFeedSnapshot({
-          query: frontPageQuery,
-          cursor: null,
-          edition: data.edition,
-        }),
+        Effect.flatMap(
+          openingDeck("for-you"),
+          (query) =>
+            getPaperFeedSnapshot({
+              query,
+              cursor: null,
+              edition: data.edition,
+            }),
+        ),
       ),
     )
     const dehydratedAt = Date.now()

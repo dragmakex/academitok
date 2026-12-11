@@ -213,6 +213,8 @@ const baselineSql = `
 /** Every schema change, oldest first. Append; never edit or reorder an entry. */
 export const migrations: ReadonlyArray<Migration> = [
   { id: "0001", sql: baselineSql },
+  // A signed-in reader's filters, kept with the account (SPEC §5.7).
+  { id: "0002", sql: "ALTER TABLE accounts ADD COLUMN deck_query jsonb" },
 ]
 
 const createLedgerSql = `

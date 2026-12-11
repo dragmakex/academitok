@@ -1,7 +1,9 @@
 import { SignInRequired } from "@/api/auth-schema"
 import {
   type FeedItem,
+  type FeedQuery,
   type FeedRequest,
+  frontPageQuery,
   type OnboardProfileInput,
   type ReactToPaperInput,
   type SaveProfileInput,
@@ -269,6 +271,50 @@ export const getPaperFeedSnapshot = (request: FeedRequest) =>
       }
     })
     .pipe(Effect.withSpan("feed.next"))
+
+/**
+ * Builds the first page of a deck the reader asked for and, when they are
+ * signed in, keeps its filters with their account, so their next visit opens
+ * on the same deck. Pages further down, and shared editions, change nothing.
+ * The trending edition keeps its filters but not its order, which is the
+ * edition's own.
+ * @param request - The deck, cursor and session.
+ * @returns The page.
+ */
+export const getRequestedFeedSnapshot = (request: FeedRequest) =>
+  Effect.gen(function*() {
+    if (request.cursor === null && request.edition === undefined) {
+      const repository = yield* ReaderStateRepository
+      const readerId = yield* ReaderId
+      const { sort, ...filters } = request.query
+      yield* Effect.promise(() =>
+        repository.accounts.keepDeck(
+          readerId,
+          sort === "trending" ? filters : request.query,
+        )
+      )
+    }
+    return yield* getPaperFeedSnapshot(request)
+  })
+
+/**
+ * Names the deck an edition opens on: the one a signed-in reader last asked
+ * for, otherwise the whole edition (filters are not kept without an account).
+ * @param edition - Which edition the page prints.
+ * @returns The deck to print.
+ */
+export const openingDeck = (edition: "for-you" | "trending") =>
+  Effect.gen(function*() {
+    const repository = yield* ReaderStateRepository
+    const readerId = yield* ReaderId
+    const kept = yield* Effect.promise(() =>
+      repository.accounts.keptDeck(readerId)
+    )
+    const deck: FeedQuery = kept ?? frontPageQuery
+    return edition === "trending"
+      ? { ...deck, sort: "trending" as const }
+      : deck
+  })
 
 export const getSavedPapers = Effect
   .gen(function*() {

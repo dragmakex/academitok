@@ -12,7 +12,7 @@ import {
   verifySignInLink,
 } from "@/features/auth/application"
 import {
-  getPaperFeedSnapshot,
+  getRequestedFeedSnapshot,
   getSavedPapers,
   onboardReader,
   reactToPaper,
@@ -23,7 +23,7 @@ import * as Effect from "effect/Effect"
 
 export const createPaperRpcHandlers = Effect.succeed({
   papers_snapshot: ({ request }: { request: FeedRequest }) =>
-    getPaperFeedSnapshot(request),
+    getRequestedFeedSnapshot(request),
   papers_saveProfile: (
     { input, request }: { input: SaveProfileInput; request: FeedRequest },
   ) => saveReaderProfile(input, request),

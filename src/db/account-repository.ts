@@ -9,8 +9,11 @@
  * one copy of the SQL instead of two.
  */
 
+import { FeedQuery, frontPageQuery } from "@/api/paper-schema"
 import type { accountsTable, loginTokensTable } from "@/db/schema"
 import { maxLinksPerHour } from "@/lib/magic-link"
+import * as Option from "effect/Option"
+import * as Schema from "effect/Schema"
 import { randomUUID } from "node:crypto"
 
 type SqlParam = string | number | boolean | Date | null
@@ -19,7 +22,15 @@ type AccountRow = Pick<typeof accountsTable.$inferSelect, "id" | "readerId">
 type SpentTokenRow = Pick<typeof loginTokensTable.$inferSelect, "email">
 type AccountEmailRow = Pick<typeof accountsTable.$inferSelect, "email">
 type AccountReaderRow = Pick<typeof accountsTable.$inferSelect, "readerId">
+type AccountDeckRow = Pick<typeof accountsTable.$inferSelect, "deckQuery">
 type CountRow = { readonly count: unknown }
+
+/** What an account keeps of a deck: its filters, and its order unless trending. */
+export type KeptDeck =
+  & Omit<FeedQuery, "sort">
+  & Partial<Pick<FeedQuery, "sort">>
+
+const decodeDeck = Schema.decodeUnknownOption(FeedQuery)
 
 /** One parameterised statement against the reader-state database. */
 export type AccountStore = {
@@ -76,6 +87,22 @@ export interface AccountsRepository {
    * so a device claimed by an account reads and writes the same rows.
    */
   readonly canonicalReaderId: (readerId: string) => Promise<string>
+  /**
+   * Keeps the deck a signed-in reader asked for. An anonymous reader belongs
+   * to no account, so nothing is kept for them. A deck without an order (the
+   * trending edition) keeps the order kept before.
+   * @param readerId - Reader id the request acts as.
+   * @param deck - The deck's filters, and its order when it has one.
+   * @returns Write completion.
+   */
+  readonly keepDeck: (readerId: string, deck: KeptDeck) => Promise<void>
+  /**
+   * Reads the deck a signed-in reader last asked for.
+   * @param readerId - Reader id the request acts as.
+   * @returns The kept deck, or null for an anonymous reader, an account that
+   * never filtered, or a deck this build can no longer read.
+   */
+  readonly keptDeck: (readerId: string) => Promise<FeedQuery | null>
 }
 
 /** Sign-in links accepted per address in the trailing hour. */
@@ -248,6 +275,32 @@ export const makeAccountsRepository = (
       }
       canonicalByAlias.set(readerId, row.readerId)
       return row.readerId
+    },
+
+    keepDeck: async (readerId, deck) => {
+      await store.query(
+        `UPDATE accounts
+            SET deck_query = coalesce(deck_query, '{}'::jsonb) || $2::text::jsonb
+          WHERE id IN (
+            SELECT account_id FROM account_readers WHERE reader_id = $1
+          )`,
+        [readerId, JSON.stringify(deck)],
+      )
+    },
+
+    keptDeck: async (readerId) => {
+      const [row] = await store.query<AccountDeckRow>(
+        `SELECT a.deck_query AS "deckQuery" FROM account_readers r
+           JOIN accounts a ON a.id = r.account_id
+          WHERE r.reader_id = $1
+          LIMIT 1`,
+        [readerId],
+      )
+      const stored = row?.deckQuery
+      if (typeof stored !== "object" || stored === null) {
+        return null
+      }
+      return Option.getOrNull(decodeDeck({ ...frontPageQuery, ...stored }))
     },
   }
 }

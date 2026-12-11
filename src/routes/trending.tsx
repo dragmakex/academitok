@@ -1,9 +1,12 @@
-import { frontPageQuery } from "@/api/paper-schema"
-import { getPaperFeedSnapshot } from "@/features/papers/application"
+import {
+  getPaperFeedSnapshot,
+  openingDeck,
+} from "@/features/papers/application"
 import { HydrationBoundary } from "@/lib/atom-hydration"
 import { dehydrate } from "@/lib/atom-utils"
 import { createFileRoute } from "@tanstack/react-router"
 import { createServerFn } from "@tanstack/react-start"
+import * as Effect from "effect/Effect"
 import { AsyncResult } from "effect/reactivity"
 import { App } from "./-index/app"
 import { dashboardSnapshotAtom } from "./-index/atoms"
@@ -15,10 +18,10 @@ const getTrendingFeed = createServerFn({ method: "GET" }).handler(
   async () => {
     const snapshot = await serverRuntime.runPromise(
       withRequestReader(
-        getPaperFeedSnapshot({
-          query: { ...frontPageQuery, sort: "trending" },
-          cursor: null,
-        }),
+        Effect.flatMap(
+          openingDeck("trending"),
+          (query) => getPaperFeedSnapshot({ query, cursor: null }),
+        ),
       ),
     )
 

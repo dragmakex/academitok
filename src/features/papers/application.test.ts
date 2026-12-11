@@ -11,10 +11,13 @@ import { ReaderStateRepository } from "@/db/reader-state-repository"
 import {
   getPaperById,
   getPaperFeedSnapshot,
+  getRequestedFeedSnapshot,
   getSavedPapers,
+  openingDeck,
   reactToPaper,
 } from "@/features/papers/application"
 import { recordReaderReaction } from "@/features/papers/reactions"
+import { encodeFeedCursor } from "@/features/papers/recommendation"
 import { defaultReaderId, ReaderId } from "@/lib/reader-id"
 import * as ConfigProvider from "effect/ConfigProvider"
 import * as Effect from "effect/Effect"
@@ -405,6 +408,80 @@ describe("papers application", () => {
       kind: "like",
       active: true,
     })
+  })
+
+  it("reopens a signed-in reader's last deck and never an anonymous one's", {
+    timeout: 60_000,
+  }, async () => {
+    const dataDir = await mkdtemp(join(tmpdir(), "academitok-kept-deck-"))
+    directories.push(dataDir)
+    vi.stubGlobal("fetch", () => Promise.reject(new Error("offline")))
+    const now = new Date()
+    const forYou = {
+      ...frontPageQuery,
+      excludedTopics: ["AI"],
+      fromYear: 2020,
+      sort: "latest",
+    } as const
+    const trending = {
+      ...frontPageQuery,
+      excludedTopics: ["Physics"],
+      sort: "trending",
+    } as const
+
+    const opened = await runFeed(
+      dataDir,
+      Effect.gen(function*() {
+        const repository = yield* ReaderStateRepository
+        const open = Effect.all([
+          openingDeck("for-you"),
+          openingDeck("trending"),
+        ])
+        yield* getRequestedFeedSnapshot({ query: forYou, cursor: null })
+        const anonymous = yield* open
+        yield* Effect.promise(() =>
+          repository.accounts.requestLink({
+            email: "ada@example.org",
+            readerId: defaultReaderId,
+            tokenHash: "deck-token",
+            now,
+            expiresAt: new Date(now.getTime() + 60_000),
+          })
+        )
+        yield* Effect.promise(() =>
+          repository.accounts.consumeLink({
+            tokenHash: "deck-token",
+            readerId: defaultReaderId,
+            now,
+          })
+        )
+        const fresh = yield* open
+        yield* getRequestedFeedSnapshot({ query: forYou, cursor: null })
+        const afterForYou = yield* open
+        // Paging further down a different deck asks for nothing new.
+        yield* getRequestedFeedSnapshot({
+          query: { ...forYou, fromYear: null },
+          cursor: encodeFeedCursor(["paper-served"]),
+        })
+        yield* getRequestedFeedSnapshot({ query: trending, cursor: null })
+        return { anonymous, fresh, afterForYou, afterTrending: yield* open }
+      }),
+    )
+
+    expect(opened.anonymous).toEqual([
+      frontPageQuery,
+      { ...frontPageQuery, sort: "trending" },
+    ])
+    expect(opened.fresh).toEqual(opened.anonymous)
+    expect(opened.afterForYou).toEqual([forYou, {
+      ...forYou,
+      sort: "trending",
+    }])
+    // Trending keeps its filters for both editions, and For you its order.
+    expect(opened.afterTrending).toEqual([
+      { ...trending, sort: "latest" },
+      trending,
+    ])
   })
 
   it("resolves a permalink from the pool, the curated catalog, or nothing", async () => {

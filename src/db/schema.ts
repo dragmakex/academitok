@@ -129,6 +129,12 @@ export const accountsTable = pgTable("accounts", {
   id: text("id").primaryKey(),
   email: text("email").notNull().unique(),
   readerId: text("reader_id").notNull(),
+  /**
+   * The deck the account last asked for, so a signed-in reader opens on it
+   * again. Decoded on read: a shape an older build stored falls back to the
+   * front page.
+   */
+  deckQuery: jsonb("deck_query"),
   createdAt: timestamp("created_at", {
     mode: "date",
     withTimezone: true,
