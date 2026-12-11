@@ -315,6 +315,12 @@ function jaccard<A>(left: ReadonlySet<A>, right: ReadonlySet<A>): number {
 /** The papers a reader's latest toggle of each kind still holds. */
 type ActiveState = {
   readonly bookmarked: ReadonlySet<string>
+  /** Papers the reader hid themselves: the only ones priced as a dismissal. */
+  readonly dismissed: ReadonlySet<string>
+  /**
+   * Papers that never return: the dismissed ones and the onboarding cards
+   * left unkept.
+   */
   readonly hidden: ReadonlySet<string>
   readonly liked: ReadonlySet<string>
   readonly onboardingKept: ReadonlySet<string>
@@ -336,6 +342,7 @@ function activeState(state: ReaderState): ActiveState {
   const liked = new Set<string>()
   const bookmarked = new Set<string>()
   const hidden = new Set<string>()
+  const dismissed = new Set<string>()
   const onboardingKept = new Set<string>()
   const resolved = new Set<string>()
 
@@ -355,11 +362,14 @@ function activeState(state: ReaderState): ActiveState {
       resolved.add(key)
       if (reaction.active) {
         target.add(reaction.paperId)
+        if (reaction.kind === "hide") {
+          dismissed.add(reaction.paperId)
+        }
       }
     }
   }
 
-  const active = { bookmarked, hidden, liked, onboardingKept }
+  const active = { bookmarked, dismissed, hidden, liked, onboardingKept }
   activeStates.set(state, active)
   return active
 }
@@ -513,7 +523,8 @@ type Impression = {
 /**
  * Folds the reader's events into one impression per paper. A like, a save, an
  * opened source and time spent each add their ladder price; a dismissal
- * replaces them all with its own.
+ * replaces them all with its own. An onboarding card left unkept is priced as
+ * a slide passed over: one card out of fifteen says little about its topic.
  * @param state - Reader state, events newest first.
  * @param history - Metadata of the papers the reader acted on.
  * @param now - Current time.
@@ -558,8 +569,10 @@ function actionSequence(
     if (paper === undefined) {
       return []
     }
-    const value = active.hidden.has(paperId)
+    const value = active.dismissed.has(paperId)
       ? engagementWeights.hide
+      : active.hidden.has(paperId)
+      ? engagementWeights.view + engagementWeights.skip
       : engagementWeights.view
         + (active.liked.has(paperId) ? engagementWeights.like : 0)
         + (active.bookmarked.has(paperId) ? engagementWeights.bookmark : 0)

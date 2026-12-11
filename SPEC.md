@@ -583,7 +583,8 @@ Onboarding before the first page opens on one introduction card (`IntroSheet`): 
 what a reader can do, that it learns, and a single Continue (Escape does the same). It holds no
 stored flag: it shows whenever the picks do. Then 15 candidate papers dealt across topics, in one
 scrollable list; reader picks ≥ 5 "keep scrolling" / throws the rest away. The keeps are the first
-impressions the value model reads and the rejections are its first dismissals. Skippable ("just
+impressions the value model reads. A card left unkept never returns, but it is priced as a slide
+passed over, not as a hide: one unkept card says little about its topic. Skippable ("just
 show me the front page") — then everything is exploration for the first 20 impressions. Keep and
 Skip are one stamp in two inks: pressed, Keep prints blue and Skip red, and the clipping's frame
 takes the same ink.

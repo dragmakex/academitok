@@ -149,6 +149,17 @@ describe("value model", () => {
     expect(ranked).not.toContain("rejected")
   })
 
+  it("prices an unkept onboarding card as passed over, not as a dismissal", () => {
+    const shown = paperFixture("shown", "seen one")
+    const neighbour = [paperFixture("neighbour", "fresh one")]
+    const scoreAfter = (kind: "onboard-reject" | "hide") =>
+      scoresFor([did("shown", kind)], neighbour, [shown]).get("neighbour") ?? 0
+    const untouched = scoresFor([], neighbour, []).get("neighbour") ?? 0
+
+    expect(scoreAfter("onboard-reject")).toBeGreaterThan(scoreAfter("hide"))
+    expect(scoreAfter("onboard-reject")).toBeLessThan(untouched)
+  })
+
   it("predicts more for a new paper by an author the reader keeps liking", () => {
     const shared = { authors: ["Shared Author"] }
     const scores = scoresFor(
