@@ -28,7 +28,13 @@ import {
   useIsPresent,
 } from "motion/react"
 import * as m from "motion/react-m"
-import { type ReactNode, type RefObject, useId, useState } from "react"
+import {
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useId,
+  useState,
+} from "react"
 
 type SheetProps = {
   readonly children: ReactNode
@@ -42,8 +48,10 @@ type SheetProps = {
   readonly prominent?: boolean | undefined
   /** Visible heading and accessible name. */
   readonly title: string
-  /** Called by Escape, the Close control, the scrim and a drag to the bottom edge. */
+  /** Called by a permitted dismissal. */
   readonly onClose: () => void
+  /** Whether Escape, the scrim, Close and a downward drag can dismiss. Defaults to true. */
+  readonly dismissible?: boolean | undefined
 }
 
 type DialogProps = SheetProps & {
@@ -85,6 +93,7 @@ function Sheet(
   {
     children,
     closeLabel,
+    dismissible = true,
     footer,
     kicker,
     onClose,
@@ -109,6 +118,9 @@ function Sheet(
   const hidden = motion.reduce ? away.faded : wide ? away.card : away.sheet
 
   const onDragEnd = (_event: unknown, info: PanInfo) => {
+    if (!dismissible) {
+      return
+    }
     if (
       info.offset.y > remToPx(travel.dismiss) || info.velocity.y > drag.flick
     ) {
@@ -165,7 +177,7 @@ function Sheet(
         animate="shown"
         exit="away"
         transition={spring.surface}
-        drag={motion.reduce ? false : "y"}
+        drag={motion.reduce || !dismissible ? false : "y"}
         dragControls={dragControls}
         dragListener={false}
         dragConstraints={{ top: 0, bottom: 0 }}
@@ -176,8 +188,8 @@ function Sheet(
         <div
           className="flex shrink-0 touch-none items-start justify-between gap-m px-m pt-m sm:px-l sm:pt-l short:pt-s"
           onPointerDown={(event) => {
-            // A finger or a pen drags the sheet; a mouse keeps selecting text.
-            if (event.pointerType !== "mouse") {
+            // Only a dismissible sheet responds to a touch-to-dismiss gesture.
+            if (dismissible && event.pointerType !== "mouse") {
               dragControls.start(event)
             }
           }}
@@ -223,32 +235,83 @@ function Sheet(
 }
 
 /**
+ * Makes controls outside a non-dismissible dialog inert. Walk every ancestor:
+ * these sheets live inside the application page rather than a body portal.
+ * @param sheetRef - The focus trap's dialog panel element.
+ * @param active - Whether this dialog's outside controls must be isolated.
+ * @returns Effect cleanup restoring each outside element's previous inert value.
+ */
+function useInertBackground(
+  sheetRef: RefObject<HTMLDivElement | null>,
+  active: boolean,
+) {
+  useEffect(() => {
+    const panel = sheetRef.current
+    if (!active || panel === null) {
+      return
+    }
+
+    const previousInert = new Map<HTMLElement, boolean>()
+    let branch: HTMLElement | null = panel
+    while (branch !== null) {
+      const parent: HTMLElement | null = branch.parentElement
+      if (parent === null) {
+        break
+      }
+      for (const sibling of parent.children) {
+        if (
+          sibling === branch
+          || !(sibling instanceof HTMLElement)
+        ) {
+          continue
+        }
+        if (!previousInert.has(sibling)) {
+          previousInert.set(sibling, sibling.inert)
+          sibling.inert = true
+        }
+      }
+      branch = parent
+    }
+
+    return () => {
+      for (const [element, wasInert] of previousInert) {
+        element.inert = wasInert
+      }
+    }
+  }, [active, sheetRef])
+}
+
+/**
  * Modal sheet every pop-up in the app is printed on: scrim, ink frame, title
  * row with an optional Close, a body that scrolls when the screen is short,
  * and a pinned footer, so the action never scrolls out of reach. Focus is
- * trapped inside and returns to the opener; Escape always closes.
+ * trapped inside and returns to the opener. Escape closes a dismissible
+ * dialog; a required dialog is isolated from the rest of the page instead.
  *
  * On a phone it is a sheet that rises from the bottom edge; from `sm` up it
  * settles as a centred card. The scrim fades with it, it leaves the way it
  * came, and opening and closing can be reversed mid-flight. On a touch screen
- * the title row drags it down to dismiss.
+ * a dismissible sheet's title row drags it down to dismiss.
  *
  * @param props - Dialog props.
  * @param props.children - Body content.
  * @param props.closeLabel - Close control label; omitted, the sheet closes by its own action.
+ * @param props.dismissible - Whether an outside gesture can dismiss the sheet; defaults to true.
  * @param props.footer - Pinned action row.
  * @param props.kicker - Caps line above the title.
- * @param props.onClose - Close callback.
+ * @param props.onClose - Close callback for a permitted dismissal.
  * @param props.open - Whether the sheet is shown.
  * @param props.prominent - Large title.
  * @param props.title - Heading and accessible name.
  * @returns Modal sheet, or nothing once it has left.
  */
-export function Dialog({ open, ...sheet }: DialogProps) {
+export function Dialog({ open, dismissible = true, ...sheet }: DialogProps) {
   const sheetRef = useFocusTrap<HTMLDivElement>({
     active: open,
     onClose: sheet.onClose,
+    dismissible,
   })
+  useInertBackground(sheetRef, open && !dismissible)
   // Set by a drag that dismissed; the exit reads it through `custom`, the one
   // value a sheet that has already been removed still receives.
   const [thrown, setThrown] = useState(false)
@@ -264,6 +327,8 @@ export function Dialog({ open, ...sheet }: DialogProps) {
             <Sheet
               key="sheet"
               {...sheet}
+              closeLabel={dismissible ? sheet.closeLabel : undefined}
+              dismissible={dismissible}
               sheetRef={sheetRef}
               thrown={thrown}
               onThrown={() => setThrown(true)}

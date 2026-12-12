@@ -11,7 +11,7 @@ import { RegistryProvider } from "@effect/atom-react"
 import { AsyncResult } from "effect/reactivity"
 import { expect, test, vi } from "vitest"
 import { render } from "vitest-browser-react"
-import { page } from "vitest/browser"
+import { page, userEvent } from "vitest/browser"
 import { App } from "./app"
 import { dashboardSnapshotAtom } from "./atoms"
 
@@ -105,20 +105,22 @@ const renderWithSnapshot = (snapshot: FeedSnapshot) =>
     </RegistryProvider>,
   )
 
+const blockedSnapshot: FeedSnapshot = {
+  origin: "pool",
+  pinned: false,
+  accountRequired: true,
+  guestRemaining: 0,
+  alsoKeptBy: {},
+  alsoLikedBy: {},
+  profile: { name: "Guest Reader", institution: "Guest", interests: [] },
+  query: frontPageQuery,
+  items: [],
+  nextCursor: null,
+  exploration: 0,
+}
+
 test("opens the sign-in sheet immediately when an anonymous reader refreshes after the 5-paper limit", async () => {
-  await renderWithSnapshot({
-    origin: "pool",
-    pinned: false,
-    accountRequired: true,
-    guestRemaining: 0,
-    alsoKeptBy: {},
-    alsoLikedBy: {},
-    profile: { name: "Guest Reader", institution: "Guest", interests: [] },
-    query: frontPageQuery,
-    items: [],
-    nextCursor: null,
-    exploration: 0,
-  })
+  await renderWithSnapshot(blockedSnapshot)
 
   const dialog = page.getByRole("dialog", { name: "Sign in" })
   await expect.element(dialog).toBeVisible()
@@ -129,6 +131,61 @@ test("opens the sign-in sheet immediately when an anonymous reader refreshes aft
       ),
     )
     .toBeVisible()
+})
+
+test("keeps the 5-paper account gate open after dismissing gestures", async () => {
+  await renderWithSnapshot(blockedSnapshot)
+  const dialog = page.getByRole("dialog", { name: "Sign in" })
+  await expect.element(dialog).toBeVisible()
+  await expect
+    .element(dialog.getByRole("button", { name: "Close", exact: true }))
+    .not
+    .toBeInTheDocument()
+  await expect
+    .element(page.getByRole("button", { name: "Close Sign in", exact: true }))
+    .not
+    .toBeInTheDocument()
+
+  await userEvent.keyboard("{Escape}")
+  await dialog.getByLabelText("Email").fill("reader@example.edu")
+  await expect.element(dialog).toBeVisible()
+
+  const scrim = dialog.element().previousElementSibling
+  if (!(scrim instanceof HTMLElement)) {
+    throw new Error("The account gate's scrim was not rendered")
+  }
+  await userEvent.click(page.elementLocator(document.body), {
+    position: { x: 4, y: 4 },
+  })
+  await expect.element(dialog).toBeVisible()
+
+  for (let index = 0; index < 6; index += 1) {
+    await userEvent.tab()
+    expect(dialog.element().contains(document.activeElement)).toBe(true)
+    await userEvent.tab({ shift: true })
+    expect(dialog.element().contains(document.activeElement)).toBe(true)
+  }
+})
+
+test("makes the background inert while the required account gate is open", async () => {
+  await renderWithSnapshot(blockedSnapshot)
+  const dialog = page.getByRole("dialog", { name: "Sign in" })
+  await expect.element(dialog).toBeVisible()
+
+  const backgroundSignIn = [...document.querySelectorAll<HTMLButtonElement>(
+    "button",
+  )]
+    .find((button) =>
+      button.textContent?.trim() === "Sign in"
+      && !dialog.element().contains(button)
+    )
+  if (backgroundSignIn === undefined) {
+    throw new Error("The background sign-in trigger was not rendered")
+  }
+
+  await vi.waitFor(() => {
+    expect(backgroundSignIn.closest("[inert]")).not.toBeNull()
+  })
 })
 
 test("records scrolled papers and opens the sign-in sheet when advancing past the 5th paper", async () => {
@@ -230,5 +287,11 @@ test("lets a blocked guest sign in with the 6-digit code and unlocks the feed im
   await expect
     .element(page.getByRole("article", { name: unlockedPaper.title }))
     .toBeVisible()
+  const unlockedNext = page
+    .getByRole("article", { name: unlockedPaper.title })
+    .getByRole("button", { name: "Next paper" })
+  await vi.waitFor(() => {
+    expect(unlockedNext.element().closest("[inert]")).toBeNull()
+  })
   expect(rpcState.signedInEmail).toBe("reader@example.edu")
 })
