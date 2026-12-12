@@ -101,7 +101,7 @@ export const registry = {
     "components/OnboardingSheet.tsx":
       "Scrollable onboarding surface: pinned folio header, single vertically scrollable candidate list, and pinned action bar across all viewport sizes",
     "components/Dialog.tsx":
-      "Modal sheet: rises from the bottom edge on a phone, a centred card from sm up; scrim, focus trap, title row with optional Close, scrolling body, pinned footer, drag to dismiss; every pop-up is printed on it",
+      "Modal sheet: rises from the bottom edge on a phone, a centred card from sm up; scrim, focus trap, title row with optional Close, scrolling body, pinned footer, drag to dismiss; every pop-up is printed on it. A required sheet also suppresses Escape, scrim and drag dismissal and makes background controls inert.",
     "components/IntroSheet.tsx":
       "Welcome sheet: kicker, large title, numbered points and one action that Escape also takes; opens onboarding before the picks",
     "components/PaperPage.tsx":

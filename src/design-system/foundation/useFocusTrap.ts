@@ -6,6 +6,7 @@ const focusableSelector =
 type FocusTrapOptions = {
   readonly active: boolean
   readonly onClose: () => void
+  readonly dismissible?: boolean
 }
 
 /**
@@ -14,16 +15,19 @@ type FocusTrapOptions = {
  * on Safari, where a pointer press does not necessarily focus a button.
  * @param options - Trap options.
  * @param options.active - Whether the panel is open.
- * @param options.onClose - Called when Escape is pressed.
+ * @param options.onClose - Called when Escape is allowed to dismiss the panel.
+ * @param options.dismissible - Whether Escape can dismiss the panel; defaults to true.
  * @returns Ref to attach to the panel element.
  */
 export function useFocusTrap<T extends HTMLElement>(
-  { active, onClose }: FocusTrapOptions,
+  { active, onClose, dismissible = true }: FocusTrapOptions,
 ) {
   const ref = useRef<T | null>(null)
   const lastPressed = useRef<HTMLElement | null>(null)
   const closeRef = useRef(onClose)
+  const dismissibleRef = useRef(dismissible)
   closeRef.current = onClose
+  dismissibleRef.current = dismissible
 
   useEffect(() => {
     if (active) {
@@ -68,6 +72,10 @@ export function useFocusTrap<T extends HTMLElement>(
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault()
+        if (!dismissibleRef.current) {
+          event.stopPropagation()
+          return
+        }
         closeRef.current()
         return
       }

@@ -350,6 +350,10 @@ does not create a second allowance. Refreshing the page preserves the count thro
 clearing cookies starts a new anonymous reader as specified in §17.1. Once five papers have been
 scrolled, scrolling past the fifth paper or reloading opens the sign-in sheet automatically and the
 server serves no further papers (`accountRequired: true`, `nextCursor: null`) until the reader signs in.
+This required gate cannot be closed by a Close button, Escape, tapping outside it or a downward gesture.
+Only the sign-in sheet accepts interaction while it is open; background controls are inert, and focus
+stays inside the modal. Successful authentication closes it and restores background interaction. A
+sign-in sheet opened voluntarily by the menu or a like/save remains dismissible.
 
 ## 6. Data model
 

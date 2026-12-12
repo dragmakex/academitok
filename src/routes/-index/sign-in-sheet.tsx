@@ -21,7 +21,8 @@ import {
  * The one sign-in surface: an address, then either the emailed 6-digit code
  * or the sign-in link, with no password. It opens from the menu, whenever a
  * like or a save needs an account, and once an anonymous reader reaches the
- * five-paper scrolling limit.
+ * five-paper scrolling limit. Only the limit gate is mandatory: completing
+ * sign-in is its exit; voluntary account-only sign-ins remain dismissible.
  * @returns The sign-in sheet, or nothing while no one asked for it.
  */
 export function SignInSheet() {
@@ -36,6 +37,7 @@ export function SignInSheet() {
   const [code, setCode] = useState("")
 
   const enteringCode = status === "sent"
+  const required = reason === "limit"
   const trimmedEmail = email.trim()
 
   const submit = () => {
@@ -56,7 +58,11 @@ export function SignInSheet() {
       open={open}
       title="Sign in"
       closeLabel="Close"
+      dismissible={!required}
       onClose={() => {
+        if (required) {
+          return
+        }
         setOpen(false)
         setReason("action")
       }}
