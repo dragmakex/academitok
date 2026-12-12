@@ -79,6 +79,7 @@ const away = {
  * @param props - Sheet props.
  * @param props.children - Body content.
  * @param props.closeLabel - Close control label.
+ * @param props.dismissible - Whether Escape, the scrim, Close and a downward drag may dismiss.
  * @param props.footer - Pinned action row.
  * @param props.kicker - Caps line above the title.
  * @param props.onClose - Close callback.
@@ -239,7 +240,7 @@ function Sheet(
  * these sheets live inside the application page rather than a body portal.
  * @param sheetRef - The focus trap's dialog panel element.
  * @param active - Whether this dialog's outside controls must be isolated.
- * @returns Effect cleanup restoring each outside element's previous inert value.
+ * @returns Nothing. The effect removes the added barrier during cleanup.
  */
 function useInertBackground(
   sheetRef: RefObject<HTMLDivElement | null>,
