@@ -157,7 +157,7 @@ type SharedOperations = {
   readonly guestViewedPaperIds: (
     subjects: ReadonlyArray<string>,
   ) => Promise<ReadonlyArray<string>>
-  /** Records distinct papers scrolled by an anonymous reader under their cookie and IP subjects. */
+  /** Records distinct papers scrolled by an anonymous reader under their reader cookie. */
   readonly recordGuestViews: (
     subjects: ReadonlyArray<string>,
     paperIds: ReadonlyArray<string>,

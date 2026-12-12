@@ -192,9 +192,8 @@ export const loginTokensTable = pgTable("login_tokens", {
 })
 
 /**
- * Distinct papers scrolled by an anonymous reader, keyed by both the reader's
- * cookie (`reader:<id>`) and the hashed client IP (`ip:<sha256>`). Swept after
- * 90 days alongside impressions.
+ * Distinct papers scrolled by an anonymous reader under their one-year
+ * reader cookie. Swept after 90 days alongside impressions.
  */
 export const guestViewsTable = pgTable("guest_views", {
   subject: text("subject").notNull(),

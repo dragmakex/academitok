@@ -34,12 +34,11 @@ import {
   viewedPaperIds,
 } from "@/features/papers/recommendation"
 import { splitTrending } from "@/features/papers/trending"
-import { ClientIp, guestSubjects } from "@/lib/client-ip"
+import { guestSubjects } from "@/lib/client-ip"
 import { ReaderId } from "@/lib/reader-id"
 import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
-import * as Option from "effect/Option"
 
 /** Reader activity older than this no longer puts a paper in the trending lead. */
 const trendingHeatWindowMs = 7 * 24 * 60 * 60 * 1_000
@@ -109,12 +108,11 @@ export const getPaperFeedSnapshot = (request: FeedRequest) =>
     .gen(function*() {
       const repository = yield* ReaderStateRepository
       const readerId = yield* ReaderId
-      const ipHash = Option.getOrNull(yield* Effect.serviceOption(ClientIp))
       const session = yield* Effect.promise(() =>
         repository.accounts.session(readerId)
       )
       const signedIn = session.email !== null
-      const subjects = guestSubjects(readerId, ipHash)
+      const subjects = guestSubjects(readerId)
       const state = yield* repository.load
       const now = yield* Clock.currentTimeMillis
       const { sort, tags, topics } = request.query
@@ -151,9 +149,9 @@ export const getPaperFeedSnapshot = (request: FeedRequest) =>
       }
 
       // Anonymous readers may scroll at most `anonymousPaperLimit` distinct
-      // papers across refreshes (by reader cookie) and cookie resets (by IP
-      // digest). Once exhausted, even a fresh cookie on the same IP skips
-      // onboarding and goes straight to the account gate.
+      // papers across refreshes. Their cookie owns that allowance; another
+      // reader on the same network does not spend it. Once exhausted, the
+      // server skips onboarding and goes straight to the account gate.
       const guestViewed = signedIn
         ? []
         : yield* repository.guestViewedPaperIds(subjects)
@@ -303,15 +301,9 @@ export const getPaperFeedSnapshot = (request: FeedRequest) =>
           repeats,
         })
 
-      // Record the first paper served to an anonymous reader on a real deck so
-      // refreshing or switching filters without client view calls still spends
-      // from their five-paper allowance.
-      const lead = items[0]
-      if (!signedIn && !onboarding && lead !== undefined) {
-        yield* repository.recordGuestViews(subjects, [lead.paper.id])
-      }
-
-      // A page with papers on it always points on: the next request sources
+      // Read-only feed snapshots do not spend a guest allowance. Visible
+      // papers are charged separately by the client. A page with papers on it
+      // always points on: the next request sources
       // again and reads the catalog deeper if it has to. Only an empty page,
       // with nothing left to offer and nothing arriving, ends the feed.
       //
@@ -585,9 +577,8 @@ export const trackPaperViews = (inputs: TrackPaperViewsInput) =>
           .filter((input) => input.kind === "view")
           .map((input) => input.paperId)
         if (viewedIds.length > 0) {
-          const ipHash = Option.getOrNull(yield* Effect.serviceOption(ClientIp))
           yield* repository.recordGuestViews(
-            guestSubjects(readerId, ipHash),
+            guestSubjects(readerId),
             viewedIds,
           )
         }
@@ -596,8 +587,8 @@ export const trackPaperViews = (inputs: TrackPaperViewsInput) =>
     .pipe(Effect.withSpan("impression.flush"))
 
 /**
- * Records one paper scrolled by an anonymous reader under both their reader
- * cookie and hashed client IP, returning their updated guest allowance status.
+ * Records one paper scrolled by an anonymous reader under their reader
+ * cookie, returning their updated guest allowance status.
  * Signed-in readers are unaffected.
  * @param input - Paper scrolled into view.
  * @returns Total distinct guest views recorded and whether the limit is hit.
@@ -613,8 +604,7 @@ export const recordGuestView = (input: RecordGuestViewInput) =>
       if (session.email !== null) {
         return { count: 0, limitReached: false }
       }
-      const ipHash = Option.getOrNull(yield* Effect.serviceOption(ClientIp))
-      const subjects = guestSubjects(readerId, ipHash)
+      const subjects = guestSubjects(readerId)
       yield* repository.recordGuestViews(subjects, [input.paperId])
       const count = (yield* repository.guestViewedPaperIds(subjects)).length
       return {

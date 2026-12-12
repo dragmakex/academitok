@@ -342,13 +342,14 @@ reader may still take back a like or save made before the rule. Hide and source 
 everyone; they tune the feed and keep nothing.
 
 An anonymous reader may scroll at most five distinct papers without an account (`anonymousPaperLimit`
-= 5). Distinct papers scrolled are recorded in `guest_views` under both the one-year `HttpOnly`
-`academitok_reader_id` cookie (`reader:<id>`) and a one-way SHA-256 digest of the client IP read from
-the proxy's `X-Forwarded-For` header (`ip:<sha256>`, IPv4 exact or IPv6 `/64`, raw IP never stored).
-Refreshing the page preserves the count through the cookie, and clearing cookies on the same IP stays
-blocked through the IP digest. Once five papers have been scrolled, scrolling past the fifth paper or
-reloading opens the sign-in sheet automatically and the server serves no further papers
-(`accountRequired: true`, `nextCursor: null`) until the reader signs in.
+= 5), owned by the one-year `HttpOnly` `academitok_reader_id` cookie (`reader:<id>`). A network address
+never supplies another reader's allowance. A feed snapshot or prefetch does not spend the allowance:
+the client records a paper only after it becomes visible. For both For you and Trending, a fresh
+reader's first snapshot is capped at its remaining allowance, initially five papers; changing edition
+does not create a second allowance. Refreshing the page preserves the count through the cookie, and
+clearing cookies starts a new anonymous reader as specified in §17.1. Once five papers have been
+scrolled, scrolling past the fifth paper or reloading opens the sign-in sheet automatically and the
+server serves no further papers (`accountRequired: true`, `nextCursor: null`) until the reader signs in.
 
 ## 6. Data model
 
@@ -371,7 +372,7 @@ Drizzle (`src/db/schema.ts`):
 | `reactions`       | `id`, `reader_id`, `paper_id`, `kind`, `active`, `dwell_ms`, `created_at`                                                                                                                                                                                                                                                                 | Append-only; `active=false` = undo; `dwell_ms` only on a `read-through` |
 | `reader_profiles` | `id`, `name`, `institution`, `beats jsonb`, `onboarded_at`                                                                                                                                                                                                                                                                                | Replaces profile-inside-blob                                            |
 | `feed_sessions`   | `id`, `reader_id`, `seen_paper_ids jsonb`, `cursor`, `updated_at`                                                                                                                                                                                                                                                                         | The last 400 papers a session served                                    |
-| `guest_views`     | `subject` (`reader:<id>` or `ip:<sha256>`), `paper_id` (PK together), `seen_at`                                                                                                                                                                                                                                                           | Distinct papers scrolled by an anonymous reader; swept after 90 days    |
+| `guest_views`     | `subject` (`reader:<id>`), `paper_id` (PK together), `seen_at`                                                                                                                                                                                                                                                                            | Distinct papers scrolled by an anonymous reader; swept after 90 days    |
 
 Keep the existing JSON `reader_state` blob **only** as a migration source; P0 may continue writing
 it behind `ReaderStateRepository` until the tables land, but the feed API must speak in

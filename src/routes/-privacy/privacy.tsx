@@ -104,10 +104,8 @@ export function PrivacyPage() {
           <Text>
             Impressions, meaning the papers shown and the time spent on them,
             are deleted after {impressionDays}{" "}
-            days, along with a one-way digest of your network address kept to
-            enforce the{" "}
-            {anonymousPaperLimit}-paper guest reading limit even if cookies are
-            cleared. Raw IP addresses are never stored. Reactions are kept.
+            days, as are guest reading counts. Guest reading counts belong to
+            the reader cookie above, not a network address. Reactions are kept.
             Other readers see them only as counts, never with a name or an id.
           </Text>
         </Section>
