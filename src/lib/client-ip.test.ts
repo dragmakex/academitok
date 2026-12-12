@@ -32,8 +32,7 @@ describe("clientIpHash", () => {
 })
 
 describe("guestSubjects", () => {
-  it("pairs the cookie reader subject with the ip digest when present", () => {
-    expect(guestSubjects("r-1", null)).toEqual(["reader:r-1"])
-    expect(guestSubjects("r-1", "abc")).toEqual(["reader:r-1", "ip:abc"])
+  it("names only the reader, never a shared network address", () => {
+    expect(guestSubjects("r-1")).toEqual(["reader:r-1"])
   })
 })

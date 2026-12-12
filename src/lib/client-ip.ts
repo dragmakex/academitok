@@ -37,18 +37,13 @@ export function clientIpHash(forwardedFor: string | undefined): string | null {
 }
 
 /**
- * Builds the guest-view subjects tied to one request: always the reader's
- * cookie id, plus the hashed client IP when available.
- * @param readerId - Reader id from the request cookie.
- * @param ipHash - Hashed client IP, or null when unavailable.
- * @returns Subject keys for `guest_views`.
+ * Guest-view subjects owned by the reader cookie. Guest allowances never use
+ * a network address, which may be shared by unrelated readers.
+ * @param readerId - Reader id from the one-year cookie.
+ * @returns Subject keys for guest-view reads and writes.
  */
 export function guestSubjects(
   readerId: string,
-  ipHash: string | null,
 ): ReadonlyArray<string> {
-  return ipHash === null ? [`reader:${readerId}`] : [
-    `reader:${readerId}`,
-    `ip:${ipHash}`,
-  ]
+  return [`reader:${readerId}`]
 }

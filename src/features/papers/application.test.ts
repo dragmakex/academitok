@@ -572,7 +572,7 @@ describe("papers application", () => {
     ])
   })
 
-  it("caps anonymous scrolling at 5 papers across refreshes and cleared cookies on the same IP, and unlocks on sign-in", async () => {
+  it("owns the 5-paper guest allowance by reader across refreshes and sign-in", async () => {
     const dataDir = await mkdtemp(join(tmpdir(), "academitok-guest-limit-"))
     directories.push(dataDir)
     vi.stubGlobal("fetch", () => Promise.reject(new Error("offline")))
@@ -613,7 +613,12 @@ describe("papers application", () => {
         const firstDeck = yield* asGuest(readerA, ip)(
           getPaperFeedSnapshot(requestFor("g-1")),
         )
-        // Scrolling papers 1, 2, 3 records 3 distinct papers (paper 1 was already recorded on load).
+        // The client records the first paper after it becomes visible.
+        // Fetching a feed snapshot alone must not spend the allowance.
+        yield* asGuest(readerA, ip)(
+          recordGuestView({ paperId: firstDeck.items[0]!.paper.id }),
+        )
+        // Scrolling papers 2 and 3 records two more distinct papers.
         const afterTwo = yield* asGuest(readerA, ip)(
           recordGuestView({ paperId: firstDeck.items[1]!.paper.id }),
         )
@@ -625,6 +630,10 @@ describe("papers application", () => {
         const afterRefresh = yield* asGuest(readerA, ip)(
           getPaperFeedSnapshot(requestFor("g-2")),
         )
+        // The first paper shown after refresh is a visible read too.
+        yield* asGuest(readerA, ip)(
+          recordGuestView({ paperId: afterRefresh.items[0]!.paper.id }),
+        )
         const afterFive = yield* asGuest(readerA, ip)(
           recordGuestView({ paperId: afterRefresh.items[1]!.paper.id }),
         )
@@ -634,9 +643,26 @@ describe("papers application", () => {
           getPaperFeedSnapshot(requestFor("g-3")),
         )
 
-        // Clearing cookies (brand-new reader id without onboarding) on the SAME IP is still blocked.
-        const blockedByIp = yield* asGuest(readerB, ip)(
+        // Another cookie on the same network starts with unblocked picks.
+        // Once its own reader has onboarded, both editions offer five papers.
+        const freshCookieOnboarding = yield* asGuest(readerB, ip)(
           getPaperFeedSnapshot(requestFor("g-4")),
+        )
+        yield* asGuest(readerB, ip)(
+          repository.onboard({
+            keptPaperIds: [],
+            rejectedPaperIds: [],
+            skipped: true,
+          }),
+        )
+        const freshForYou = yield* asGuest(readerB, ip)(
+          getPaperFeedSnapshot(requestFor("fresh-for-you")),
+        )
+        const freshTrending = yield* asGuest(readerB, ip)(
+          getPaperFeedSnapshot({
+            ...requestFor("fresh-trending"),
+            query: { ...frontPageQuery, sort: "trending" },
+          }),
         )
 
         // Signing in unlocks full 10-paper pages and pagination immediately.
@@ -673,7 +699,9 @@ describe("papers application", () => {
           refreshRemaining: afterRefresh.guestRemaining,
           afterFive,
           blockedByCookie,
-          blockedByIp,
+          freshCookieOnboarding,
+          freshForYou,
+          freshTrending,
           signedInCount: signedInDeck.items.length,
           signedInCursor: signedInDeck.nextCursor,
           signedInRequired: signedInDeck.accountRequired,
@@ -694,9 +722,19 @@ describe("papers application", () => {
     expect(outcome.blockedByCookie.items).toEqual([])
     expect(outcome.blockedByCookie.accountRequired).toBe(true)
     expect(outcome.blockedByCookie.guestRemaining).toBe(0)
-    expect(outcome.blockedByIp.items).toEqual([])
-    expect(outcome.blockedByIp.accountRequired).toBe(true)
-    expect(outcome.blockedByIp.guestRemaining).toBe(0)
+    expect(outcome.freshCookieOnboarding.accountRequired).toBe(false)
+    expect(outcome.freshCookieOnboarding.items).toHaveLength(15)
+    for (
+      const [edition, deck] of [
+        ["For you", outcome.freshForYou],
+        ["Trending", outcome.freshTrending],
+      ] as const
+    ) {
+      expect(deck.accountRequired).toBe(false)
+      expect(deck.items, edition).toHaveLength(anonymousPaperLimit)
+      expect(deck.guestRemaining, edition).toBe(anonymousPaperLimit)
+      expect(deck.nextCursor, edition).toBeNull()
+    }
     expect(outcome.signedInCount).toBe(10)
     expect(outcome.signedInCursor).not.toBeNull()
     expect(outcome.signedInRequired).toBe(false)
