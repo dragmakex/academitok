@@ -11,7 +11,7 @@ export type MastheadMenu = {
   readonly onToggle: () => void
 }
 
-/** Where a printed page's back control leads, named for that screen. */
+/** Destination name for the back link's accessible label; visible copy is only "back". */
 export type MastheadBack = {
   readonly href: string
   readonly label: string
@@ -112,9 +112,10 @@ export function Masthead(
                   <LinkButton
                     variant="ghost"
                     href={back.href}
+                    aria-label={`Back to ${back.label}`}
                   >
                     <ChevronLeft aria-hidden="true" size="1rem" />
-                    {back.label}
+                    back
                   </LinkButton>
                 )}
             </div>

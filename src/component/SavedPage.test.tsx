@@ -107,12 +107,12 @@ test("the saved page has no export and no header furniture", async () => {
     })
     .toBe("rgb(29, 78, 216)")
   const masthead = page
-    .getByRole("link", { name: "For you" })
+    .getByRole("link", { name: "Back to front page" })
     .element()
     .closest("header")
-  expect(masthead?.textContent).toBe("For youAcademiTok")
+  expect(masthead?.textContent).toBe("backAcademiTok")
   await expect
-    .element(page.getByRole("link", { name: "For you" }))
+    .element(page.getByRole("link", { name: "Back to front page" }))
     .toHaveAttribute("href", "/")
   // Saved papers stay in the reader's account: nothing here downloads them.
   expect(document.querySelectorAll("a[download]")).toHaveLength(0)
@@ -141,16 +141,16 @@ test("an empty saved page prints only its message and keeps back navigation", as
     .toBe("Saved papers")
   expect(
     page
-      .getByRole("link", { name: "For you" })
+      .getByRole("link", { name: "Back to front page" })
       .element()
       .closest("header")
       ?.textContent,
   )
-    .toBe("For youAcademiTok")
+    .toBe("backAcademiTok")
   expect(page.getByRole("link", { name: "Read the front page" }).elements())
     .toHaveLength(0)
   await expect
-    .element(page.getByRole("link", { name: "For you" }))
+    .element(page.getByRole("link", { name: "Back to front page" }))
     .toHaveAttribute("href", "/")
 })
 
