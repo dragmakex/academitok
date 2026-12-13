@@ -134,7 +134,7 @@ export function PrivacyPage() {
 
         <Section title="Contact">
           <Stack align="start">
-            <Button variant="secondary" onClick={writeToContact}>
+            <Button variant="ghost" onClick={writeToContact}>
               Write an e-mail
             </Button>
           </Stack>

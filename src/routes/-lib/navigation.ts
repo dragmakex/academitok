@@ -1,10 +1,10 @@
 import type { MastheadBack } from "@/design-system/components/Masthead"
 
 /**
- * The back control every printed page carries: it names the screen it returns
- * to, the way Apple's back buttons do, and that screen is always the deck.
+ * The back control every printed page carries. Its visible label is only "back";
+ * the masthead's accessible name preserves the front-page destination.
  */
 export const backToFrontPage: MastheadBack = {
   href: "/",
-  label: "For you",
+  label: "front page",
 }

@@ -526,6 +526,8 @@ export function App() {
   const setReactionFailure = useAtomSet(reactionFailureAtom)
   const sessionAsync = useAtomValue(sessionAtom)
   const signInOpen = useAtomValue(signInOpenAtom)
+  const signInOpenRef = useRef(signInOpen)
+  signInOpenRef.current = signInOpen
   const openSignIn = useAtomSet(signInOpenAtom)
   const setSignInReason = useAtomSet(signInReasonAtom)
   const signOut = useAtomSet(signOutAtom)
@@ -555,6 +557,13 @@ export function App() {
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [sheetOpen, setSheetOpen] = useState(false)
   const [filtersOpen, setFiltersOpen] = useState(false)
+  const changeDrawerOpen = useCallback((open: boolean) => {
+    // Window gestures keep one callback: consult the current modal owner at event time.
+    if (open && signInOpenRef.current) {
+      return
+    }
+    setDrawerOpen(open)
+  }, [])
   const [notice, setNotice] = useState<
     {
       readonly label: string
@@ -579,7 +588,7 @@ export function App() {
   const trending = query.sort === "trending"
   const menu: MastheadMenu = {
     open: drawerOpen,
-    onToggle: () => setDrawerOpen((current) => !current),
+    onToggle: () => changeDrawerOpen(!drawerOpen),
   }
   const deckRef = useRef<HTMLElement | null>(null)
   const slideNodes = useRef(new Map<number, HTMLElement>())
@@ -999,7 +1008,7 @@ export function App() {
     <Page fullBleed>
       <EdgeDrawer
         open={drawerOpen}
-        onOpenChange={setDrawerOpen}
+        onOpenChange={changeDrawerOpen}
         title="Menu"
       >
         <Stack gap="s">

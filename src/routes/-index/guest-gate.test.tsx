@@ -9,7 +9,8 @@ import { dehydrate } from "@/lib/atom-utils"
 import "@/styles.css"
 import { RegistryProvider } from "@effect/atom-react"
 import { AsyncResult } from "effect/reactivity"
-import { expect, test, vi } from "vitest"
+import { act } from "react"
+import { expect, onTestFinished, test, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { page, userEvent } from "vitest/browser"
 import { App } from "./app"
@@ -186,6 +187,217 @@ test("makes the background inert while the required account gate is open", async
   await vi.waitFor(() => {
     expect(backgroundSignIn.closest("[inert]")).not.toBeNull()
   })
+})
+
+test("opens privacy separately without dismissing the required account gate", async () => {
+  await renderWithSnapshot(blockedSnapshot)
+  const dialog = page.getByRole("dialog", { name: "Sign in", exact: true })
+  await expect.element(dialog).toBeVisible()
+  const privacy = dialog.getByRole("link", {
+    name: "Privacy and contact",
+    exact: true,
+  })
+  await expect.element(privacy).toHaveAttribute("target", "_blank")
+  await expect
+    .element(privacy)
+    .toHaveAttribute("rel", "noopener noreferrer")
+})
+
+test("keeps the feed still while a voluntary sign-in opens and dismisses", async () => {
+  rpcState.signedInEmail = null
+  rpcState.unlockedItems = []
+  recorded.length = 0
+  await renderWithSnapshot({
+    origin: "pool",
+    pinned: false,
+    accountRequired: false,
+    guestRemaining: anonymousPaperLimit,
+    alsoKeptBy: {},
+    alsoLikedBy: {},
+    profile: { name: "Guest Reader", institution: "Guest", interests: [] },
+    query: frontPageQuery,
+    items: curatedPapers.slice(0, 2).map((paper) => ({
+      paper,
+      score: 1,
+      accessible: true,
+      liked: false,
+      bookmarked: false,
+      hidden: false,
+      exploration: false,
+      again: false,
+    })),
+    nextCursor: null,
+    exploration: 0,
+  })
+
+  const section = document.querySelector<HTMLElement>(
+    "section[aria-label='Academic paper feed']",
+  )
+  const scroller = section?.querySelector<HTMLElement>(".snap-y")
+  const paper = section?.querySelector<HTMLElement>("article")
+  const masthead = section?.querySelector<HTMLElement>("header")
+  if (
+    section === null
+    || scroller === null
+    || scroller === undefined
+    || paper === null
+    || paper === undefined
+    || masthead === null
+    || masthead === undefined
+  ) {
+    throw new Error("The stable feed fixture did not render its deck")
+  }
+  const elements = [section, scroller, paper, masthead]
+  type Frame = ReturnType<typeof sample>
+  const sample = () => ({
+    scrollTop: scroller.scrollTop,
+    elements: elements.map((element) => {
+      const rect = element.getBoundingClientRect()
+      return {
+        connected: element.isConnected,
+        x: rect.x,
+        y: rect.y,
+        width: rect.width,
+        height: rect.height,
+        opacity: getComputedStyle(element).opacity,
+      }
+    }),
+  })
+  await vi.waitFor(() => {
+    expect(
+      sample().elements.every((element) =>
+        element.connected && element.opacity === "1"
+      ),
+    )
+      .toBe(true)
+  })
+  const baseline = sample()
+  const frames: Array<Frame> = []
+  let recording = true
+  const capture = () => {
+    if (recording) {
+      frames.push(sample())
+      requestAnimationFrame(capture)
+    }
+  }
+  const testWindow = window as unknown as {
+    stopDeckMotionProbe?: () => void
+  }
+  testWindow.stopDeckMotionProbe = () => {
+    recording = false
+  }
+  onTestFinished(() => {
+    recording = false
+    delete testWindow.stopDeckMotionProbe
+  })
+  capture()
+
+  await page.getByRole("button", { name: "Open menu", exact: true }).click()
+  const menu = page.getByRole("dialog", { name: "Menu", exact: true })
+  await menu.getByRole("button", { name: "Sign in", exact: true }).click()
+  const dialog = page.getByRole("dialog", { name: "Sign in", exact: true })
+  await expect.element(dialog).toBeVisible()
+  await expect.element(dialog.getByLabelText("Email")).toBeVisible()
+  expect(dialog.element().textContent ?? "").not.toContain(
+    "You have read 5 papers",
+  )
+  await expect.element(menu).not.toBeInTheDocument()
+  const menuOpener = document.querySelector<HTMLButtonElement>(
+    "button[aria-label=\"Open menu\"]",
+  )
+  if (menuOpener === null) {
+    throw new Error("The menu opener was not rendered")
+  }
+  menuOpener.click()
+  await vi.waitFor(() => {
+    expect(document.querySelector("aside[aria-label='Menu']")).toBeNull()
+  })
+  const closed = page.getByRole("button", {
+    name: "Close Sign in",
+    exact: true,
+  })
+  await closed.click({ position: { x: 4, y: 4 } })
+  await expect.element(dialog).not.toBeInTheDocument()
+  const frameWhenClosed = frames.length
+  await vi.waitFor(() => {
+    expect(frames.length - frameWhenClosed).toBeGreaterThan(12)
+  })
+  recording = false
+
+  const unstable = frames.filter((frame) =>
+    frame.scrollTop !== baseline.scrollTop
+    || frame.elements.some((element, index) =>
+      JSON.stringify(element) !== JSON.stringify(baseline.elements[index])
+    )
+  )
+  expect(unstable, JSON.stringify(unstable.slice(0, 4), null, 2)).toEqual([])
+})
+
+test("blocks edge touch events while the voluntary sign-in is open", async () => {
+  await page.viewport(390, 844)
+  onTestFinished(() => page.viewport(1440, 1024))
+  await renderWithSnapshot({
+    ...blockedSnapshot,
+    accountRequired: false,
+    guestRemaining: anonymousPaperLimit,
+    items: curatedPapers.slice(0, anonymousPaperLimit).map((paper) => ({
+      paper,
+      score: 1,
+      accessible: true,
+      liked: false,
+      bookmarked: false,
+      hidden: false,
+      exploration: false,
+      again: false,
+    })),
+  })
+  await page.getByRole("button", { name: "Open menu", exact: true }).click()
+  const menu = page.getByRole("dialog", { name: "Menu", exact: true })
+  await menu.getByRole("button", { name: "Sign in", exact: true }).click()
+  const dialog = page.getByRole("dialog", { name: "Sign in", exact: true })
+  await expect.element(dialog).toBeVisible()
+  await expect.element(menu).not.toBeInTheDocument()
+
+  let receivedTouchMove = false
+  const observeTouchMove = () => {
+    receivedTouchMove = true
+  }
+  window.addEventListener("touchmove", observeTouchMove, {
+    capture: true,
+    once: true,
+  })
+  onTestFinished(() => {
+    window.removeEventListener("touchmove", observeTouchMove, true)
+  })
+
+  act(() => {
+    for (
+      const [type, clientX] of [
+        ["touchstart", 4],
+        ["touchmove", 110],
+        ["touchend", 110],
+      ] as const
+    ) {
+      const touch = new Touch({
+        identifier: 0,
+        target: document.body,
+        clientX,
+        clientY: 360,
+      })
+      document.body.dispatchEvent(
+        new TouchEvent(type, {
+          bubbles: true,
+          cancelable: true,
+          touches: type === "touchend" ? [] : [touch],
+          changedTouches: [touch],
+        }),
+      )
+    }
+  })
+
+  expect(receivedTouchMove).toBe(true)
+  await expect.element(dialog).toBeVisible()
+  await expect.element(menu).not.toBeInTheDocument()
 })
 
 test("records scrolled papers and opens the sign-in sheet when advancing past the 5th paper", async () => {

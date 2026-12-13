@@ -292,8 +292,8 @@ The newspaper is the look; Apple's Human Interface Guidelines are the floor unde
   state from `aria-pressed`. One `primary` per screen.
 - **Navigation where Apple puts it.** The deck: desk opener leading, saved papers trailing.
   Every printed page (`/saved`, `/paper/$id`, `/privacy`, sign-in, not found, error): a back
-  control at the leading edge named for its destination ("For you"), the page's one extra
-  action trailing.
+  control at the leading edge, visibly labelled only **back** and accessibly named for its
+  destination ("Back to front page"), with the page's one extra action trailing.
 - **The desk is two buttons, a link and a coffee.** Sign in (or Sign out, the address under it),
   Share AcademiTok, which opens the share sheet or copies the link, Ko-fi's own red "Buy me a
   coffee" button (served same-origin from `public/kofi.png`), and Privacy and contact. Close is
@@ -352,8 +352,10 @@ scrolled, scrolling past the fifth paper or reloading opens the sign-in sheet au
 server serves no further papers (`accountRequired: true`, `nextCursor: null`) until the reader signs in.
 This required gate cannot be closed by a Close button, Escape, tapping outside it or a downward gesture.
 Only the sign-in sheet accepts interaction while it is open; background controls are inert, and focus
-stays inside the modal. Successful authentication closes it and restores background interaction. A
-sign-in sheet opened voluntarily by the menu or a like/save remains dismissible.
+stays inside the modal. Its Privacy and contact link opens in a new tab so reading the notice
+does not navigate away from the required gate. Successful authentication closes it and restores
+background interaction. A sign-in sheet opened voluntarily by the menu or a like/save remains
+dismissible.
 
 ## 6. Data model
 

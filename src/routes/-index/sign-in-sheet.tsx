@@ -189,7 +189,11 @@ export function SignInSheet() {
                   : null}
               </>
             )}
-          <LinkButton variant="ghost" href="/privacy">
+          <LinkButton
+            variant="ghost"
+            href="/privacy"
+            target={required ? "_blank" : undefined}
+          >
             Privacy and contact
           </LinkButton>
         </Stack>
