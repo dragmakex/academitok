@@ -370,7 +370,7 @@ test("blocks edge touch events while the voluntary sign-in is open", async () =>
     window.removeEventListener("touchmove", observeTouchMove, true)
   })
 
-  await act(() => {
+  act(() => {
     for (
       const [type, clientX] of [
         ["touchstart", 4],
